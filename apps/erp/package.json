@@ -15,6 +15,10 @@
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.2",
+    "wrangler": "^4.123.0"
+  },
   "dependencies": {
     "@nalara/accounting-core": "*",
     "@nalara/auth": "*",
