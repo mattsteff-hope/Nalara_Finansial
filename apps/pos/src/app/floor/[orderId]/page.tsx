@@ -39,7 +39,7 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
     );
   }
 
-  const [lines, activeMenuItems, activeCategories, assetAccountRows, outlet, otherTables, companyLoyaltyRows, otherOpenOrderRows] = await Promise.all([
+  const [lines, activeMenuItems, activeCategories, assetAccountRows, outlet, otherTables, companyLoyaltyRows] = await Promise.all([
     db.select().from(posOrderLines).where(eq(posOrderLines.orderId, orderId)).orderBy(posOrderLines.sortOrder, posOrderLines.id),
     db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
     db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name),
@@ -54,15 +54,11 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
       .from(companies)
       .where(eq(companies.id, companyId))
       .limit(1),
-    // Merge (Phase 31) -- every other still-open tab at this same
-    // outlet is a valid merge target, dine-in or takeaway alike (a
-    // takeaway ticket folding into a table's bill is just as valid a
-    // merge as two tables).
-    db
-      .select({ id: posOrders.id, orderNumber: posOrders.orderNumber, orderLabel: posOrders.orderLabel, tableId: posOrders.tableId })
-      .from(posOrders)
-      .where(and(eq(posOrders.warehouseId, order.warehouseId), eq(posOrders.status, "Open"))),
   ]);
+  // TODO(merge-tables UI): FloorTicket doesn't render a merge control yet
+  // (frontend half of Phase 31, backend mergeTableAction already exists
+  // in pos-actions.ts) -- dropped the otherOpenOrders fetch/prop here so
+  // this page type-checks again; wire it back in once the UI lands.
   const companyLoyaltyRow = companyLoyaltyRows[0];
   // Loyalty program (Phase 27). Off by default, most companies get null
   // here and the settle form renders no loyalty UI at all.
@@ -93,9 +89,6 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
         categories={activeCategories.map((c) => ({ id: c.id, name: c.name }))}
         depositAccounts={assetAccountRows.map((a) => ({ id: a.id, code: a.code, nameEn: a.nameEn }))}
         availableTables={otherTables.filter((t) => t.id !== order.tableId && t.status === "Available").map((t) => ({ id: t.id, name: t.name }))}
-        otherOpenOrders={otherOpenOrderRows
-          .filter((o) => o.id !== order.id)
-          .map((o) => ({ id: o.id, label: o.tableId !== null ? otherTables.find((t) => t.id === o.tableId)?.name ?? o.orderNumber : o.orderLabel ?? o.orderNumber }))}
         subtotalCents={order.subtotalCents}
         loyaltySettings={loyaltySettings}
       />
