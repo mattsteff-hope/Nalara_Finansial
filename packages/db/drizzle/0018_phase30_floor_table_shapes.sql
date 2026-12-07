@@ -1,0 +1,2 @@
+ALTER TABLE "pos_tables" ADD COLUMN "shape" text DEFAULT 'square' NOT NULL;--> statement-breakpoint
+ALTER TABLE "pos_tables" ADD CONSTRAINT "pos_tables_shape_check" CHECK ("pos_tables"."shape" IN ('square','round','rectangle'));

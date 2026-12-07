@@ -1,0 +1,271 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Nalara Finansial design tokens.
+ * Colors sourced from Brand Bible v2.0 (sealed 2026-08-13, see the
+ * project's brand_bible memory): Indigo #1C2B4A, Gold #C89B3C,
+ * Cream #F6F1E7, Terracotta #B1543A, Ink #0F0F13.
+ *
+ * Two theme modes are defined:
+ *   - `:root`      the brand's default Cream-first surface.
+ *   - `.data-dense` the documented "Data-Dense Mode" exception for
+ *      ledgers/reconciliation/multi-column ERP screens: white working
+ *      surface, gold/terracotta restricted to status-indicator use only
+ *      (never backgrounds/large fills), indigo stays the header/primary
+ *      action color. Apply the `data-dense` class to the screen root for
+ *      budgeting/ledger tables, NOT globally.
+ *
+ * `.dark` below is an INTERIM palette only, the Brand Bible has no
+ * ratified dark-mode surface palette yet (flagged open in v2.0 Section
+ * 14). Revisit before any wide dark-mode rollout.
+ */
+
+:root {
+  --radius: 0.5rem;
+
+  --background: #f6f1e7; /* Nalara Cream */
+  --foreground: #0f0f13; /* Nalara Ink */
+
+  --card: #ffffff;
+  --card-foreground: #0f0f13;
+
+  --popover: #ffffff;
+  --popover-foreground: #0f0f13;
+
+  --primary: #1c2b4a; /* Nalara Indigo */
+  --primary-foreground: #f6f1e7;
+
+  --secondary: #c89b3c; /* Nalara Gold */
+  --secondary-foreground: #1c2b4a;
+
+  --muted: #ece5d6;
+  --muted-foreground: #4b4b55;
+
+  --accent: #c89b3c;
+  --accent-foreground: #1c2b4a;
+
+  --destructive: #b1543a; /* Nalara Terracotta, status/critical use only */
+  --destructive-foreground: #f6f1e7;
+
+  --border: #ddd3bd;
+  --input: #ddd3bd;
+  --ring: #1c2b4a;
+
+  /*
+   * Per-company brand accent (Phase 6, "UI/UX like the prototype"). Every
+   * client's dashboard topbar/stat-cards/pills/progress-fills key off
+   * these three tokens instead of --primary directly. Defaults to Nalara
+   * Indigo; the dashboard layout overrides --brand/--brand-hover/
+   * --brand-light/--brand-foreground with inline styles computed from
+   * companies.accentColor (see src/lib/color-utils.ts), so any descendant
+   * page picks up that company's color automatically, no extra plumbing.
+   */
+  --brand: #1c2b4a;
+  --brand-hover: #16223b;
+  --brand-light: #e4e8f0;
+  --brand-foreground: #f6f1e7;
+}
+
+.data-dense {
+  --background: #ffffff;
+  --foreground: #0f0f13;
+  --card: #ffffff;
+  --card-foreground: #0f0f13;
+  --border: #e5e5e5;
+  --muted: #f5f5f5;
+  --muted-foreground: #4b4b55;
+  /* Gold/terracotta stay reserved for status badges/pills in this mode,
+     never applied as a background or large fill, see file header. */
+}
+
+.dark {
+  /* Interim only, see file header. Reversed logo treatment (cream
+     ring+needle / gold dot on indigo) is the only dark-mode signal the
+     Brand Bible actually ratifies so far. */
+  --background: #1c2b4a;
+  --foreground: #f6f1e7;
+  --card: #223257;
+  --card-foreground: #f6f1e7;
+  --popover: #223257;
+  --popover-foreground: #f6f1e7;
+  --primary: #f6f1e7;
+  --primary-foreground: #1c2b4a;
+  --secondary: #c89b3c;
+  --secondary-foreground: #1c2b4a;
+  --muted: #2a3b63;
+  --muted-foreground: #c8cbd8;
+  --accent: #c89b3c;
+  --accent-foreground: #1c2b4a;
+  --destructive: #b1543a;
+  --destructive-foreground: #f6f1e7;
+  --border: #33456f;
+  --input: #33456f;
+  --ring: #c89b3c;
+
+  /* Dark-mode fallback brand tokens, see the :root brand block above.
+     Overridden per-company the same way in either mode. */
+  --brand: #c89b3c;
+  --brand-hover: #e0b458;
+  --brand-light: #3a3120;
+  --brand-foreground: #1c2b4a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-light: var(--brand-light);
+  --color-brand-foreground: var(--brand-foreground);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-plex-sans);
+  --font-heading: var(--font-sora);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+/*
+ * Phase 25 ("make the day/night transition better"): fade every element's
+ * theme-driven colors instead of letting them snap the instant `.dark`
+ * toggles on <html>. Scoped to a low-specificity universal rule so any
+ * component that already declares its own transition (buttons, cards,
+ * inputs, etc. all set their own hover/press durations) keeps that tuned
+ * value — the cascade favors the more specific class selector — and this
+ * rule only fills in the elements that had no transition of their own.
+ * `prefers-reduced-motion` opts all of it out.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  * {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 0.25s;
+    transition-timing-function: ease;
+  }
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-sora), var(--font-plex-sans), sans-serif;
+}
+
+/*
+ * Marketing homepage utility classes (Phase 8, "same site, different
+ * path" — ported from the corporate site's NalaraFinansial_ERP repo
+ * along with src/components/marketing-home.tsx). Deliberately literal
+ * hex, matching that component's own inline colors, rather than the
+ * --primary/--secondary/--brand tokens above: the marketing page is a
+ * fixed brand surface that should look identical regardless of the
+ * dashboard's .dark mode or any per-company --brand override, see the
+ * comment header of marketing-home.tsx.
+ */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+.nav-link {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 2px;
+}
+.nav-link::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: #c89b3c;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.nav-link:hover::after {
+  width: 100%;
+}
+
+.solution-card {
+  transition:
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.solution-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px -8px rgba(28, 43, 74, 0.12);
+}
+
+.pillar-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  transition:
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.3s ease,
+    border-color 0.3s ease;
+}
+.pillar-card:hover {
+  transform: translateY(-4px);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.stat-item {
+  position: relative;
+}
+.stat-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 10%;
+  height: 80%;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, #1c2b4a, transparent);
+  opacity: 0.15;
+}
+
+.btn-gold {
+  background: #c89b3c;
+  color: #1c2b4a;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-gold:hover {
+  background: #d4a943;
+  box-shadow: 0 4px 20px -4px rgba(200, 155, 60, 0.5);
+}
+
+.btn-outline-light {
+  border: 1px solid rgba(246, 241, 231, 0.3);
+  color: #f6f1e7;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-outline-light:hover {
+  background: rgba(246, 241, 231, 0.1);
+  border-color: rgba(246, 241, 231, 0.5);
+}

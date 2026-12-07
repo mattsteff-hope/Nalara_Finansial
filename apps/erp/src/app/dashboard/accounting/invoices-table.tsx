@@ -1,0 +1,277 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Badge } from "@nalara/ui/components/ui/badge";
+import { Button } from "@nalara/ui/components/ui/button";
+import { Input } from "@nalara/ui/components/ui/input";
+import { Label } from "@nalara/ui/components/ui/label";
+import { Select } from "@nalara/ui/components/ui/select";
+import { accountDisplayName, useLanguage, type Lang } from "@nalara/i18n";
+import { formatCents } from "@nalara/accounting-core";
+import { recordInvoicePaymentAction, voidInvoiceAction, type InvoiceFormState } from "./invoices-actions";
+import type { RevenueAccountOption } from "./invoice-form";
+import { useCanApprove } from "./role-context";
+import { AttachmentsPanel } from "./attachments-panel";
+import { DocumentPdfPanel } from "./document-pdf-panel";
+import { StampDutyBadge, StampDutyPanel } from "./stamp-duty-panel";
+import { EfakturPanel, type EfakturRow } from "./efaktur-panel";
+import { QrisPanel, type PaymentRequestRow } from "./qris-panel";
+
+export type InvoiceLineRow = {
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+  accountCode: string;
+  accountName: string;
+};
+
+export type InvoicePaymentRow = {
+  id: number;
+  paymentDate: string;
+  amountCents: number;
+  accountCode: string;
+  accountName: string;
+};
+
+export type InvoiceRow = {
+  id: number;
+  invoiceNumber: string;
+  customerName: string;
+  customerEmail: string | null;
+  issueDate: string;
+  dueDate: string;
+  memo: string | null;
+  subtotalCents: number;
+  ppnCents: number;
+  totalCents: number;
+  status: string;
+  lines: InvoiceLineRow[];
+  payments: InvoicePaymentRow[];
+  currency: string;
+  foreignTotalCents: number | null;
+  // Phase 17: total already allocated from credit notes — counts toward
+  // "paid" the same way a cash payment does, see src/lib/ar.ts.
+  creditedCents: number;
+  // Phase 20: this invoice's e-Faktur document chain (0, 1, or more —
+  // Faktur Pengganti replacement history), newest last as returned by
+  // the query; EfakturPanel resorts newest-first for display.
+  efaktur: EfakturRow[];
+  // Phase 20: QRIS payment requests created for this invoice — usually
+  // 0 or 1 active (Pending) one at a time, plus any past Paid/Expired/
+  // Cancelled history.
+  paymentRequests: PaymentRequestRow[];
+  // Task #132: Bea Meterai (stamp duty) manual acknowledgement — see
+  // src/lib/bea-meterai.ts for whether it's actually required (derived
+  // from totalCents, not stored).
+  stampDutyStamped: boolean;
+  stampDutyStampedAt: string | null;
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  Unpaid: "bg-muted text-muted-foreground",
+  PartiallyPaid: "bg-amber-500/15 text-amber-600",
+  Paid: "bg-emerald-500/15 text-emerald-600",
+  Voided: "bg-destructive/10 text-destructive",
+  Overdue: "bg-destructive/15 text-destructive",
+};
+
+function displayStatus(invoice: InvoiceRow): string {
+  if (invoice.status === "Unpaid" || invoice.status === "PartiallyPaid") {
+    const today = new Date().toISOString().slice(0, 10);
+    if (invoice.dueDate < today) return "Overdue";
+  }
+  return invoice.status;
+}
+
+/** Newest-first invoice list — status badges, expandable line items and
+ * payment history, a record-payment form for anything not Paid/Voided,
+ * and a void action for anything with no payments recorded. */
+export function InvoicesTable({ invoices, depositAccounts }: { invoices: InvoiceRow[]; depositAccounts: RevenueAccountOption[] }) {
+  if (invoices.length === 0) {
+    return (
+      <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
+        No invoices yet — issue the first one above.
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {invoices.map((invoice) => (
+        <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
+      ))}
+    </div>
+  );
+}
+
+function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; depositAccounts: RevenueAccountOption[] }) {
+  const { lang } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const paidCents = invoice.payments.reduce((sum, p) => sum + p.amountCents, 0) + invoice.creditedCents;
+  const remainingCents = invoice.totalCents - paidCents;
+  const status = displayStatus(invoice);
+  const canApprove = useCanApprove();
+  const canPay = invoice.status !== "Voided" && invoice.status !== "Paid";
+  const canVoid = canApprove && invoice.status !== "Voided" && invoice.payments.length === 0;
+
+  return (
+    <div className={`rounded-lg border p-3 ${invoice.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setOpen((o) => !o);
+            }
+          }}
+          className="cursor-pointer rounded text-left transition-opacity hover:opacity-70 active:opacity-50"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">{invoice.invoiceNumber}</span>
+            <span className="text-sm text-muted-foreground">{invoice.customerName}</span>
+            <Badge className={STATUS_STYLE[status] ?? ""}>{status}</Badge>
+            <StampDutyBadge totalCents={invoice.totalCents} stamped={invoice.stampDutyStamped} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Issued {invoice.issueDate} · Due {invoice.dueDate} · {formatCents(invoice.totalCents)}
+            {invoice.currency !== "IDR" && invoice.foreignTotalCents !== null && ` (${formatCents(invoice.foreignTotalCents, invoice.currency)})`}
+            {paidCents > 0 && invoice.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
+          </p>
+        </div>
+        {canVoid && <VoidButton invoiceId={invoice.id} />}
+      </div>
+
+      {open && (
+        <div className="mt-2 flex flex-col gap-3">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <tbody>
+                {invoice.lines.map((line, i) => (
+                  <tr key={i} className="border-t border-border/50">
+                    <td className="py-1 pr-2 text-muted-foreground">
+                      {line.description} <span className="italic">({line.accountCode} {line.accountName})</span>
+                    </td>
+                    <td className="w-16 py-1 text-right text-muted-foreground">×{line.quantity}</td>
+                    <td className="w-24 py-1 pl-4 text-right">{formatCents(line.amountCents)}</td>
+                  </tr>
+                ))}
+                {invoice.ppnCents > 0 && (
+                  <tr className="border-t border-border/50">
+                    <td className="py-1 pr-2 text-muted-foreground" colSpan={2}>
+                      PPN
+                    </td>
+                    <td className="w-24 py-1 pl-4 text-right">{formatCents(invoice.ppnCents)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {invoice.payments.length > 0 && (
+            <div className="rounded-md border border-border/60 p-2">
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Payments received</p>
+              {invoice.payments.map((p) => (
+                <p key={p.id} className="text-xs text-muted-foreground">
+                  {p.paymentDate} · {formatCents(p.amountCents)} to {p.accountCode} {p.accountName}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {canPay && depositAccounts.length > 0 && (
+            <div className="flex flex-wrap items-start gap-2">
+              <PaymentForm invoiceId={invoice.id} remainingCents={remainingCents} depositAccounts={depositAccounts} lang={lang} />
+              <QrisPanel invoiceId={invoice.id} requests={invoice.paymentRequests} />
+            </div>
+          )}
+
+          <EfakturPanel invoiceId={invoice.id} documents={invoice.efaktur} />
+
+          <DocumentPdfPanel kind="invoice" id={invoice.id} defaultRecipientEmail={invoice.customerEmail} recipientLabel={invoice.customerName} />
+
+          <StampDutyPanel
+            kind="invoice"
+            id={invoice.id}
+            totalCents={invoice.totalCents}
+            stamped={invoice.stampDutyStamped}
+            stampedAt={invoice.stampDutyStampedAt}
+          />
+
+          <AttachmentsPanel entityType="invoice" entityId={invoice.id} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentForm({
+  invoiceId,
+  remainingCents,
+  depositAccounts,
+  lang,
+}: {
+  invoiceId: number;
+  remainingCents: number;
+  depositAccounts: RevenueAccountOption[];
+  lang: Lang;
+}) {
+  const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(recordInvoicePaymentAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`pay-date-${invoiceId}`} className="text-xs">
+          Date
+        </Label>
+        <Input
+          id={`pay-date-${invoiceId}`}
+          name="paymentDate"
+          type="date"
+          defaultValue={new Date().toISOString().slice(0, 10)}
+          required
+          className="h-8 w-36"
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`pay-amount-${invoiceId}`} className="text-xs">
+          Amount (up to {formatCents(remainingCents)})
+        </Label>
+        <Input id={`pay-amount-${invoiceId}`} name="amount" placeholder="0" required className="h-8 w-36" />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`pay-account-${invoiceId}`} className="text-xs">
+          Deposit to
+        </Label>
+        <Select id={`pay-account-${invoiceId}`} name="depositToAccountId" required className="h-8 w-48">
+          {depositAccounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.code} — {accountDisplayName(a, lang)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? "…" : "Record payment"}
+      </Button>
+      {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+    </form>
+  );
+}
+
+function VoidButton({ invoiceId }: { invoiceId: number }) {
+  const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(voidInvoiceAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-col items-end gap-1">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
+        {pending ? "…" : "Void"}
+      </Button>
+      {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
+    </form>
+  );
+}

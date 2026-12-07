@@ -1,0 +1,340 @@
+"use client";
+
+import { useActionState, useMemo, useState } from "react";
+import Link from "next/link";
+import { Badge } from "@nalara/ui/components/ui/badge";
+import { Button } from "@nalara/ui/components/ui/button";
+import { Input } from "@nalara/ui/components/ui/input";
+import { Label } from "@nalara/ui/components/ui/label";
+import { Select } from "@nalara/ui/components/ui/select";
+import { useLanguage } from "@nalara/i18n";
+import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
+import {
+  addLineToOrderAction,
+  removeLineFromOrderAction,
+  sendOrderToKitchenAction,
+  markLineServedAction,
+  moveTableAction,
+  splitOrderAction,
+  cancelOpenOrderAction,
+  settlePosOrderAction,
+  type PosFormState,
+} from "../../pos-actions";
+import { LoyaltyCustomerField, type LoyaltySettings } from "../../loyalty-customer-field";
+
+type TicketLine = {
+  id: number;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+  kitchenStatus: "New" | "Sent" | "Preparing" | "Ready" | "Served";
+};
+type TicketOrder = { id: number; orderNumber: string; orderLabel: string | null; tableId: number | null; status: "Open" | "Completed" | "Voided" | "Cancelled" };
+type MenuItemOption = { id: number; name: string; priceCents: number; categoryId: number | null };
+type CategoryOption = { id: number; name: string };
+type DepositAccountOption = { id: number; code: string; nameEn: string };
+type TableOption = { id: number; name: string };
+
+const KITCHEN_BADGE: Record<TicketLine["kitchenStatus"], string> = {
+  New: "bg-muted text-muted-foreground",
+  Sent: "bg-sky-100 text-sky-800",
+  Preparing: "bg-amber-100 text-amber-800",
+  Ready: "bg-emerald-100 text-emerald-800",
+  Served: "bg-muted text-muted-foreground",
+};
+
+const PAYMENT_METHODS = ["Cash", "Card", "QRIS", "Other"] as const;
+
+function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOption }) {
+  const [state, formAction, pending] = useActionState<PosFormState, FormData>(addLineToOrderAction, undefined);
+  return (
+    <form action={formAction} className="contents">
+      <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="menuItemId" value={item.id} />
+      <input type="hidden" name="quantity" value={1} />
+      <button
+        type="submit"
+        disabled={pending}
+        className="flex flex-col items-start gap-1 rounded-lg border border-border bg-card p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-brand hover:bg-brand-light active:translate-y-0 disabled:opacity-60"
+      >
+        <span className="font-medium leading-tight">{item.name}</span>
+        <span className="text-sm text-muted-foreground">{formatCents(item.priceCents)}</span>
+      </button>
+      {state?.error && <span className="text-xs text-destructive">{state.error}</span>}
+    </form>
+  );
+}
+
+function RemoveLineButton({ lineId }: { lineId: number }) {
+  const { t } = useLanguage();
+  const [, formAction, pending] = useActionState<PosFormState, FormData>(removeLineFromOrderAction, undefined);
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="lineId" value={lineId} />
+      <Button type="submit" size="sm" variant="outline" disabled={pending} className="size-7 p-0">
+        {pending ? "…" : "✕"}
+      </Button>
+      <span className="sr-only">{t("pos.ticket.removeLine")}</span>
+    </form>
+  );
+}
+
+function MarkServedButton({ lineId }: { lineId: number }) {
+  const { t } = useLanguage();
+  const [, formAction, pending] = useActionState<PosFormState, FormData>(markLineServedAction, undefined);
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="lineId" value={lineId} />
+      <Button type="submit" size="sm" variant="outline" disabled={pending}>
+        {pending ? "…" : t("pos.ticket.markServed")}
+      </Button>
+    </form>
+  );
+}
+
+export function FloorTicket({
+  order,
+  outletName,
+  lines,
+  menuItems,
+  categories,
+  depositAccounts,
+  availableTables,
+  subtotalCents,
+  loyaltySettings,
+}: {
+  order: TicketOrder;
+  outletName: string;
+  lines: TicketLine[];
+  menuItems: MenuItemOption[];
+  categories: CategoryOption[];
+  depositAccounts: DepositAccountOption[];
+  availableTables: TableOption[];
+  subtotalCents: number;
+  loyaltySettings: LoyaltySettings | null;
+}) {
+  const { t } = useLanguage();
+  const [activeCategory, setActiveCategory] = useState<number | "all">("all");
+  const [selectedLineIds, setSelectedLineIds] = useState<number[]>([]);
+  const [discountInput, setDiscountInput] = useState("");
+  const [includePpn, setIncludePpn] = useState(false);
+  const [redemptionCents, setRedemptionCents] = useState(0);
+
+  const [sendState, sendAction, sendPending] = useActionState<PosFormState, FormData>(sendOrderToKitchenAction, undefined);
+  const [moveState, moveAction, movePending] = useActionState<PosFormState, FormData>(moveTableAction, undefined);
+  const [splitState, splitAction, splitPending] = useActionState<PosFormState, FormData>(splitOrderAction, undefined);
+  const [cancelState, cancelAction, cancelPending] = useActionState<PosFormState, FormData>(cancelOpenOrderAction, undefined);
+  const [settleState, settleAction, settlePending] = useActionState<PosFormState, FormData>(settlePosOrderAction, undefined);
+
+  const visibleMenuItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
+  const hasNewLines = lines.some((l) => l.kitchenStatus === "New");
+  const allLinesNew = lines.length > 0 && lines.every((l) => l.kitchenStatus === "New");
+
+  const discountCents = Math.min(parseAmountToCents(discountInput || "0") ?? 0, subtotalCents);
+  // Manual discount only — the ceiling passed to LoyaltyCustomerField, which
+  // computes its own redemption on top of this, never past it.
+  const preRedemptionSubtotal = Math.max(0, subtotalCents - discountCents);
+  const discountedSubtotal = Math.max(0, preRedemptionSubtotal - redemptionCents);
+  const estimatedPpn = includePpn ? Math.round(discountedSubtotal * 0.11) : 0;
+  const estimatedTotal = discountedSubtotal + estimatedPpn;
+
+  const lineIdsJson = useMemo(() => JSON.stringify(selectedLineIds), [selectedLineIds]);
+
+  function toggleLineSelected(lineId: number) {
+    setSelectedLineIds((prev) => (prev.includes(lineId) ? prev.filter((id) => id !== lineId) : [...prev, lineId]));
+  }
+
+  if (order.status !== "Open") {
+    return (
+      <div className="flex flex-col gap-3">
+        <Link href="/" className="text-sm text-brand underline-offset-4 hover:underline">
+          {t("pos.ticket.backToFloor")}
+        </Link>
+        <p className="text-sm text-muted-foreground">{t(`pos.history.status.${order.status}`)}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Link href="/" className="text-sm text-brand underline-offset-4 hover:underline">
+            {t("pos.ticket.backToFloor")}
+          </Link>
+          <h1 className="font-heading text-lg font-bold">
+            {order.orderNumber}
+            {order.orderLabel ? ` · ${order.orderLabel}` : ""}
+          </h1>
+          <p className="text-xs text-muted-foreground">{outletName}</p>
+        </div>
+        <form action={cancelAction}>
+          <input type="hidden" name="orderId" value={order.id} />
+          <Button type="submit" size="sm" variant="outline" disabled={cancelPending || !allLinesNew}>
+            {cancelPending ? "…" : t("pos.ticket.cancelTab")}
+          </Button>
+        </form>
+      </div>
+      {cancelState?.error && <p className="text-sm text-destructive">{cancelState.error}</p>}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={activeCategory === "all" ? "default" : "outline"} onClick={() => setActiveCategory("all")}>
+              {t("pos.terminal.all")}
+            </Button>
+            {categories.map((c) => (
+              <Button key={c.id} type="button" size="sm" variant={activeCategory === c.id ? "default" : "outline"} onClick={() => setActiveCategory(c.id)}>
+                {c.name}
+              </Button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {visibleMenuItems.map((item) => (
+              <AddItemButton key={item.id} orderId={order.id} item={item} />
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
+          <h3 className="font-heading font-semibold">{t("pos.terminal.currentOrder")}</h3>
+          {lines.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("pos.terminal.emptyCart")}</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {lines.map((line) => (
+                <div key={line.id} className="flex items-center justify-between gap-2 text-sm">
+                  <label className="flex min-w-0 flex-1 items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4"
+                      checked={selectedLineIds.includes(line.id)}
+                      onChange={() => toggleLineSelected(line.id)}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <p className="truncate font-medium">
+                        {line.quantity} × {line.description}
+                      </p>
+                      <Badge className={`mt-0.5 ${KITCHEN_BADGE[line.kitchenStatus]}`}>{t(`pos.kitchen.status.${line.kitchenStatus}`)}</Badge>
+                    </span>
+                  </label>
+                  <span className="w-20 shrink-0 text-right font-medium">{formatCents(line.amountCents)}</span>
+                  {line.kitchenStatus === "New" && <RemoveLineButton lineId={line.id} />}
+                  {line.kitchenStatus === "Ready" && <MarkServedButton lineId={line.id} />}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <form action={sendAction}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <Button type="submit" size="sm" disabled={sendPending || !hasNewLines}>
+                {sendPending ? "…" : t("pos.ticket.sendToKitchen")}
+              </Button>
+            </form>
+            <form action={splitAction} className="flex items-center gap-2">
+              <input type="hidden" name="orderId" value={order.id} />
+              <input type="hidden" name="lineIdsJson" value={lineIdsJson} />
+              <Button type="submit" size="sm" variant="outline" disabled={splitPending || selectedLineIds.length === 0}>
+                {splitPending ? "…" : t("pos.ticket.splitSelected")}
+              </Button>
+            </form>
+          </div>
+          {sendState?.error && <p className="text-sm text-destructive">{sendState.error}</p>}
+          {splitState?.error && <p className="text-sm text-destructive">{splitState.error}</p>}
+
+          {order.tableId !== null && availableTables.length > 0 && (
+            <form action={moveAction} className="flex items-center gap-2 border-t border-border pt-2">
+              <input type="hidden" name="orderId" value={order.id} />
+              <Select name="newTableId" defaultValue="" required className="flex-1">
+                <option value="" disabled>
+                  {t("pos.ticket.moveTo")}
+                </option>
+                {availableTables.map((tbl) => (
+                  <option key={tbl.id} value={tbl.id}>
+                    {tbl.name}
+                  </option>
+                ))}
+              </Select>
+              <Button type="submit" size="sm" variant="outline" disabled={movePending}>
+                {movePending ? "…" : t("pos.ticket.move")}
+              </Button>
+            </form>
+          )}
+          {moveState?.error && <p className="text-sm text-destructive">{moveState.error}</p>}
+
+          <form action={settleAction} className="flex flex-col gap-2 border-t border-border pt-3">
+            <input type="hidden" name="orderId" value={order.id} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="discount">{t("pos.terminal.discount")}</Label>
+              <Input id="discount" name="discount" inputMode="decimal" placeholder="0" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="includePpn" checked={includePpn} onChange={(e) => setIncludePpn(e.target.checked)} className="size-4" />
+              {t("pos.terminal.ppnToggle")}
+            </label>
+            <LoyaltyCustomerField loyaltySettings={loyaltySettings} availableForRedemptionCents={preRedemptionSubtotal} onRedemptionChange={setRedemptionCents} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="paymentMethod">{t("pos.terminal.paymentMethod")}</Label>
+              <Select id="paymentMethod" name="paymentMethod" defaultValue="Cash" required>
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {t(`pos.payment.${m}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="depositAccountId">{t("pos.terminal.depositedInto")}</Label>
+              <Select id="depositAccountId" name="depositAccountId" required defaultValue="">
+                <option value="" disabled>
+                  {t("pos.terminal.chooseAccount")}
+                </option>
+                {depositAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.code} {a.nameEn}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="mt-1 flex flex-col gap-1 border-t border-border pt-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">{t("pos.terminal.subtotal")}</span>
+                <span>{formatCents(subtotalCents)}</span>
+              </div>
+              {discountCents > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{t("pos.terminal.discountLine")}</span>
+                  <span>−{formatCents(discountCents)}</span>
+                </div>
+              )}
+              {redemptionCents > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{t("pos.loyalty.redeemLine")}</span>
+                  <span>−{formatCents(redemptionCents)}</span>
+                </div>
+              )}
+              {includePpn && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{t("pos.terminal.ppnEst")}</span>
+                  <span>{formatCents(estimatedPpn)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-heading text-base font-bold">
+                <span>{t("pos.terminal.total")}</span>
+                <span>{formatCents(estimatedTotal)}</span>
+              </div>
+            </div>
+            {settleState?.error && <p className="text-sm text-destructive">{settleState.error}</p>}
+            {settleState?.success && <p className="text-sm text-emerald-600">{settleState.success}</p>}
+            <Button type="submit" disabled={settlePending || lines.length === 0} className="mt-1">
+              {settlePending ? t("pos.terminal.charging") : t("pos.terminal.completeSale", { amount: formatCents(estimatedTotal) })}
+            </Button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,142 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Badge } from "@nalara/ui/components/ui/badge";
+import { Button } from "@nalara/ui/components/ui/button";
+import { Input } from "@nalara/ui/components/ui/input";
+import { Label } from "@nalara/ui/components/ui/label";
+import { formatCents } from "@nalara/accounting-core";
+import { convertPurchaseOrderToBillAction, sendPurchaseOrderAction, voidPurchaseOrderAction, type PurchaseOrderFormState } from "./purchase-orders-actions";
+import { useCanApprove } from "./role-context";
+
+export type PurchaseOrderLineRow = { description: string; quantity: number; unitPriceCents: number; amountCents: number; accountLabel: string };
+export type PurchaseOrderRow = {
+  id: number;
+  poNumber: string;
+  vendorName: string;
+  issueDate: string;
+  expectedDate: string | null;
+  memo: string | null;
+  subtotalCents: number;
+  ppnCents: number;
+  totalCents: number;
+  status: string;
+  lines: PurchaseOrderLineRow[];
+  currency: string;
+  foreignTotalCents: number | null;
+  convertedBillNumber: string | null;
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  Draft: "bg-muted text-muted-foreground",
+  Sent: "bg-sky-500/15 text-sky-600",
+  ConvertedToBill: "bg-violet-500/15 text-violet-600",
+  Voided: "bg-destructive/10 text-destructive",
+};
+
+export function PurchaseOrdersTable({ purchaseOrders }: { purchaseOrders: PurchaseOrderRow[] }) {
+  if (purchaseOrders.length === 0) {
+    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No purchase orders yet — create the first one above.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {purchaseOrders.map((po) => <PoCard key={po.id} po={po} />)}
+    </div>
+  );
+}
+
+function PoCard({ po }: { po: PurchaseOrderRow }) {
+  const [open, setOpen] = useState(false);
+  const canApprove = useCanApprove();
+  return (
+    <div className={`rounded-lg border p-3 ${po.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setOpen((o) => !o);
+            }
+          }}
+          className="cursor-pointer rounded text-left transition-opacity hover:opacity-70 active:opacity-50"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">{po.poNumber}</span>
+            <span className="text-sm text-muted-foreground">{po.vendorName}</span>
+            <Badge className={STATUS_STYLE[po.status] ?? ""}>{po.status}</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Issued {po.issueDate} {po.expectedDate && `· Expected ${po.expectedDate}`} · {formatCents(po.totalCents)}
+            {po.currency !== "IDR" && po.foreignTotalCents !== null && ` (${formatCents(po.foreignTotalCents, po.currency)})`}
+            {po.convertedBillNumber && ` · Converted to ${po.convertedBillNumber}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {po.status === "Draft" && <StatusButton poId={po.id} action={sendPurchaseOrderAction} label="Send" />}
+          {canApprove && (po.status === "Draft" || po.status === "Sent") && <StatusButton poId={po.id} action={voidPurchaseOrderAction} label="Void" destructive />}
+        </div>
+      </div>
+
+      {open && (
+        <div className="mt-2 flex flex-col gap-3">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <tbody>
+                {po.lines.map((line, i) => (
+                  <tr key={i} className="border-t border-border/50">
+                    <td className="py-1 pr-2 text-muted-foreground">{line.description} <span className="italic">({line.accountLabel})</span></td>
+                    <td className="w-16 py-1 text-right text-muted-foreground">×{line.quantity}</td>
+                    <td className="w-24 py-1 pl-4 text-right">{formatCents(line.amountCents)}</td>
+                  </tr>
+                ))}
+                {po.ppnCents > 0 && (
+                  <tr className="border-t border-border/50">
+                    <td className="py-1 pr-2 text-muted-foreground" colSpan={2}>PPN</td>
+                    <td className="w-24 py-1 pl-4 text-right">{formatCents(po.ppnCents)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {canApprove && (po.status === "Draft" || po.status === "Sent") && <ConvertForm poId={po.id} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusButton({ poId, action, label, destructive }: { poId: number; action: (state: PurchaseOrderFormState, formData: FormData) => Promise<PurchaseOrderFormState>; label: string; destructive?: boolean }) {
+  const [state, formAction, pending] = useActionState<PurchaseOrderFormState, FormData>(action, undefined);
+  return (
+    <form action={formAction} className="flex flex-col items-end gap-1">
+      <input type="hidden" name="poId" value={poId} />
+      <Button type="submit" variant={destructive ? "ghost" : "outline"} size="sm" disabled={pending} className={destructive ? "text-destructive hover:text-destructive" : ""}>{pending ? "…" : label}</Button>
+      {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
+    </form>
+  );
+}
+
+function ConvertForm({ poId }: { poId: number }) {
+  const [state, formAction, pending] = useActionState<PurchaseOrderFormState, FormData>(convertPurchaseOrderToBillAction, undefined);
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2">
+      <input type="hidden" name="poId" value={poId} />
+      <div className="flex flex-col gap-1">
+        <Label className="text-xs">Bill date</Label>
+        <Input name="billDate" type="date" defaultValue={today} required className="h-8 w-36" />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-xs">Due date</Label>
+        <Input name="dueDate" type="date" required className="h-8 w-36" />
+      </div>
+      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Convert to bill"}</Button>
+      {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+    </form>
+  );
+}

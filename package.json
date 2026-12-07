@@ -1,0 +1,38 @@
+{
+  "name": "nalara-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:erp": "npm run dev -w apps/erp",
+    "dev:pos": "npm run dev -w apps/pos",
+    "build:erp": "npm run build -w apps/erp",
+    "build:pos": "npm run build -w apps/pos",
+    "typecheck": "npm run typecheck -w apps/erp && npm run typecheck -w apps/pos",
+    "lint": "npm run lint -w apps/erp && npm run lint -w apps/pos",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.2",
+    "@playwright/test": "^1.63.0",
+    "@tailwindcss/postcss": "^4",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "dotenv": "^16.6.1",
+    "drizzle-kit": "^0.31.10",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.1",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vite": "^8.2.2",
+    "vitest": "^5.0.0",
+    "wrangler": "^4.123.0"
+  }
+}

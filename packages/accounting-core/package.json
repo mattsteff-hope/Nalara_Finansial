@@ -1,0 +1,14 @@
+{
+  "name": "@nalara/accounting-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./inventory": "./src/inventory.ts"
+  },
+  "dependencies": {
+    "@nalara/db": "*",
+    "drizzle-orm": "^0.45.2"
+  }
+}

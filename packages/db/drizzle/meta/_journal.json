@@ -1,0 +1,146 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1786779850274,
+      "tag": "0000_tiresome_marten_broadcloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1786879731171,
+      "tag": "0001_peaceful_secret_warriors",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1786960107449,
+      "tag": "0002_phase4_coa_and_annual_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1787290000000,
+      "tag": "0003_rename_logo_key_to_logo_data_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788698678648,
+      "tag": "0004_journal_entries_general_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1788700874417,
+      "tag": "0005_invoicing_ap_ar_reconciliation",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788703240889,
+      "tag": "0006_inventory_assets_payroll_multicurrency",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1788779594427,
+      "tag": "0007_phase17_18_sales_purchase_automation",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1788783101772,
+      "tag": "0008_phase19_attachments_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1788855874226,
+      "tag": "0009_phase20_tier1_tax_qris",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1788861283458,
+      "tag": "0010_phase21_tier2_bank_feeds_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1788867765469,
+      "tag": "0011_talented_risque",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1788870793139,
+      "tag": "0012_redundant_dormammu",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1788871493977,
+      "tag": "0013_closed_ghost_rider",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1789019832900,
+      "tag": "0014_phase22_pos_restaurant_cafe",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1789487383357,
+      "tag": "0015_phase26_pos_tables_kitchen_outlets_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1789554367924,
+      "tag": "0016_phase27_loyalty_program",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1789622791815,
+      "tag": "0017_phase28_delivery_platform_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1789749265640,
+      "tag": "0018_phase30_floor_table_shapes",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1789752074636,
+      "tag": "0019_phase31_table_merge_kds_stations",
+      "breakpoints": true
+    }
+  ]
+}

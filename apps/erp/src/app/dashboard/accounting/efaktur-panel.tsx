@@ -1,0 +1,169 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Badge } from "@nalara/ui/components/ui/badge";
+import { Button } from "@nalara/ui/components/ui/button";
+import { Select } from "@nalara/ui/components/ui/select";
+import { formatCents } from "@nalara/accounting-core";
+import { TRANSACTION_CODE_LABELS } from "@/lib/efaktur";
+import {
+  cancelEfakturAction,
+  createReplacementEfakturAction,
+  fileEfakturAction,
+  generateEfakturAction,
+  type EfakturFormState,
+} from "./efaktur-actions";
+
+export type EfakturRow = {
+  id: number;
+  status: string;
+  transactionCode: string;
+  fakturNumber: string | null;
+  buyerNpwp: string | null;
+  buyerNik: string | null;
+  dppCents: number;
+  ppnCents: number;
+  payloadJson: string | null;
+  filedAt: string | null;
+  replacesEfakturId: number | null;
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  Draft: "bg-muted text-muted-foreground",
+  ReadyToFile: "bg-amber-500/15 text-amber-600",
+  Filed: "bg-emerald-500/15 text-emerald-600",
+  Replaced: "bg-muted text-muted-foreground",
+  Cancelled: "bg-destructive/10 text-destructive",
+};
+
+function GenerateForm({ invoiceId }: { invoiceId: number }) {
+  const [state, formAction, pending] = useActionState<EfakturFormState, FormData>(generateEfakturAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <Select name="transactionCode" defaultValue="01" className="h-8 w-64 text-xs">
+        {Object.entries(TRANSACTION_CODE_LABELS).map(([code, label]) => (
+          <option key={code} value={code}>
+            {label}
+          </option>
+        ))}
+      </Select>
+      <Button type="submit" size="sm" variant="outline" disabled={pending}>
+        {pending ? "…" : "Generate e-Faktur"}
+      </Button>
+      {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+    </form>
+  );
+}
+
+function FileButton({ efakturId }: { efakturId: number }) {
+  const [state, formAction, pending] = useActionState<EfakturFormState, FormData>(fileEfakturAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-col gap-1">
+      <input type="hidden" name="efakturId" value={efakturId} />
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? "…" : "File to Coretax (simulated)"}
+      </Button>
+      {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
+      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+    </form>
+  );
+}
+
+function CancelButton({ efakturId }: { efakturId: number }) {
+  const [state, formAction, pending] = useActionState<EfakturFormState, FormData>(cancelEfakturAction, undefined);
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="efakturId" value={efakturId} />
+      <Button type="submit" size="sm" variant="ghost" disabled={pending} className="text-destructive hover:text-destructive">
+        {pending ? "…" : "Cancel"}
+      </Button>
+      {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
+    </form>
+  );
+}
+
+function ReplaceButton({ efakturId }: { efakturId: number }) {
+  const [state, formAction, pending] = useActionState<EfakturFormState, FormData>(createReplacementEfakturAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-col gap-1">
+      <input type="hidden" name="efakturId" value={efakturId} />
+      <Button type="submit" size="sm" variant="outline" disabled={pending}>
+        {pending ? "…" : "File a replacement (Faktur Pengganti)"}
+      </Button>
+      {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
+      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+    </form>
+  );
+}
+
+function PayloadViewer({ payloadJson }: { payloadJson: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!payloadJson) return null;
+  return (
+    <div>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen((o) => !o);
+          }
+        }}
+        className="w-fit cursor-pointer text-xs text-muted-foreground underline transition-colors hover:text-foreground active:opacity-60"
+      >
+        {open ? "Hide" : "View"} generated Coretax payload
+      </div>
+      {open && (
+        <pre className="mt-1 max-h-64 overflow-auto rounded-md border border-border/60 bg-muted/20 p-2 text-[10px] leading-relaxed">
+          {payloadJson}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+/** Per-invoice e-Faktur generation/filing panel — sits alongside AttachmentsPanel on the invoice card. */
+export function EfakturPanel({ invoiceId, documents }: { invoiceId: number; documents: EfakturRow[] }) {
+  // The document chain (Filed → Replaced → new Filed → …) sorted newest
+  // first — the "current" document is whichever isn't Replaced.
+  const sorted = [...documents].sort((a, b) => b.id - a.id);
+  const active = sorted.find((d) => d.status !== "Replaced" && d.status !== "Cancelled");
+
+  return (
+    <div className="rounded-md border border-border/60 p-2">
+      <p className="mb-2 text-xs font-medium text-muted-foreground">Coretax e-Faktur</p>
+      {sorted.length === 0 ? (
+        <GenerateForm invoiceId={invoiceId} />
+      ) : (
+        <div className="flex flex-col gap-2">
+          {sorted.map((doc) => (
+            <div key={doc.id} className="flex flex-col gap-1.5 rounded-md border border-border/40 p-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Badge className={STATUS_STYLE[doc.status] ?? ""}>{doc.status}</Badge>
+                {doc.fakturNumber && <span className="font-mono">{doc.fakturNumber}</span>}
+                <span className="text-muted-foreground">
+                  DPP {formatCents(doc.dppCents)} · PPN {formatCents(doc.ppnCents)}
+                </span>
+                {doc.replacesEfakturId && <span className="text-muted-foreground italic">(Faktur Pengganti)</span>}
+              </div>
+              {!doc.buyerNpwp && !doc.buyerNik && doc.status !== "Filed" && (
+                <p className="text-xs text-amber-600">Buyer has no NPWP/NIK on file — add one before filing.</p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {(doc.status === "Draft" || doc.status === "ReadyToFile") && <FileButton efakturId={doc.id} />}
+                {(doc.status === "Draft" || doc.status === "ReadyToFile") && <CancelButton efakturId={doc.id} />}
+                {doc.status === "Filed" && doc === active && <ReplaceButton efakturId={doc.id} />}
+              </div>
+              <PayloadViewer payloadJson={doc.payloadJson} />
+            </div>
+          ))}
+          {!active && <GenerateForm invoiceId={invoiceId} />}
+        </div>
+      )}
+    </div>
+  );
+}

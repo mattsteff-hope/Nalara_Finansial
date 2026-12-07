@@ -1,0 +1,474 @@
+"use server";
+
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@nalara/db";
+import { chartOfAccounts, creditNoteApplications, customers, inventoryItems, inventoryStock, invoiceLines, invoicePayments, invoices } from "@nalara/db/schema";
+import { requireSession } from "@nalara/auth";
+import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
+import { logAudit } from "@nalara/accounting-core";
+import { DEFAULT_PPN_RATE, postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
+import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
+import { convertForeignCentsToIdrCents, getEffectiveExchangeRate, isForeignCurrency } from "@/lib/exchange-rates";
+import { invoicePaidCents } from "@nalara/accounting-core";
+import { applyStockMovement } from "./inventory-actions";
+
+/**
+ * Invoices (Accounts Receivable, Phase 11). Issuing an invoice posts
+ * immediately — no separate Draft/Send step, same "quick and real"
+ * philosophy as Log Spend (src/app/dashboard/accounting/actions.ts):
+ * Dr Accounts Receivable (the total) / Cr one line per invoice line's
+ * revenue account / Cr VAT Output if PPN applies. Every payment received
+ * posts its own entry (Dr the deposit account / Cr Accounts Receivable),
+ * so partial payments are just additional invoice_payments rows — status
+ * is recomputed from SUM(amountCents) each time, not trigger-maintained.
+ */
+
+export type InvoiceFormState = { error?: string; success?: string } | undefined;
+
+function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
+  return session.user.name ?? session.user.email ?? "Unknown";
+}
+
+async function requireCompanyId() {
+  const session = await requireAccountingWrite();
+  const companyId = session.user.companyId;
+  if (!companyId) throw new Error("Your account isn't linked to a company.");
+  return { session, companyId };
+}
+
+function revalidateAccounting() {
+  revalidatePath("/dashboard/accounting");
+  revalidatePath("/dashboard/annual-budget");
+  revalidatePath("/dashboard/company-wide");
+  revalidatePath("/dashboard");
+}
+
+async function findAccountByCode(companyId: number, code: string): Promise<typeof chartOfAccounts.$inferSelect | null> {
+  const [account] = await db
+    .select()
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, code)))
+    .limit(1);
+  return account ?? null;
+}
+
+export async function createInvoiceAction(
+  _prevState: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  let session, companyId;
+  try {
+    ({ session, companyId } = await requireCompanyId());
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+
+  const customerId = Number(formData.get("customerId"));
+  const issueDate = String(formData.get("issueDate") ?? "");
+  const dueDate = String(formData.get("dueDate") ?? "");
+  const memo = String(formData.get("memo") ?? "").trim();
+  if (!Number.isInteger(customerId)) return { error: "Choose a customer." };
+  if (!issueDate) return { error: "Issue date is required." };
+  if (!dueDate) return { error: "Due date is required." };
+
+  const [customer] = await db
+    .select()
+    .from(customers)
+    .where(and(eq(customers.id, customerId), eq(customers.companyId, companyId)))
+    .limit(1);
+  if (!customer) return { error: "Customer not found." };
+
+  const descriptions = formData.getAll("lineDescription").map(String);
+  const quantities = formData.getAll("lineQuantity").map(String);
+  const unitPrices = formData.getAll("lineUnitPrice").map(String);
+  const revenueAccountIds = formData.getAll("lineRevenueAccountId").map(String);
+  // Phase 12 (Inventory): optional per line. When present, the line also
+  // issues that quantity of stock and posts COGS — see the block after
+  // invoiceLines are inserted below.
+  const itemIdsRaw = formData.getAll("lineItemId").map(String);
+  const warehouseIdsRaw = formData.getAll("lineWarehouseId").map(String);
+
+  const lines: {
+    description: string;
+    quantity: number;
+    unitPriceCents: number;
+    amountCents: number;
+    revenueAccountId: number;
+    itemId: number | null;
+    warehouseId: number | null;
+  }[] = [];
+  for (let i = 0; i < descriptions.length; i++) {
+    const description = descriptions[i]?.trim();
+    const rawUnitPrice = unitPrices[i];
+    if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue; // skip a fully blank spare row
+
+    if (!description) return { error: `Line ${i + 1}: enter a description.` };
+
+    const quantity = Number(quantities[i] ?? "1");
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
+
+    const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
+    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
+
+    const revenueAccountId = Number(revenueAccountIds[i]);
+    if (!Number.isInteger(revenueAccountId)) return { error: `Line ${i + 1}: choose a revenue account.` };
+
+    let itemId: number | null = null;
+    let warehouseId: number | null = null;
+    const rawItemId = itemIdsRaw[i];
+    if (rawItemId && rawItemId.trim()) {
+      itemId = Number(rawItemId);
+      if (!Number.isInteger(itemId)) return { error: `Line ${i + 1}: invalid inventory item.` };
+      warehouseId = Number(warehouseIdsRaw[i]);
+      if (!Number.isInteger(warehouseId)) return { error: `Line ${i + 1}: choose a warehouse to sell this item from.` };
+    }
+
+    lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, revenueAccountId, itemId, warehouseId });
+  }
+  if (lines.length === 0) return { error: "Add at least one line item." };
+
+  // Phase 15 (Multi-currency): line unit prices above were entered in
+  // whatever currency was chosen (foreign or IDR — parseAmountToCents
+  // doesn't care). If foreign, compute the face-value foreign subtotal
+  // now (before conversion), then convert every line's unitPriceCents/
+  // amountCents to IDR in place — everything below this block (subtotal,
+  // PPN, journal lines, applyStockMovement's cost basis) already treats
+  // those fields as IDR figures and needs no further changes.
+  const currency = String(formData.get("currency") ?? "IDR").trim() || "IDR";
+  let exchangeRateMicros = 1_000_000;
+  let foreignSubtotalCents: number | null = null;
+  if (currency !== "IDR") {
+    if (!isForeignCurrency(currency)) return { error: "Unsupported currency." };
+    const rateDateInput = String(formData.get("rateDate") ?? "").trim() || issueDate;
+    const rate = await getEffectiveExchangeRate(db, { companyId, currency, onOrBeforeDate: rateDateInput });
+    if (!rate) {
+      return { error: `No exchange rate on file for ${currency} on or before ${rateDateInput} — add one on the Exchange Rates tab first.` };
+    }
+    exchangeRateMicros = rate.rateToIdrMicros;
+    foreignSubtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
+    for (const l of lines) {
+      l.unitPriceCents = convertForeignCentsToIdrCents(l.unitPriceCents, exchangeRateMicros);
+      l.amountCents = l.quantity * l.unitPriceCents;
+    }
+  }
+
+  const subtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
+
+  const includePpn = formData.get("includePpn") === "on";
+  let ppnCents = 0;
+  let ppnAccount: Awaited<ReturnType<typeof findAccountByCode>> = null;
+  let ppnRateUsed = 0;
+  if (includePpn) {
+    ppnAccount = await findAccountByCode(companyId, "2103");
+    if (!ppnAccount) return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
+    const ratePercent = Number(String(formData.get("ppnRatePercent") ?? ""));
+    ppnRateUsed = Number.isFinite(ratePercent) && ratePercent > 0 ? ratePercent / 100 : DEFAULT_PPN_RATE;
+    ppnCents = Math.round(subtotalCents * ppnRateUsed);
+  }
+  const totalCents = subtotalCents + ppnCents;
+
+  const foreignPpnCents = foreignSubtotalCents !== null && includePpn ? Math.round(foreignSubtotalCents * ppnRateUsed) : foreignSubtotalCents !== null ? 0 : null;
+  const foreignTotalCents = foreignSubtotalCents !== null ? foreignSubtotalCents + (foreignPpnCents ?? 0) : null;
+
+  const arAccount = await findAccountByCode(companyId, "1103");
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found on your Chart of Accounts (code 1103).' };
+
+  const journalLines = [
+    { coaAccountId: arAccount.id, direction: "debit" as const, amountCents: totalCents, memo: `Invoice — ${customer.name}` },
+    ...lines.map((l) => ({
+      coaAccountId: l.revenueAccountId,
+      direction: "credit" as const,
+      amountCents: l.amountCents,
+      memo: l.description,
+    })),
+  ];
+  if (ppnCents > 0 && ppnAccount) {
+    journalLines.push({ coaAccountId: ppnAccount.id, direction: "credit" as const, amountCents: ppnCents, memo: "PPN Keluaran" });
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      const entryId = await postJournalEntry(tx, {
+        companyId,
+        entryDate: issueDate,
+        memo: memo || `Invoice to ${customer.name}`,
+        lines: journalLines,
+        source: "manual",
+        createdByUserId: session.user.id,
+        actorName: actorName(session),
+      });
+
+      const [invoice] = await tx
+        .insert(invoices)
+        .values({
+          companyId,
+          customerId,
+          invoiceNumber: "PENDING",
+          issueDate,
+          dueDate,
+          memo: memo || null,
+          subtotalCents,
+          ppnCents,
+          totalCents,
+          status: "Unpaid",
+          journalEntryId: entryId,
+          createdByUserId: session.user.id,
+          currency,
+          exchangeRateMicros,
+          foreignSubtotalCents,
+          foreignPpnCents,
+          foreignTotalCents,
+        })
+        .returning({ id: invoices.id });
+
+      const invoiceNumber = `INV-${String(invoice.id).padStart(6, "0")}`;
+      await tx.update(invoices).set({ invoiceNumber }).where(eq(invoices.id, invoice.id));
+
+      await tx.insert(invoiceLines).values(
+        lines.map((l, index) => ({
+          invoiceId: invoice.id,
+          description: l.description,
+          quantity: l.quantity,
+          unitPriceCents: l.unitPriceCents,
+          amountCents: l.amountCents,
+          revenueAccountId: l.revenueAccountId,
+          sortOrder: index,
+          itemId: l.itemId,
+          warehouseId: l.warehouseId,
+        })),
+      );
+
+      // Phase 12 (Inventory): lines that sell a tracked item also issue
+      // that quantity of stock and post COGS (Dr Cost of Goods Sold /
+      // Cr Inventory) at the item's current moving-average cost, in a
+      // second entry alongside the revenue entry above. Cost basis is
+      // read once per line up front (an Issue never changes the moving
+      // average, so this stays consistent even across repeated lines of
+      // the same item) and validated cumulatively so a line can't sell
+      // more than what earlier lines in this same invoice left on hand.
+      const itemLines = lines.filter((l): l is typeof l & { itemId: number; warehouseId: number } => l.itemId !== null && l.warehouseId !== null);
+      if (itemLines.length > 0) {
+        const itemIds = [...new Set(itemLines.map((l) => l.itemId))];
+        const itemRows = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.companyId, companyId), inArray(inventoryItems.id, itemIds)));
+        const itemById = new Map(itemRows.map((it) => [it.id, it]));
+
+        const costLines: { itemId: number; warehouseId: number; quantity: number; item: (typeof itemRows)[number]; totalCost: number }[] = [];
+        const reserved = new Map<string, number>();
+        for (const l of itemLines) {
+          const item = itemById.get(l.itemId);
+          if (!item) throw new Error("Inventory item not found.");
+          const key = `${l.itemId}:${l.warehouseId}`;
+          const [stock] = await tx
+            .select()
+            .from(inventoryStock)
+            .where(and(eq(inventoryStock.itemId, l.itemId), eq(inventoryStock.warehouseId, l.warehouseId)))
+            .limit(1);
+          const onHand = (stock?.quantityOnHand ?? 0) - (reserved.get(key) ?? 0);
+          if (l.quantity > onHand) {
+            throw new Error(`Not enough stock for ${item.sku} (${onHand} on hand, ${l.quantity} requested).`);
+          }
+          reserved.set(key, (reserved.get(key) ?? 0) + l.quantity);
+          costLines.push({ itemId: l.itemId, warehouseId: l.warehouseId, quantity: l.quantity, item, totalCost: (stock?.averageCostCents ?? 0) * l.quantity });
+        }
+
+        const positiveCostLines = costLines.filter((cl) => cl.totalCost > 0);
+        let cogsEntryId: number | null = null;
+        if (positiveCostLines.length > 0) {
+          cogsEntryId = await postJournalEntry(tx, {
+            companyId,
+            entryDate: issueDate,
+            memo: `Cost of goods sold — ${invoiceNumber}`,
+            lines: positiveCostLines.flatMap((cl) => [
+              { coaAccountId: cl.item.cogsAccountId, direction: "debit" as const, amountCents: cl.totalCost, memo: `COGS — ${cl.item.sku}` },
+              { coaAccountId: cl.item.inventoryAccountId, direction: "credit" as const, amountCents: cl.totalCost, memo: `Inventory — ${cl.item.sku}` },
+            ]),
+            source: "manual",
+            createdByUserId: session.user.id,
+            actorName: actorName(session),
+          });
+        }
+        for (const cl of costLines) {
+          await applyStockMovement(tx, {
+            companyId,
+            itemId: cl.itemId,
+            warehouseId: cl.warehouseId,
+            quantity: -cl.quantity,
+            movementType: "Issue",
+            referenceType: "invoice",
+            referenceId: invoice.id,
+            journalEntryId: cogsEntryId ?? entryId,
+            memo: `${invoiceNumber} — ${cl.item.sku}`,
+            createdByUserId: session.user.id,
+          });
+        }
+      }
+
+      await logAudit(tx, {
+        companyId,
+        userName: actorName(session),
+        action: "Invoice issued",
+        detail: `${invoiceNumber} to ${customer.name}, ${formatCents(totalCents)}, due ${dueDate}.`,
+      });
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not create this invoice." };
+  }
+
+  revalidateAccounting();
+  return { success: "Invoice issued." };
+}
+
+export async function recordInvoicePaymentAction(
+  _prevState: InvoiceFormState,
+  formData: FormData,
+): Promise<InvoiceFormState> {
+  let session, companyId;
+  try {
+    ({ session, companyId } = await requireCompanyId());
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+
+  const invoiceId = Number(formData.get("invoiceId"));
+  const paymentDate = String(formData.get("paymentDate") ?? "");
+  const depositToAccountId = Number(formData.get("depositToAccountId"));
+  if (!Number.isInteger(invoiceId)) return { error: "Invalid request." };
+  if (!paymentDate) return { error: "Payment date is required." };
+  if (!Number.isInteger(depositToAccountId)) return { error: "Choose which account this was deposited into." };
+
+  const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
+  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
+
+  const [invoice] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
+    .limit(1);
+  if (!invoice) return { error: "Invoice not found." };
+  if (invoice.status === "Voided") return { error: "This invoice was voided." };
+  if (invoice.status === "Paid") return { error: "This invoice is already fully paid." };
+
+  // Includes any credit note already allocated against this invoice
+  // (Phase 17), not just cash payments — see src/lib/ar.ts.
+  const paidSoFar = await invoicePaidCents(db, invoiceId);
+  const remainingCents = invoice.totalCents - paidSoFar;
+  if (amountCents > remainingCents) {
+    return { error: `That's more than the remaining balance of ${formatCents(remainingCents)}.` };
+  }
+
+  const [depositAccount] = await db
+    .select()
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.id, depositToAccountId), eq(chartOfAccounts.companyId, companyId)))
+    .limit(1);
+  if (!depositAccount) return { error: "Deposit account not found." };
+
+  const [arAccount] = await db
+    .select()
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, "1103")))
+    .limit(1);
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found (code 1103).' };
+
+  try {
+    await db.transaction(async (tx) => {
+      const entryId = await postJournalEntry(tx, {
+        companyId,
+        entryDate: paymentDate,
+        memo: `Payment received — ${invoice.invoiceNumber}`,
+        lines: [
+          { coaAccountId: depositAccount.id, direction: "debit", amountCents },
+          { coaAccountId: arAccount.id, direction: "credit", amountCents },
+        ],
+        source: "manual",
+        createdByUserId: session.user.id,
+        actorName: actorName(session),
+      });
+
+      await tx.insert(invoicePayments).values({
+        invoiceId,
+        paymentDate,
+        amountCents,
+        depositToAccountId,
+        journalEntryId: entryId,
+        createdByUserId: session.user.id,
+      });
+
+      const newPaidTotal = paidSoFar + amountCents;
+      const newStatus = newPaidTotal >= invoice.totalCents ? "Paid" : "PartiallyPaid";
+      await tx.update(invoices).set({ status: newStatus }).where(eq(invoices.id, invoiceId));
+
+      await logAudit(tx, {
+        companyId,
+        userName: actorName(session),
+        action: "Invoice payment recorded",
+        detail: `${invoice.invoiceNumber}: ${formatCents(amountCents)} received, now ${newStatus}.`,
+      });
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not record this payment." };
+  }
+
+  revalidateAccounting();
+  return { success: "Payment recorded." };
+}
+
+export async function voidInvoiceAction(_prevState: InvoiceFormState, formData: FormData): Promise<InvoiceFormState> {
+  let session, companyId;
+  try {
+    ({ session, companyId } = await requireCompanyId());
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+
+  if (!canApproveAccounting(session.user.role)) {
+    return { error: `Forbidden: voiding an invoice requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+  }
+
+  const invoiceId = Number(formData.get("invoiceId"));
+  if (!Number.isInteger(invoiceId)) return { error: "Invalid request." };
+
+  const [invoice] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
+    .limit(1);
+  if (!invoice) return { error: "Invoice not found." };
+  if (invoice.status === "Voided") return { error: "This invoice is already voided." };
+
+  const [{ paymentCount }] = await db
+    .select({ paymentCount: sql<string>`COUNT(*)` })
+    .from(invoicePayments)
+    .where(eq(invoicePayments.invoiceId, invoiceId));
+  const [{ creditCount }] = await db
+    .select({ creditCount: sql<string>`COUNT(*)` })
+    .from(creditNoteApplications)
+    .where(eq(creditNoteApplications.invoiceId, invoiceId));
+  if (Number(paymentCount) > 0 || Number(creditCount) > 0) {
+    return { error: "This invoice has payments or an allocated credit note recorded — void/unallocate those first." };
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      await voidJournalEntry(tx, {
+        entryId: invoice.journalEntryId,
+        companyId,
+        createdByUserId: session.user.id,
+        actorName: actorName(session),
+      });
+      await tx.update(invoices).set({ status: "Voided" }).where(eq(invoices.id, invoiceId));
+      await logAudit(tx, {
+        companyId,
+        userName: actorName(session),
+        action: "Invoice voided",
+        detail: invoice.invoiceNumber,
+      });
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not void this invoice." };
+  }
+
+  revalidateAccounting();
+  return { success: "Invoice voided." };
+}

@@ -1,0 +1,104 @@
+"use client";
+
+import { Tabs } from "@nalara/ui/components/ui/tabs";
+import { useLanguage } from "@nalara/i18n";
+import { PosTerminal, type MenuItemForSale, type PosCategoryOption, type DepositAccountOption } from "./pos-terminal";
+import type { LoyaltySettings } from "./loyalty-customer-field";
+import { MenuManager, type PosCategoryRow, type PosMenuItemRow, type RevenueAccountOption, type InventoryItemOption, type WarehouseOption } from "./menu-manager";
+import type { AccountOption } from "./inventory-purchasing-panel";
+import { OrdersTable, type PosOrderRow } from "./orders-table";
+import { FloorGrid, type PosTableRow } from "./floor-grid";
+import { StoreSetupPanel, type OutletRow } from "./store-setup-panel";
+
+export function PosWorkspace({
+  menuItems,
+  activeCategories,
+  depositAccounts,
+  allCategories,
+  fullMenuItems,
+  revenueAccounts,
+  inventoryItems,
+  warehouses,
+  outlets,
+  warehouseId,
+  tables,
+  orders,
+  canApprove,
+  canOperate,
+  canManage,
+  loyaltySettings,
+  accounts,
+  defaultRevenueAccountId,
+  defaultInventoryAccountId,
+  defaultCogsAccountId,
+}: {
+  menuItems: MenuItemForSale[];
+  activeCategories: PosCategoryOption[];
+  depositAccounts: DepositAccountOption[];
+  allCategories: PosCategoryRow[];
+  fullMenuItems: PosMenuItemRow[];
+  revenueAccounts: RevenueAccountOption[];
+  inventoryItems: InventoryItemOption[];
+  warehouses: WarehouseOption[];
+  outlets: OutletRow[];
+  warehouseId: number;
+  tables: PosTableRow[];
+  orders: PosOrderRow[];
+  canApprove: boolean;
+  canOperate: boolean;
+  canManage: boolean;
+  loyaltySettings: LoyaltySettings | null;
+  accounts: AccountOption[];
+  defaultRevenueAccountId: number | null;
+  defaultInventoryAccountId: number | null;
+  defaultCogsAccountId: number | null;
+}) {
+  const { t } = useLanguage();
+
+  const tabs = [];
+  if (canOperate) {
+    tabs.push({
+      key: "terminal",
+      label: t("pos.tab.terminal"),
+      content: <PosTerminal menuItems={menuItems} categories={activeCategories} depositAccounts={depositAccounts} warehouseId={warehouseId} loyaltySettings={loyaltySettings} />,
+    });
+    tabs.push({
+      key: "floor",
+      label: t("pos.tab.floor"),
+      content: <FloorGrid tables={tables} warehouseId={warehouseId} canManage={canManage} />,
+    });
+  }
+  if (canManage) {
+    tabs.push({
+      key: "setup",
+      label: t("pos.tab.setup"),
+      content: <StoreSetupPanel outlets={outlets} />,
+    });
+    tabs.push({
+      key: "menu",
+      label: t("pos.tab.menu"),
+      content: (
+        <MenuManager
+          categories={allCategories}
+          items={fullMenuItems}
+          revenueAccounts={revenueAccounts}
+          inventoryItems={inventoryItems}
+          warehouses={warehouses}
+          tables={tables}
+          currentOutletId={warehouseId}
+          accounts={accounts}
+          defaultRevenueAccountId={defaultRevenueAccountId}
+          defaultInventoryAccountId={defaultInventoryAccountId}
+          defaultCogsAccountId={defaultCogsAccountId}
+        />
+      ),
+    });
+  }
+  tabs.push({
+    key: "history",
+    label: t("pos.tab.history"),
+    content: <OrdersTable orders={orders} canApprove={canApprove} />,
+  });
+
+  return <Tabs tabs={tabs} />;
+}
