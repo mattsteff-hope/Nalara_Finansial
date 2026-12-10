@@ -133,7 +133,10 @@ export function FloorTicket({
 
   const visibleMenuItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
   const hasNewLines = lines.some((l) => l.kitchenStatus === "New");
-  const allLinesNew = lines.length > 0 && lines.every((l) => l.kitchenStatus === "New");
+  // An empty tab has nothing sent to the kitchen, so it must be cancellable too
+  // (lines.every on an empty array is true); otherwise a newly opened tab can
+  // never be closed. The server action still rejects orders with sent lines.
+  const allLinesNew = lines.every((l) => l.kitchenStatus === "New");
 
   const discountCents = Math.min(parseAmountToCents(discountInput || "0") ?? 0, subtotalCents);
   // Manual discount only — the ceiling passed to LoyaltyCustomerField, which

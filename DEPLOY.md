@@ -351,3 +351,11 @@ Cloudflare R2 (ERP Worker):
 - Absolute URL fix: password-reset and invite emails now use
   `NEXT_PUBLIC_APP_URL ?? AUTH_URL ?? NEXTAUTH_URL` instead of defaulting to
   localhost; `NEXT_PUBLIC_APP_URL` is now a Worker secret on both apps.
+
+
+## Empty-tab cancel fix (10 Dec 2026)
+
+Floor ticket "Cancel tab" was gated on `lines.length > 0 && lines.every(New)`, so a tab
+opened and left empty could never be closed. The gate is now just
+`lines.every(kitchenStatus === "New")` (vacuously true for an empty tab); the server
+action still refuses orders that already have lines sent to the kitchen.
