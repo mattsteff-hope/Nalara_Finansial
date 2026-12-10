@@ -19,7 +19,7 @@ import {
   splitOrderAction,
   cancelOpenOrderAction,
   settlePosOrderAction,
-  type PosFormState,
+  type PosFormState,  setOrderCoversAction,
 } from "../../pos-actions";
 import { LoyaltyCustomerField, type LoyaltySettings } from "../../loyalty-customer-field";
 
@@ -103,6 +103,9 @@ export function FloorTicket({
   depositAccounts,
   availableTables,
   subtotalCents,
+  covers,
+  paxRequired,
+  taxMode,
   loyaltySettings,
   mergeTargets,
 }: {
@@ -114,6 +117,9 @@ export function FloorTicket({
   depositAccounts: DepositAccountOption[];
   availableTables: TableOption[];
   subtotalCents: number;
+  covers: number | null;
+  paxRequired: boolean;
+  taxMode: "PB1" | "PPN" | "NONE";
   loyaltySettings: LoyaltySettings | null;
   mergeTargets: { id: number; label: string }[];
 }) {
@@ -130,6 +136,7 @@ export function FloorTicket({
   const [splitState, splitAction, splitPending] = useActionState<PosFormState, FormData>(splitOrderAction, undefined);
   const [cancelState, cancelAction, cancelPending] = useActionState<PosFormState, FormData>(cancelOpenOrderAction, undefined);
   const [settleState, settleAction, settlePending] = useActionState<PosFormState, FormData>(settlePosOrderAction, undefined);
+  const [coversState, coversAction, coversPending] = useActionState<PosFormState, FormData>(setOrderCoversAction, undefined);
 
   const visibleMenuItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
   const hasNewLines = lines.some((l) => l.kitchenStatus === "New");
@@ -175,6 +182,17 @@ export function FloorTicket({
             {order.orderLabel ? ` · ${order.orderLabel}` : ""}
           </h1>
           <p className="text-xs text-muted-foreground">{outletName}</p>
+          <form action={coversAction} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <input type="hidden" name="orderId" value={order.id} />
+            <Label htmlFor="covers" className="text-xs">Guests (pax)</Label>
+            <Input id="covers" name="covers" type="number" min={1} max={100} defaultValue={covers ?? ""} required className="h-8 w-20" />
+            <Button type="submit" size="sm" variant="outline" disabled={coversPending}>
+              {coversPending ? "…" : "Save"}
+            </Button>
+            {paxRequired && (covers === null || covers < 1) && <span className="text-destructive">required before sending</span>}
+            {coversState?.error && <span className="text-destructive">{coversState.error}</span>}
+            {coversState?.success && <span className="text-emerald-600">{coversState.success}</span>}
+          </form>
         </div>
         <div className="flex items-center gap-2">
         <a
@@ -247,7 +265,7 @@ export function FloorTicket({
           <div className="flex flex-wrap gap-2">
             <form action={sendAction}>
               <input type="hidden" name="orderId" value={order.id} />
-              <Button type="submit" size="sm" disabled={sendPending || !hasNewLines}>
+              <Button type="submit" size="sm" disabled={sendPending || !hasNewLines || (paxRequired && order.tableId !== null && (!covers || covers < 1))}>
                 {sendPending ? "…" : t("pos.ticket.sendToKitchen")}
               </Button>
             </form>

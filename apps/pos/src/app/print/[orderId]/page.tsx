@@ -3,6 +3,7 @@ import { db } from "@nalara/db";
 import { companies, posOrderLines, posOrders, posTables, users, warehouses } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
+import { getPosSettings, taxLabel } from "@/lib/pos-settings";
 import { AutoPrint } from "../auto-print";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,8 @@ export default async function PrintTicketPage({
     .where(eq(posOrderLines.orderId, orderId))
     .orderBy(asc(posOrderLines.sortOrder), asc(posOrderLines.id));
 
+  const [orderWarehouse] = await db.select({ warehouseId: posOrders.warehouseId }).from(posOrders).where(eq(posOrders.id, orderId)).limit(1);
+  const settings = orderWarehouse ? await getPosSettings(companyId, orderWarehouse.warehouseId) : null;
   const isKitchen = type === "kitchen";
   const money = (cents: number) => formatCents(cents);
 
@@ -111,7 +114,7 @@ export default async function PrintTicketPage({
       <AutoPrint auto={query.noprint !== "1"} />
       <div style={{ width }} className="mx-auto text-[11px] leading-tight">
         <div className="border-b border-dashed border-black pb-2 text-center">
-          <p className="text-sm font-bold uppercase">{company?.name ?? "Nalara POS"}</p>
+          <p className="text-sm font-bold uppercase">{settings?.receiptHeader || company?.name || "Nalara POS"}</p>
           <p>{order.outletName}</p>
           {order.outletAddress && <p>{order.outletAddress}</p>}
           {order.outletPhone && <p>{order.outletPhone}</p>}
@@ -150,7 +153,7 @@ export default async function PrintTicketPage({
           )}
           {order.ppnCents > 0 && (
             <div className="flex justify-between">
-              <span>PPN</span>
+              <span>{settings ? taxLabel(settings) : "PPN"}</span>
               <span>{money(order.ppnCents)}</span>
             </div>
           )}
@@ -166,7 +169,8 @@ export default async function PrintTicketPage({
           )}
         </div>
         <div className="mt-3 border-t border-dashed border-black pt-1 text-center">
-          <p>Terima kasih!</p>
+          <p>{settings?.receiptFooter || "Terima kasih!"}</p>
+          {settings?.receiptMapsUrl && <p className="text-[10px] break-all">{settings.receiptMapsUrl}</p>}
           <p className="text-[10px]">Powered by Nalara POS</p>
         </div>
       </div>

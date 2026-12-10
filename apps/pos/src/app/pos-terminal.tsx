@@ -41,19 +41,22 @@ export function PosTerminal({
   depositAccounts,
   warehouseId,
   loyaltySettings,
+  taxMode,
+  taxRateBps,
 }: {
   menuItems: MenuItemForSale[];
   categories: PosCategoryOption[];
   depositAccounts: DepositAccountOption[];
   warehouseId: number;
   loyaltySettings: LoyaltySettings | null;
+  taxMode: "PB1" | "PPN" | "NONE";
+  taxRateBps: number;
 }) {
   const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PosFormState, FormData>(quickSaleAction, undefined);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [activeCategory, setActiveCategory] = useState<number | "all">("all");
   const [discountInput, setDiscountInput] = useState("");
-  const [includePpn, setIncludePpn] = useState(false);
   const [redemptionCents, setRedemptionCents] = useState(0);
 
   // React 19 doesn't resync a form's own controlled state after a
@@ -68,8 +71,7 @@ export function PosTerminal({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCart([]);
       setDiscountInput("");
-      setIncludePpn(false);
-    }
+      }
   }, [state]);
 
   const menuItemById = useMemo(() => new Map(menuItems.map((m) => [m.id, m])), [menuItems]);
@@ -102,7 +104,7 @@ export function PosTerminal({
     return item?.isTaxable ? sum + item.priceCents * l.quantity : sum;
   }, 0);
   const taxableShare = subtotalCents > 0 ? taxableSubtotal / subtotalCents : 0;
-  const estimatedPpn = includePpn ? Math.round(Math.round(discountedSubtotal * taxableShare) * 0.11) : 0;
+  const estimatedPpn = taxMode === "NONE" ? 0 : Math.round(Math.round(discountedSubtotal * taxableShare) * (taxRateBps / 10000));
   const estimatedTotal = discountedSubtotal + estimatedPpn;
 
   return (
@@ -205,10 +207,9 @@ export function PosTerminal({
           <Input id="discount" name="discount" inputMode="decimal" placeholder="0" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} />
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="includePpn" checked={includePpn} onChange={(e) => setIncludePpn(e.target.checked)} className="size-4" />
-          {t("pos.terminal.ppnToggle")}
-        </label>
+        <p className="text-xs text-muted-foreground">
+          {taxMode === "NONE" ? "Tanpa pajak" : `${taxMode} ${(taxRateBps / 100).toFixed(0)}% diterapkan otomatis`}
+        </p>
 
         <LoyaltyCustomerField loyaltySettings={loyaltySettings} availableForRedemptionCents={preRedemptionSubtotal} onRedemptionChange={setRedemptionCents} />
 
@@ -254,9 +255,9 @@ export function PosTerminal({
               <span>−{formatCents(redemptionCents)}</span>
             </div>
           )}
-          {includePpn && (
+          {taxMode !== "NONE" && (
             <div className="flex justify-between">
-              <span className="text-muted-foreground">{t("pos.terminal.ppnEst")}</span>
+              <span className="text-muted-foreground">{taxMode}</span>
               <span>{formatCents(estimatedPpn)}</span>
             </div>
           )}

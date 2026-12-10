@@ -16,13 +16,15 @@ import {
   posMenuItems,
   posOrderLines,
   posOrders,
+  posSettings,
   posRecipeLines,
   posTables,
   warehouses,
 } from "@nalara/db/schema";
-import { requireSession, assertOutletAccess, requirePosOperate, requirePosManage, requireKitchenAdvance, requireAccountingApprove } from "@nalara/auth";
+import { requireSession, assertOutletAccess, requirePosOperate, requirePosManage, requireKitchenAdvance, requireAccountingApprove, canManagePosSetup } from "@nalara/auth";
 import { logAudit, type Tx } from "@nalara/accounting-core";
 import { postJournalEntry, voidJournalEntry, DEFAULT_PPN_RATE } from "@nalara/accounting-core";
+import { getPosSettings, taxLabel } from "@/lib/pos-settings";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import {
   distributeDiscountByRevenueAccount,
@@ -738,6 +740,13 @@ export async function sendOrderToKitchenAction(_prevState: PosFormState, formDat
   const pendingLines = await db.select({ id: posOrderLines.id }).from(posOrderLines).where(and(eq(posOrderLines.orderId, orderId), eq(posOrderLines.kitchenStatus, "New")));
   if (pendingLines.length === 0) return { error: "Nothing new to send." };
 
+  // Pax required: a dine-in tab must have its guest count before the kitchen
+  // starts preparing food (reports use it for covers / average per cover).
+  const sendSettings = await getPosSettings(companyId, order.warehouseId);
+  if (sendSettings.paxRequired && order.tableId !== null && (!order.covers || order.covers < 1)) {
+    return { error: "Enter the number of guests (pax) before sending to the kitchen." };
+  }
+
   await db.transaction(async (tx) => {
     await tx.update(posOrderLines).set({ kitchenStatus: "Sent", sentAt: new Date() }).where(inArray(posOrderLines.id, pendingLines.map((l) => l.id)));
     await logAudit(tx, { companyId, userName: actorName(session), action: "POS order sent to kitchen", detail: `${order.orderNumber}, ${pendingLines.length} item(s).` });
@@ -1139,15 +1148,18 @@ async function settleOrderCore(params: {
   // the state's behalf.
   const pointsEarned = customer && companyLoyalty?.loyaltyEnabled ? pointsEarnedForSale(discountedSubtotalCents, companyLoyalty.loyaltyEarnRateCents) : 0;
 
+  // Tax comes from the outlet's POS settings (PB1 restaurant tax / PPN / none),
+  // always applied at settlement so a bill is never printed without it.
+  const taxSettings = await getPosSettings(companyId, order.warehouseId);
   let ppnCents = 0;
   let ppnAccount: Awaited<ReturnType<typeof findAccountByCode>> = null;
-  if (includePpn) {
+  if (taxSettings.taxMode !== "NONE") {
     ppnAccount = await findAccountByCode(companyId, "2103");
-    if (!ppnAccount) return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
+    if (!ppnAccount) return { error: 'No tax payable account found on your Chart of Accounts (code 2103).' };
     const taxableSubtotal = lines.filter((l) => taxableByMenuItemId.get(l.menuItemId) !== false).reduce((sum, l) => sum + l.amountCents, 0);
     const taxableShare = subtotalCents > 0 ? taxableSubtotal / subtotalCents : 0;
     const taxableDiscounted = Math.round(discountedSubtotalCents * taxableShare);
-    ppnCents = Math.round(taxableDiscounted * DEFAULT_PPN_RATE);
+    ppnCents = Math.round(taxableDiscounted * (taxSettings.taxRateBps / 10000));
   }
   const totalCents = discountedSubtotalCents + ppnCents;
 
@@ -1160,7 +1172,7 @@ async function settleOrderCore(params: {
       .map(([revenueAccountId, amount]) => ({ coaAccountId: revenueAccountId, direction: "credit" as const, amountCents: amount, memo: "POS sale revenue" })),
   ];
   if (ppnCents > 0 && ppnAccount) {
-    journalLines.push({ coaAccountId: ppnAccount.id, direction: "credit" as const, amountCents: ppnCents, memo: "PPN Keluaran" });
+    journalLines.push({ coaAccountId: ppnAccount.id, direction: "credit" as const, amountCents: ppnCents, memo: taxLabel(taxSettings) });
   }
   if (journalLines.length < 2) return { error: "This order has nothing to charge." };
 
@@ -1707,4 +1719,89 @@ export async function submitKioskOrderAction(_prevState: KioskFormState, formDat
   revalidatePath("/kitchen");
   revalidatePath("/");
   return { success: { ...result, tableName: table?.name } };
+}
+
+
+/** Number of guests on a dine-in tab (pax). */
+export async function setOrderCoversAction(_prevState: PosFormState, formData: FormData): Promise<PosFormState> {
+  let session;
+  try {
+    session = await requirePosOperate();
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+  const companyId = session.user.companyId;
+  if (!companyId) return { error: "Your account isn't linked to a company." };
+  const orderId = Number(formData.get("orderId"));
+  const covers = Number(formData.get("covers"));
+  if (!Number.isInteger(orderId)) return { error: "Invalid request." };
+  if (!Number.isInteger(covers) || covers < 1 || covers > 100) return { error: "Guests must be between 1 and 100." };
+
+  const order = await loadOperableOrder(companyId, orderId);
+  if (!order) return { error: "Order not found." };
+  try {
+    assertOutletAccess(session, order.warehouseId);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized for this outlet." };
+  }
+  await db.update(posOrders).set({ covers }).where(and(eq(posOrders.id, orderId), eq(posOrders.companyId, companyId)));
+  revalidatePath(`/floor/${orderId}`);
+  return { success: "Guests saved." };
+}
+
+/** Saves the outlet's POS settings (tax mode/rate, pax, shift mode, receipt profile). */
+export async function savePosSettingsAction(_prevState: PosFormState, formData: FormData): Promise<PosFormState> {
+  let session;
+  try {
+    session = await requireSession();
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+  if (!canManagePosSetup(session.user.role)) return { error: "Only an owner or manager can change POS settings." };
+  const companyId = session.user.companyId;
+  if (!companyId) return { error: "Your account isn't linked to a company." };
+
+  const warehouseId = Number(formData.get("warehouseId"));
+  const taxMode = String(formData.get("taxMode") ?? "PB1");
+  const taxRatePercent = Number(String(formData.get("taxRatePercent") ?? "10").replace(",", "."));
+  const pricesIncludeTax = formData.get("pricesIncludeTax") === "on";
+  const paxRequired = formData.get("paxRequired") === "on";
+  const shiftMode = String(formData.get("shiftMode") ?? "daily");
+  const receiptHeader = String(formData.get("receiptHeader") ?? "").trim() || null;
+  const receiptFooter = String(formData.get("receiptFooter") ?? "").trim() || null;
+  const receiptMapsUrl = String(formData.get("receiptMapsUrl") ?? "").trim() || null;
+
+  if (!Number.isInteger(warehouseId)) return { error: "Invalid outlet." };
+  if (!["PB1", "PPN", "NONE"].includes(taxMode)) return { error: "Invalid tax mode." };
+  if (!["daily", "per_shift"].includes(shiftMode)) return { error: "Invalid shift mode." };
+  if (!Number.isFinite(taxRatePercent) || taxRatePercent < 0 || taxRatePercent > 100) return { error: "Tax rate must be between 0 and 100." };
+
+  const [outlet] = await db
+    .select({ id: warehouses.id })
+    .from(warehouses)
+    .where(and(eq(warehouses.id, warehouseId), eq(warehouses.companyId, companyId)))
+    .limit(1);
+  if (!outlet) return { error: "Outlet not found." };
+
+  const values = {
+    companyId,
+    warehouseId,
+    taxMode,
+    taxRateBps: Math.round(taxRatePercent * 100),
+    pricesIncludeTax,
+    serviceChargeBps: 0,
+    paxRequired,
+    shiftMode,
+    receiptHeader,
+    receiptFooter,
+    receiptMapsUrl,
+    updatedAt: new Date(),
+  };
+  try {
+    await db.insert(posSettings).values(values).onConflictDoUpdate({ target: posSettings.warehouseId, set: values });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not save the settings." };
+  }
+  revalidatePath("/");
+  return { success: "POS settings saved." };
 }

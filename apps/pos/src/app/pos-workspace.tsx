@@ -9,6 +9,8 @@ import type { AccountOption } from "./inventory-purchasing-panel";
 import { OrdersTable, type PosOrderRow } from "./orders-table";
 import { FloorGrid, type PosTableRow } from "./floor-grid";
 import { StoreSetupPanel, type OutletRow } from "./store-setup-panel";
+import { PosSettingsPanel } from "./pos-settings-panel";
+import type { PosSettings } from "@/lib/pos-settings";
 
 export function PosWorkspace({
   menuItems,
@@ -23,6 +25,7 @@ export function PosWorkspace({
   warehouseId,
   tables,
   floorLayout,
+  posSettings,
   orders,
   canApprove,
   canOperate,
@@ -45,6 +48,7 @@ export function PosWorkspace({
   warehouseId: number;
   tables: PosTableRow[];
   floorLayout: { imageData: string; imageWidth: number; imageHeight: number } | null;
+  posSettings: PosSettings;
   orders: PosOrderRow[];
   canApprove: boolean;
   canOperate: boolean;
@@ -62,7 +66,7 @@ export function PosWorkspace({
     tabs.push({
       key: "terminal",
       label: t("pos.tab.terminal"),
-      content: <PosTerminal menuItems={menuItems} categories={activeCategories} depositAccounts={depositAccounts} warehouseId={warehouseId} loyaltySettings={loyaltySettings} />,
+      content: <PosTerminal menuItems={menuItems} categories={activeCategories} depositAccounts={depositAccounts} warehouseId={warehouseId} loyaltySettings={loyaltySettings} taxMode={posSettings.taxMode} taxRateBps={posSettings.taxRateBps} />,
     });
     tabs.push({
       key: "floor",
@@ -74,7 +78,12 @@ export function PosWorkspace({
     tabs.push({
       key: "setup",
       label: t("pos.tab.setup"),
-      content: <StoreSetupPanel outlets={outlets} />,
+      content: (
+        <div className="flex flex-col gap-4">
+          <PosSettingsPanel warehouseId={warehouseId} settings={posSettings} canManage={canManage} />
+          <StoreSetupPanel outlets={outlets} />
+        </div>
+      ),
     });
     tabs.push({
       key: "menu",

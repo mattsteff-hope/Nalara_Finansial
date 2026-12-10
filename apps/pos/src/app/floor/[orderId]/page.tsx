@@ -4,6 +4,7 @@ import { db } from "@nalara/db";
 import { chartOfAccounts, companies, posCategories, posMenuItems, posOrderLines, posOrders, posTables, warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, isOutletScopedRole } from "@nalara/auth";
 import { FloorTicket } from "./floor-ticket";
+import { getPosSettings } from "@/lib/pos-settings";
 
 /**
  * A single tab's ticket screen (Phase 26): add items, send them to the
@@ -67,6 +68,8 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
     label: target.orderLabel ?? (target.tableId !== null ? tableNameById.get(target.tableId) ?? null : null) ?? target.orderNumber,
   }));
 
+  const posSettings = await getPosSettings(companyId, order.warehouseId);
+
   const companyLoyaltyRow = companyLoyaltyRows[0];
   // Loyalty program (Phase 27). Off by default, most companies get null
   // here and the settle form renders no loyalty UI at all.
@@ -98,6 +101,9 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
         depositAccounts={assetAccountRows.map((a) => ({ id: a.id, code: a.code, nameEn: a.nameEn }))}
         availableTables={otherTables.filter((t) => t.id !== order.tableId && t.status === "Available").map((t) => ({ id: t.id, name: t.name }))}
         subtotalCents={order.subtotalCents}
+        covers={order.covers}
+        paxRequired={posSettings.paxRequired}
+        taxMode={posSettings.taxMode}
         loyaltySettings={loyaltySettings}
         mergeTargets={mergeTargets}
       />

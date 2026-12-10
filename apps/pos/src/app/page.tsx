@@ -15,6 +15,7 @@ import {
 } from "@nalara/db/schema";
 import { requireSession, canApproveAccounting, canOperatePos, canManagePosSetup, canViewKitchenDisplay, isKitchenOnlyRole, isOutletScopedRole } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
+import { getPosSettings } from "@/lib/pos-settings";
 import { PosChrome, PosNotLinked, PosOutletUnassigned, PosNoOutlets } from "./pos-chrome";
 import { PosWorkspace } from "./pos-workspace";
 import type { OutletRow } from "./store-setup-panel";
@@ -102,6 +103,8 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     .from(posFloorLayouts)
     .where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId)))
     .limit(1);
+
+  const posSettings = await getPosSettings(companyId, warehouseId);
 
   // Smart defaults (Phase 30) — every seeded Chart of Accounts template
   // (see packages/accounting-core/src/coa.ts) places its primary sales
@@ -228,6 +231,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           warehouses={allOutlets.map((w) => ({ id: w.id, name: w.name, isActive: true }))}
           outlets={outletSetupRows}
           warehouseId={warehouseId}
+          posSettings={posSettings}
           floorLayout={
             floorLayoutRow
               ? { imageData: floorLayoutRow.imageData, imageWidth: floorLayoutRow.imageWidth, imageHeight: floorLayoutRow.imageHeight }
