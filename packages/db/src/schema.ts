@@ -4,6 +4,7 @@ import {
   serial,
   text,
   integer,
+  real,
   bigint,
   boolean,
   timestamp,
@@ -1791,6 +1792,12 @@ export const posTables = pgTable("pos_tables", {
   // actual restaurant floor rather than plain buttons. Not a position,
   // see the section comment above: still no x/y canvas.
   shape: text("shape").notNull().default("square"),
+  // Free-form floor-plan position as percentages of the uploaded layout
+  // image (0-100); null until the outlet has a photo layout and this table
+  // has been placed on it. See posFloorLayouts below.
+  floorX: real("floor_x"),
+  floorY: real("floor_y"),
+  rotation: real("rotation").notNull().default(0),
   status: text("status").notNull().default("Available"),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
@@ -1801,6 +1808,24 @@ export const posTables = pgTable("pos_tables", {
   statusCheck: check("pos_tables_status_check", sql`${table.status} IN ('Available','Occupied','NeedsBill','Reserved')`),
   shapeCheck: check("pos_tables_shape_check", sql`${table.shape} IN ('square','round','rectangle')`),
 }));
+
+// ---------- pos_floor_layouts (photo floor plan, Phase 36) ----------
+// One uploaded photo/sketch of an outlet's floor. Tables store their x/y as
+// percentages of this image, so the Floor tab can render the real room and
+// waiters tap tables where they actually stand.
+export const posFloorLayouts = pgTable("pos_floor_layouts", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "cascade" }),
+  imageData: text("image_data").notNull(),
+  imageWidth: integer("image_width").notNull().default(0),
+  imageHeight: integer("image_height").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  warehouseUnique: uniqueIndex("uq_pos_floor_layouts_warehouse").on(table.warehouseId),
+  companyIdx: index("idx_pos_floor_layouts_company").on(table.companyId),
+}));
+
 
 // One row per sale, open or settled. Phase 22 shipped this as a
 // single-shot, pay-immediately record; Phase 26 (Table/Floor + Kitchen

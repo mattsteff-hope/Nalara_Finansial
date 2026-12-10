@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Floor-plan photos are compressed client-side but can still exceed the
+  // 1 MB default Server Action body limit.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Phase 25 (ERP/POS app split): the @nalara/* workspace packages ship
   // as plain .ts/.tsx source with no build step of their own (see each
   // package's package.json "exports" map) — Next needs to run them

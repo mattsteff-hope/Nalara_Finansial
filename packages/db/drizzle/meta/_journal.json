@@ -183,6 +183,13 @@
       "when": 1796884248897,
       "tag": "0025_secret_wong",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796894941017,
+      "tag": "0026_white_mauler",
+      "breakpoints": true
     }
   ]
 }

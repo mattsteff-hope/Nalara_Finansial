@@ -9,6 +9,7 @@ import {
   posMenuItems,
   posOrderLines,
   posOrders,
+  posFloorLayouts,
   posTables,
   warehouses,
 } from "@nalara/db/schema";
@@ -95,6 +96,12 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     // apps/erp's own StockAdjustmentForm which doesn't restrict it either.
     db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code),
   ]);
+
+  const [floorLayoutRow] = await db
+    .select()
+    .from(posFloorLayouts)
+    .where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId)))
+    .limit(1);
 
   // Smart defaults (Phase 30) — every seeded Chart of Accounts template
   // (see packages/accounting-core/src/coa.ts) places its primary sales
@@ -221,6 +228,11 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           warehouses={allOutlets.map((w) => ({ id: w.id, name: w.name, isActive: true }))}
           outlets={outletSetupRows}
           warehouseId={warehouseId}
+          floorLayout={
+            floorLayoutRow
+              ? { imageData: floorLayoutRow.imageData, imageWidth: floorLayoutRow.imageWidth, imageHeight: floorLayoutRow.imageHeight }
+              : null
+          }
           tables={tables.map((tbl) => ({
             id: tbl.id,
             name: tbl.name,
@@ -230,6 +242,9 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
             status: tbl.status as "Available" | "Occupied" | "NeedsBill" | "Reserved",
             isActive: tbl.isActive,
             openOrderId: openOrderIdByTableId.get(tbl.id) ?? null,
+            floorX: tbl.floorX,
+            floorY: tbl.floorY,
+            rotation: tbl.rotation,
           }))}
           orders={orders}
           canApprove={canApproveAccounting(session.user.role)}

@@ -15,6 +15,9 @@ export type PosTableRow = {
   section: string | null;
   seats: number | null;
   shape: TableShape;
+  floorX: number | null;
+  floorY: number | null;
+  rotation: number;
   status: "Available" | "Occupied" | "NeedsBill" | "Reserved";
   isActive: boolean;
   openOrderId: number | null;
@@ -180,7 +183,17 @@ function TakeawayButton({ warehouseId }: { warehouseId: number }) {
  * no free-form x/y positioning, see the schema header comment on
  * pos_tables.section.
  */
-export function FloorGrid({ tables, warehouseId, canManage }: { tables: PosTableRow[]; warehouseId: number; canManage: boolean }) {
+export function FloorGrid({
+  tables,
+  warehouseId,
+  canManage,
+  layout,
+}: {
+  tables: PosTableRow[];
+  warehouseId: number;
+  canManage: boolean;
+  layout: { imageData: string; imageWidth: number; imageHeight: number } | null;
+}) {
   const { t } = useLanguage();
   const activeTables = tables.filter((tbl) => tbl.isActive);
   const bySection = new Map<string, PosTableRow[]>();
@@ -191,10 +204,47 @@ export function FloorGrid({ tables, warehouseId, canManage }: { tables: PosTable
     bySection.set(key, list);
   }
 
+  const placedTables = activeTables.filter((tbl) => tbl.floorX !== null && tbl.floorY !== null);
+
   return (
     <div className="flex flex-col gap-4">
-      <TakeawayButton warehouseId={warehouseId} />
-      {activeTables.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <TakeawayButton warehouseId={warehouseId} />
+        {canManage && (
+          <Link
+            href={`/floor-layout?outlet=${warehouseId}`}
+            className="text-sm text-brand underline-offset-4 hover:underline"
+          >
+            Edit floor plan
+          </Link>
+        )}
+      </div>
+      {layout && placedTables.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          <div
+            className="relative w-full overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+            style={{ aspectRatio: `${Math.max(layout.imageWidth, 1)} / ${Math.max(layout.imageHeight, 1)}` }}
+          >
+            <img
+              src={layout.imageData}
+              alt="Restaurant floor plan"
+              className="absolute inset-0 h-full w-full object-contain"
+            />
+            {placedTables.map((tbl) => (
+              <div
+                key={tbl.id}
+                className="absolute z-10"
+                style={{ left: `${tbl.floorX}%`, top: `${tbl.floorY}%`, transform: `translate(-50%, -50%) rotate(${tbl.rotation ?? 0}deg)` }}
+              >
+                <TableTile table={tbl} warehouseId={warehouseId} />
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {placedTables.length} of {activeTables.length} table(s) placed on the floor plan.
+          </p>
+        </div>
+      ) : activeTables.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           {canManage ? t("pos.floor.noTablesManage") : t("pos.floor.noTables")}
         </p>

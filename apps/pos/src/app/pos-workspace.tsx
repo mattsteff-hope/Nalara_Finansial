@@ -22,6 +22,7 @@ export function PosWorkspace({
   outlets,
   warehouseId,
   tables,
+  floorLayout,
   orders,
   canApprove,
   canOperate,
@@ -43,6 +44,7 @@ export function PosWorkspace({
   outlets: OutletRow[];
   warehouseId: number;
   tables: PosTableRow[];
+  floorLayout: { imageData: string; imageWidth: number; imageHeight: number } | null;
   orders: PosOrderRow[];
   canApprove: boolean;
   canOperate: boolean;
@@ -65,7 +67,7 @@ export function PosWorkspace({
     tabs.push({
       key: "floor",
       label: t("pos.tab.floor"),
-      content: <FloorGrid tables={tables} warehouseId={warehouseId} canManage={canManage} />,
+      content: <FloorGrid tables={tables} warehouseId={warehouseId} canManage={canManage} layout={floorLayout} />,
     });
   }
   if (canManage) {
