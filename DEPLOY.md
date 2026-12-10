@@ -359,3 +359,27 @@ Floor ticket "Cancel tab" was gated on `lines.length > 0 && lines.every(New)`, s
 opened and left empty could never be closed. The gate is now just
 `lines.every(kitchenStatus === "New")` (vacuously true for an empty tab); the server
 action still refuses orders that already have lines sent to the kitchen.
+
+
+## Photo floor plan (Phase 36, 10 Dec 2026)
+
+- Migration `0026_white_mauler.sql`: new `pos_floor_layouts` table (one photo per
+  outlet: base64 JPEG + natural width/height) and `pos_tables.floor_x/floor_y/rotation`
+  (percent positions on the photo). Journal 28.
+- Editor: **Floor tab -> "Edit floor plan"** (owner/manager only), route
+  `/floor-layout?outlet=<id>`. Upload a photo or sketch of the room, drag each table to
+  its real position (snapped 0-100%), then Save. Table names/seats/shapes stay on the
+  Menu tab.
+- Floor tab renders the photo with the positioned table tiles (status colours, seats,
+  click-through to the ticket). Falls back to the old grouped-tile view when an outlet
+  has no photo.
+- Photos are compressed client-side to fit **< ~28 KB of base64** because Supabase's
+  session pooler drops bound text parameters above roughly 32 KB (`write
+  CONNECTION_CLOSED`); the editor steps resolution/quality down until it fits. This is
+  fine for floor sketches/plan drawings; large photos lose detail. Moving the photo to
+  R2 (pre-signed GET, like ERP attachments) is the upgrade path if richer photos are
+  needed.
+- Verified end-to-end: uploaded sketch, dragged 4 tables, saved, Floor tab showed
+  "4 of 4 table(s) placed on the floor plan". Demo tables T1/T2/T4 + the default
+  "Table 1" were added for the test and placed on an illustrative sketch; replace the
+  photo with the real floor and rename/move the tables.
