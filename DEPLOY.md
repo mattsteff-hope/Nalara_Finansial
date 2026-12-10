@@ -292,3 +292,20 @@ needed).
 
 Known limitation: this is a logical snapshot, not continuous protection - run it before
 every risky change and archive it off-machine.
+
+
+## Deploy workflow decision (10 Dec 2026): Git push deploys
+
+Chosen model **B**: GitHub `main` is the code source and Workers Builds is the deploy
+pipeline; Cloudflare remains the runtime.
+
+- Any push to `main` triggers Workers Builds for the connected Workers
+  (`nalara-finansial` ERP and `nalara-finansial-pos`). Verified: pushes on 10 Dec
+  produced fresh deployments at 02:29Z (ERP) and 02:32Z (POS) with no manual build.
+- Worker `secret put` operations also create a new Worker version/deployment
+  immediately (no rebuild needed).
+- The manual scheduled tasks (`Nalara ERP Build` / `Nalara POS Brand Build`) stay as a
+  fallback for hotfixes or CI outages; after any manual deploy, commit the working tree
+  and push so GitHub stays in sync.
+- Keep secrets out of the repo: `.env*` files are git-ignored, and Worker secrets are
+  set only via `wrangler secret put`.
