@@ -53,7 +53,11 @@ export async function requestPasswordResetAction(
 
   await db.insert(verificationTokens).values({ identifier: email, token, expires });
 
-  const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/reset-password/${token}`;
+  // The Worker runtime must always produce an absolute production URL; fall back
+  // through the auth URLs before ever defaulting to localhost.
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL ?? process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const resetUrl = `${appUrl}/reset-password/${token}`;
 
   try {
     await sendPasswordResetEmail({ to: email, resetUrl });

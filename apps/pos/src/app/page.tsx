@@ -53,7 +53,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   // NEXT_PUBLIC_APP_URL is apps/pos's own self-referential public URL
   // (see .env.local), used server-side so kiosk links are correct
   // without any client-side origin lookup.
-  const posAppUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3001";
+  const posAppUrl = process.env.NEXT_PUBLIC_APP_URL ?? process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3001";
   const outletSetupRows: OutletRow[] = allOutlets.map((o) => ({
     id: o.id,
     name: o.name,

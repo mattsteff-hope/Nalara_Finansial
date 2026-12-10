@@ -68,7 +68,9 @@ export async function inviteTeammateAction(
     expiresAt,
   });
 
-  const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${token}`;
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL ?? process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const inviteUrl = `${appUrl}/invite/${token}`;
 
   try {
     await sendInviteEmail({

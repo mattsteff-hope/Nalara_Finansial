@@ -5,7 +5,6 @@ import { Button } from "@nalara/ui/components/ui/button";
 import {
   deleteAttachmentAction,
   listAttachmentsAction,
-  uploadAttachmentAction,
   type AttachmentFormState,
   type AttachmentRow,
   type EntityType,
@@ -23,15 +22,6 @@ function fileIcon(mimeType: string): string {
   if (mimeType.startsWith("image/")) return "🖼️";
   if (mimeType === "application/pdf") return "📄";
   return "📎";
-}
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Couldn't read that file."));
-    reader.readAsDataURL(file);
-  });
 }
 
 /**
@@ -97,16 +87,15 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
 
     setUploading(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const mimeType = file.type || "application/octet-stream";
       const formData = new FormData();
+      formData.set("file", file);
       formData.set("entityType", entityType);
       formData.set("entityId", String(entityId));
-      formData.set("fileName", file.name);
-      formData.set("mimeType", file.type || "application/octet-stream");
-      formData.set("fileSizeBytes", String(file.size));
-      formData.set("dataUrl", dataUrl);
-      const result = await uploadAttachmentAction(undefined, formData);
-      if (result?.error) setUploadError(result.error);
+      formData.set("mimeType", mimeType);
+      const response = await fetch("/api/attachments/upload", { method: "POST", body: formData });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) setUploadError(payload.error ?? "Couldn't upload that file.");
       else await refresh();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Couldn't upload that file.");
@@ -158,10 +147,13 @@ function AttachmentRowItem({ file, onDeleted }: { file: AttachmentRow; onDeleted
   return (
     <div className="flex items-center justify-between gap-2 text-xs">
       <a
-        href={file.dataUrl}
+        href={file.url ?? "#"}
         download={file.fileName}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(event) => {
+          if (!file.url) event.preventDefault();
+        }}
         className="flex min-w-0 items-center gap-1.5 truncate text-foreground hover:underline"
         title={`${file.fileName} — uploaded by ${file.uploadedByName}`}
       >

@@ -176,6 +176,13 @@
       "when": 1796792657496,
       "tag": "0024_slimy_echo",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796884248897,
+      "tag": "0025_secret_wong",
+      "breakpoints": true
     }
   ]
 }

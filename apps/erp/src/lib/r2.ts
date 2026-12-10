@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -60,4 +60,23 @@ export async function getPresignedDownloadUrl(params: {
   return getSignedUrl(client, command, {
     expiresIn: params.expiresInSeconds ?? 300,
   });
+}
+
+/** Server-side helper: delete a private object (used when an attachment is removed). */
+export async function deleteObject(params: { key: string }) {
+  const client = getR2Client();
+  const command = new DeleteObjectCommand({ Bucket: BUCKET, Key: params.key });
+  await client.send(command);
+}
+
+/** Server-side helper: upload bytes directly (used by the authenticated upload route). */
+export async function putObject(params: { key: string; body: Uint8Array; contentType: string }) {
+  const client = getR2Client();
+  const command = new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: params.key,
+    Body: params.body,
+    ContentType: params.contentType,
+  });
+  await client.send(command);
 }
