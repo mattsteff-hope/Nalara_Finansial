@@ -36,8 +36,22 @@ async function compressImage(file: File): Promise<{ dataUrl: string; width: numb
     return { dataUrl: canvas.toDataURL("image/jpeg", quality), width, height };
   };
 
-  let result = attempt(MAX_DIMENSION, 0.82);
-  if (result.dataUrl.length > 2_200_000) result = attempt(MAX_FALLBACK_DIMENSION, 0.72);
+  // Supabase's pooler drops statements whose bound text parameter is above
+  // roughly 32 KB, so the stored data URL must stay comfortably below that.
+  // Step the resolution/quality down until it fits (~28 KB of base64).
+  const TARGET_CHARS = 28_000;
+  let dimension = MAX_DIMENSION;
+  let quality = 0.82;
+  let result = attempt(dimension, quality);
+  for (let step = 0; step < 10 && result.dataUrl.length > TARGET_CHARS && dimension > 520; step += 1) {
+    dimension = Math.round(dimension * 0.85);
+    quality = Math.max(0.4, quality - 0.06);
+    result = attempt(dimension, quality);
+  }
+  if (result.dataUrl.length > TARGET_CHARS) {
+    dimension = Math.min(dimension, MAX_FALLBACK_DIMENSION);
+    result = attempt(dimension, 0.4);
+  }
   return result;
 }
 
