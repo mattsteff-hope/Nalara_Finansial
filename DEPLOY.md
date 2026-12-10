@@ -331,3 +331,23 @@ Cloudflare R2 (ERP Worker):
   any feature yet**; attachments still store base64 data URLs in Postgres.
 - When uploads are wired, add a bucket CORS rule: allowed origin
   `https://erp.nalarafinansial.com`, methods `PUT, GET, HEAD`, allowed headers `*`.
+
+
+## R2 attachments wired + absolute app URLs (10 Dec 2026)
+
+- Migration `0025_secret_wong.sql`: `attachments.data_url` nullable, new
+  `attachments.object_key` column (journal 27).
+- New uploads go through `POST /api/attachments/upload` (Client/Accountant/Bookkeeper):
+  the Worker writes the file to R2 (`attachments/<company>/<entityType>/<entityId>/...`)
+  and stores only the object key + metadata in Postgres. 5 MB cap, 5 file types.
+- Listing returns short-lived pre-signed GET URLs; removing an attachment deletes both
+  the row and the R2 object. Legacy base64 rows still render.
+- Upload proxy (rather than browser->R2 pre-signed PUT) because the bucket-scoped R2
+  token cannot set bucket CORS; a dashboard CORS rule (`https://erp.nalarafinansial.com`,
+  PUT/GET/HEAD) would allow switching to direct uploads later.
+- Verified end-to-end: upload a PNG on an invoice -> R2 object + pre-signed download
+  (200 image/png) -> remove -> R2 prefix empty. Temporary test invoice/customer and their
+  journal were deleted afterwards; company 3 is back to zero documents.
+- Absolute URL fix: password-reset and invite emails now use
+  `NEXT_PUBLIC_APP_URL ?? AUTH_URL ?? NEXTAUTH_URL` instead of defaulting to
+  localhost; `NEXT_PUBLIC_APP_URL` is now a Worker secret on both apps.
