@@ -120,7 +120,17 @@ export function KitchenBoard({ tickets }: { tickets: KitchenTicket[] }) {
               <div key={ticket.orderId} className="flex flex-col gap-2 rounded-lg border border-border p-3">
                 <div className="flex items-center justify-between border-b border-border pb-2">
                   <span className="font-heading font-semibold">{ticket.label}</span>
-                  <span className="text-xs text-muted-foreground">{ticket.orderNumber}</span>
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {ticket.orderNumber}
+                    <a
+                      href={`/print/${ticket.orderId}?type=kitchen`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brand underline-offset-4 hover:underline print:hidden"
+                    >
+                      Print
+                    </a>
+                  </span>
                 </div>
                 {courses.map((course) => (
                   <div key={course} className="flex flex-col gap-1.5">

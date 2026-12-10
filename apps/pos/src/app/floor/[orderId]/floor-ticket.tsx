@@ -176,12 +176,22 @@ export function FloorTicket({
           </h1>
           <p className="text-xs text-muted-foreground">{outletName}</p>
         </div>
+        <div className="flex items-center gap-2">
+        <a
+          href={`/print/${order.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-brand underline-offset-4 hover:underline"
+        >
+          Print bill
+        </a>
         <form action={cancelAction}>
           <input type="hidden" name="orderId" value={order.id} />
           <Button type="submit" size="sm" variant="outline" disabled={cancelPending || !allLinesNew}>
             {cancelPending ? "…" : t("pos.ticket.cancelTab")}
           </Button>
         </form>
+        </div>
       </div>
       {cancelState?.error && <p className="text-sm text-destructive">{cancelState.error}</p>}
 

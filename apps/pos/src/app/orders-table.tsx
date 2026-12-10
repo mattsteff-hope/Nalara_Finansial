@@ -122,6 +122,13 @@ export function OrdersTable({ orders, canApprove }: { orders: PosOrderRow[]; can
                       <span>{formatCents(order.totalCents)}</span>
                     </div>
                   </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button asChild size="sm" variant="outline">
+                      <a href={`/print/${order.id}`} target="_blank" rel="noopener noreferrer">
+                        Print receipt
+                      </a>
+                    </Button>
+                  </div>
                   {order.status === "Open" && (
                     <div className="mt-3">
                       <Button asChild size="sm">
