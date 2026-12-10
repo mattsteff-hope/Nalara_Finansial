@@ -260,3 +260,35 @@ receipts 0 | stock takes 0 | day closes 0.
 Note for going live: recipes still exist, but stock is now zero - record a
 receiving (Inventory -> Receiving) before selling recipe-based items, or the
 sale will fail with "Not enough stock".
+
+
+## One-button local backup (P5, 10 Dec 2026)
+
+Supabase plan stays free: PITR add-ons ($100/200/400 per month) were declined, so the
+database has no point-in-time recovery. Instead the ERP has an on-demand, company-scoped
+logical backup:
+
+**ERP -> Settings -> Data backup -> "Download backup (.sql)"** (Client Admin only).
+
+- Route: `apps/erp/src/app/api/backup/route.ts` (`GET /api/backup`, optional
+  `?companyId=` for Nalara Platform Admin).
+- Streams every public table reachable from the company row through `company_id` or
+  foreign keys (so line tables such as `pos_order_lines` and `journal_entry_lines` are
+  included), in foreign-key order, plus `setval()` resets for id sequences.
+- Excludes NextAuth `sessions`, `accounts` and `verification_tokens`.
+- Downloads as `nalara-backup-<company>-<date>.sql` (company 3 currently ~5 MB / ~20 s).
+- **The file contains password hashes and business data** - store it somewhere safe and
+  never commit it to the repo.
+
+Restore into an empty Postgres database:
+
+```powershell
+psql "<connection-string>" -f nalara-backup-3-2026-12-10.sql
+```
+
+If the target enforces non-deferrable constraints, run the file through the Supabase SQL
+editor as the postgres role (the dump is already in FK order, so this is usually not
+needed).
+
+Known limitation: this is a logical snapshot, not continuous protection - run it before
+every risky change and archive it off-machine.

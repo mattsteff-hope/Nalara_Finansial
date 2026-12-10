@@ -186,6 +186,30 @@ export default async function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Data backup</CardTitle>
+          <CardDescription>
+            Download a full logical SQL backup of {company.name}: every company table plus its users, in
+            restore order. Run it into an empty database (psql/Supabase SQL editor) when you need it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="/api/backup"
+              download
+              className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Download backup (.sql)
+            </a>
+            <p className="text-xs text-muted-foreground">
+              Generated on demand — keep the file somewhere safe (cloud drive or external disk).
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </main>
   );
 }
