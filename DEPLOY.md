@@ -383,3 +383,26 @@ action still refuses orders that already have lines sent to the kitchen.
   "4 of 4 table(s) placed on the floor plan". Demo tables T1/T2/T4 + the default
   "Table 1" were added for the test and placed on an illustrative sketch; replace the
   photo with the real floor and rename/move the tables.
+
+
+## POS settings, tax (PB1/PPN) and required pax (Phase 37, 10 Dec 2026)
+
+- Migration `0027_numerous_loa.sql`: `pos_settings` (one row per outlet: tax mode
+  PB1/PPN/NONE, rate bps, prices include tax, service charge bps, pax required,
+  shift mode daily/per_shift, receipt header/footer/maps text) and
+  `pos_orders.covers`. Journal 29.
+- **Setup tab -> POS settings** (owner/manager): edit tax type and rate (default
+  PB1 10%), whether menu prices include tax, pax required, shift style, and the
+  receipt profile. Saved with `savePosSettingsAction`.
+- Settlement now always applies tax from the outlet setting (rate/type), posting
+  the credit to account 2103 with a PB1/PPN memo; the terminal shows the applied
+  tax automatically instead of a manual 11% checkbox.
+- **Pax required**: dine-in tickets show a "Guests (pax)" field; sending to the
+  kitchen is blocked until the guest count is saved (server-side enforced), and
+  the count is stored on the order for covers reporting.
+- Browser-print receipt uses the receipt header/footer/maps text and the PB1/PPN
+  label from the same settings.
+- Verified live: settings save + persist (rate changed to 9% then restored to 10%),
+  terminal shows "PB1", table ticket shows the required pax hint, saving guests
+  works, empty tab still cancellable.
+- Next slices: 4-digit PIN login + manager approval, shifts/X-Z, offline phase 1.
