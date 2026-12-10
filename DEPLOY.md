@@ -309,3 +309,25 @@ pipeline; Cloudflare remains the runtime.
   and push so GitHub stays in sync.
 - Keep secrets out of the repo: `.env*` files are git-ignored, and Worker secrets are
   set only via `wrangler secret put`.
+
+
+## Email & object storage (10 Dec 2026)
+
+Resend (ERP Worker `nalara-finansial`):
+- Sending domain `nalarafinansial.com` verified in Resend.
+- Worker secrets: `RESEND_API_KEY` (send-only key) and
+  `EMAIL_FROM = Nalara Finansial <notifications@nalarafinansial.com>`.
+- Verified: direct API send returned a message id, and ERP "Forgot password" reports
+  success. Invites, password reset and document-PDF emails use this sender.
+- A send-only key returns 401 on Resend management endpoints (`/domains`); that is
+  expected - use a full-access key only for domain management.
+
+Cloudflare R2 (ERP Worker):
+- Bucket `nalara-finansial` exists (private); S3 round-trip verified (HEAD bucket,
+  PUT object, pre-signed GET, DELETE).
+- Worker secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+  `R2_BUCKET_NAME=nalara-finansial`.
+- Status: helpers in `apps/erp/src/lib/r2.ts` (pre-signed PUT/GET) are **not wired to
+  any feature yet**; attachments still store base64 data URLs in Postgres.
+- When uploads are wired, add a bucket CORS rule: allowed origin
+  `https://erp.nalarafinansial.com`, methods `PUT, GET, HEAD`, allowed headers `*`.
