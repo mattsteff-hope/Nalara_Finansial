@@ -1809,6 +1809,32 @@ export const posTables = pgTable("pos_tables", {
   shapeCheck: check("pos_tables_shape_check", sql`${table.shape} IN ('square','round','rectangle')`),
 }));
 
+// ---------- pos_settings (Phase 37) ----------
+// Per-outlet POS configuration: which tax applies (PB1 restaurant tax / PPN /
+// none) and at what rate, whether menu prices include tax, whether the guest
+// count (pax) must be captured, shift style, and the receipt profile shown by
+// the browser-print receipt page. One row per outlet; defaults apply otherwise.
+export const posSettings = pgTable("pos_settings", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "cascade" }),
+  taxMode: text("tax_mode").notNull().default("PB1"),
+  taxRateBps: integer("tax_rate_bps").notNull().default(1000),
+  pricesIncludeTax: boolean("prices_include_tax").notNull().default(false),
+  serviceChargeBps: integer("service_charge_bps").notNull().default(0),
+  paxRequired: boolean("pax_required").notNull().default(true),
+  shiftMode: text("shift_mode").notNull().default("daily"),
+  receiptHeader: text("receipt_header"),
+  receiptFooter: text("receipt_footer"),
+  receiptMapsUrl: text("receipt_maps_url"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  warehouseUnique: uniqueIndex("uq_pos_settings_warehouse").on(table.warehouseId),
+  companyIdx: index("idx_pos_settings_company").on(table.companyId),
+  taxModeCheck: check("pos_settings_tax_mode_check", sql`${table.taxMode} IN ('PB1','PPN','NONE')`),
+  shiftModeCheck: check("pos_settings_shift_mode_check", sql`${table.shiftMode} IN ('daily','per_shift')`),
+}));
+
 // ---------- pos_floor_layouts (photo floor plan, Phase 36) ----------
 // One uploaded photo/sketch of an outlet's floor. Tables store their x/y as
 // percentages of this image, so the Floor tab can render the real room and
@@ -1847,6 +1873,8 @@ export const posOrders = pgTable("pos_orders", {
   // Nullable: a takeaway sale or a counter-service kiosk order has no
   // table. Set for a dine-in tab; see also posTables above.
   tableId: integer("table_id").references(() => posTables.id, { onDelete: "restrict" }),
+  // Guest count captured when the tab is opened (pax required, Phase 37).
+  covers: integer("covers"),
   orderNumber: text("order_number").notNull(),
   orderLabel: text("order_label"),
   // Where this order was opened from, for reporting/audit — a Kiosk

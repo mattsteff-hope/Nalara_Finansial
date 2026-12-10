@@ -190,6 +190,13 @@
       "when": 1796894941017,
       "tag": "0026_white_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796915697548,
+      "tag": "0027_numerous_loa",
+      "breakpoints": true
     }
   ]
 }
