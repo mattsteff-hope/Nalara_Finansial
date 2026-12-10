@@ -26,7 +26,7 @@ export default async function KioskPage({ params }: PageProps<"/kiosk/[kioskToke
 
   const [categories, menuItems] = await Promise.all([
     db.select().from(posCategories).where(and(eq(posCategories.companyId, outlet.companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name),
-    db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, outlet.companyId), eq(posMenuItems.isActive, true))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
+    db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, outlet.companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
   ]);
 
   return (

@@ -6,7 +6,7 @@
 /*
  * Nalara Finansial design tokens.
  * Colors sourced from Brand Bible v2.0 (sealed 2026-08-13, see the
- * project's brand_bible memory): Indigo #1C2B4A, Gold #C89B3C,
+ * project's original brand was Nalara Finansial. This app now uses the
  * Cream #F6F1E7, Terracotta #B1543A, Ink #0F0F13.
  *
  * Two theme modes are defined:
@@ -23,95 +23,90 @@
  * 14). Revisit before any wide dark-mode rollout.
  */
 
+/*
+ * Nalara POS design tokens (Brand Book Edition 01, 2026).
+ * Paper is the default surface. Ink carries the words. Clay marks the action.
+ * Jade means success. Sand and gold are small details. Use less than you think.
+ */
+
 :root {
-  --radius: 0.5rem;
+  --radius: 0.375rem;
 
-  --background: #f6f1e7; /* Nalara Cream */
-  --foreground: #0f0f13; /* Nalara Ink */
+  --background: #f5eee3; /* Paper */
+  --foreground: #1c1915; /* Ink */
 
-  --card: #ffffff;
-  --card-foreground: #0f0f13;
+  --card: #fffdf8; /* Chalk */
+  --card-foreground: #1c1915;
 
-  --popover: #ffffff;
-  --popover-foreground: #0f0f13;
+  --popover: #fffdf8;
+  --popover-foreground: #1c1915;
 
-  --primary: #1c2b4a; /* Nalara Indigo */
-  --primary-foreground: #f6f1e7;
+  --primary: #b24a2f; /* Clay - the primary action */
+  --primary-foreground: #fffdf8;
 
-  --secondary: #c89b3c; /* Nalara Gold */
-  --secondary-foreground: #1c2b4a;
+  --secondary: #2e5b4e; /* Jade - success */
+  --secondary-foreground: #fffdf8;
 
-  --muted: #ece5d6;
-  --muted-foreground: #4b4b55;
+  --muted: #efe6d8; /* Sand, quiet surface */
+  --muted-foreground: #5f5951;
 
-  --accent: #c89b3c;
-  --accent-foreground: #1c2b4a;
+  --accent: #b24a2f;
+  --accent-foreground: #fffdf8;
 
-  --destructive: #b1543a; /* Nalara Terracotta, status/critical use only */
-  --destructive-foreground: #f6f1e7;
+  --destructive: #a32a2a;
+  --destructive-foreground: #fffdf8;
 
-  --border: #ddd3bd;
-  --input: #ddd3bd;
-  --ring: #1c2b4a;
+  --border: #d8c5ad;
+  --input: #d8c5ad;
+  --ring: #b24a2f;
 
-  /*
-   * Per-company brand accent (Phase 6, "UI/UX like the prototype"). Every
-   * client's dashboard topbar/stat-cards/pills/progress-fills key off
-   * these three tokens instead of --primary directly. Defaults to Nalara
-   * Indigo; the dashboard layout overrides --brand/--brand-hover/
-   * --brand-light/--brand-foreground with inline styles computed from
-   * companies.accentColor (see src/lib/color-utils.ts), so any descendant
-   * page picks up that company's color automatically, no extra plumbing.
-   */
-  --brand: #1c2b4a;
-  --brand-hover: #16223b;
-  --brand-light: #e4e8f0;
-  --brand-foreground: #f6f1e7;
+  /* Per-company accent still overrides these at runtime from
+     companies.accentColor; the default is Clay. */
+  --brand: #b24a2f;
+  --brand-hover: #9c3f28;
+  --brand-light: #f4e6de;
+  --brand-foreground: #fffdf8;
 }
+
 
 .data-dense {
-  --background: #ffffff;
-  --foreground: #0f0f13;
+  --background: #fffdf8;
+  --foreground: #1c1915;
   --card: #ffffff;
-  --card-foreground: #0f0f13;
-  --border: #e5e5e5;
-  --muted: #f5f5f5;
-  --muted-foreground: #4b4b55;
-  /* Gold/terracotta stay reserved for status badges/pills in this mode,
-     never applied as a background or large fill, see file header. */
+  --card-foreground: #1c1915;
+  --border: #e7dbc9;
+  --muted: #f7f1e7;
+  --muted-foreground: #5f5951;
 }
+
 
 .dark {
-  /* Interim only, see file header. Reversed logo treatment (cream
-     ring+needle / gold dot on indigo) is the only dark-mode signal the
-     Brand Bible actually ratifies so far. */
-  --background: #1c2b4a;
-  --foreground: #f6f1e7;
-  --card: #223257;
-  --card-foreground: #f6f1e7;
-  --popover: #223257;
-  --popover-foreground: #f6f1e7;
-  --primary: #f6f1e7;
-  --primary-foreground: #1c2b4a;
-  --secondary: #c89b3c;
-  --secondary-foreground: #1c2b4a;
-  --muted: #2a3b63;
-  --muted-foreground: #c8cbd8;
-  --accent: #c89b3c;
-  --accent-foreground: #1c2b4a;
-  --destructive: #b1543a;
-  --destructive-foreground: #f6f1e7;
-  --border: #33456f;
-  --input: #33456f;
-  --ring: #c89b3c;
-
-  /* Dark-mode fallback brand tokens, see the :root brand block above.
-     Overridden per-company the same way in either mode. */
-  --brand: #c89b3c;
-  --brand-hover: #e0b458;
-  --brand-light: #3a3120;
-  --brand-foreground: #1c2b4a;
+  /* Nalara Ink - the kitchen display and low-light rooms. */
+  --background: #1c1915;
+  --foreground: #f5eee3;
+  --card: #241f1a;
+  --card-foreground: #f5eee3;
+  --popover: #241f1a;
+  --popover-foreground: #f5eee3;
+  --primary: #c25a3c;
+  --primary-foreground: #fffdf8;
+  --secondary: #6fa392;
+  --secondary-foreground: #1c1915;
+  --muted: #2a241d;
+  --muted-foreground: #c9bdac;
+  --accent: #c25a3c;
+  --accent-foreground: #fffdf8;
+  --destructive: #e07a6a;
+  --destructive-foreground: #1c1915;
+  --border: #3a3128;
+  --input: #3a3128;
+  --ring: #c25a3c;
+  --brand: #c25a3c;
+  --brand-hover: #d06a4a;
+  --brand-light: #322a22;
+  --brand-foreground: #fffdf8;
 }
+
 
 @theme inline {
   --color-background: var(--background);
@@ -144,14 +139,14 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-plex-sans);
-  --font-heading: var(--font-sora);
+  --font-sans: var(--font-manrope);
+  --font-heading: var(--font-fraunces);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-manrope), Arial, Helvetica, sans-serif;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
@@ -174,7 +169,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sora), var(--font-plex-sans), sans-serif;
+  font-family: var(--font-fraunces), Georgia, serif;
 }
 
 /*
@@ -268,4 +263,14 @@ html {
 .btn-outline-light:hover {
   background: rgba(246, 241, 231, 0.1);
   border-color: rgba(246, 241, 231, 0.5);
+}
+
+
+/* Nalara POS: default border colour from the token palette (Tailwind 4 otherwise uses currentColor). */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
 }

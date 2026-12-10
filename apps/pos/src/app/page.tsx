@@ -117,7 +117,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   // page is scoped to, keep the name lookup company-wide.
   const stockWarehouseNameById = new Map(allOutlets.map((w) => [w.id, w.name]));
 
-  const activeMenuItems = allMenuItems.filter((m) => m.isActive);
+  const activeMenuItems = allMenuItems.filter((m) => m.isActive && !m.isImported);
 
   const openOrdersAtOutlet = await db
     .select({ id: posOrders.id, tableId: posOrders.tableId })
@@ -185,6 +185,8 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   return (
     <main className="flex flex-1 flex-col gap-6">
       <PosChrome
+          canInventory={canManagePosSetup(session.user.role)}
+          canReports={canManagePosSetup(session.user.role)}
         todaysSalesFormatted={formatCents(todaysSalesCents)}
         outlets={allOutlets}
         currentOutletId={warehouseId}
@@ -200,9 +202,9 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
             isTaxable: m.isTaxable,
             isTracked: m.itemId !== null,
           }))}
-          activeCategories={allCategories.filter((c) => c.isActive).map((c) => ({ id: c.id, name: c.name }))}
+          activeCategories={allCategories.filter((c) => c.isActive && activeMenuItems.some((m) => m.categoryId === c.id)).map((c) => ({ id: c.id, name: c.name }))}
           depositAccounts={assetAccountRows.map((a) => ({ id: a.id, code: a.code, nameEn: a.nameEn }))}
-          allCategories={allCategories.map((c) => ({ id: c.id, name: c.name, isActive: c.isActive }))}
+          allCategories={allCategories.map((c) => ({ id: c.id, name: c.name, isActive: c.isActive, station: c.station, course: c.course }))}
           fullMenuItems={allMenuItems.map((m) => ({
             id: m.id,
             name: m.name,

@@ -750,6 +750,13 @@ export const inventoryItems = pgTable("inventory_items", {
   // item so a company can split, e.g., raw materials vs finished goods.
   inventoryAccountId: integer("inventory_account_id").notNull().references(() => chartOfAccounts.id, { onDelete: "restrict" }),
   cogsAccountId: integer("cogs_account_id").notNull().references(() => chartOfAccounts.id, { onDelete: "restrict" }),
+  // Stock-management fields (Phase 32, HoReCa parity): a coarse category for
+  // the inventory list, a par level so the stock screen can flag "below par"
+  // before anything runs out, and a suggested reorder quantity for the
+  // receiving screen. All optional/defaulted so existing ERP/POS rows are valid.
+  category: text("category").notNull().default("Food"),
+  parLevel: integer("par_level").notNull().default(0),
+  reorderQuantity: integer("reorder_quantity").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
@@ -1713,6 +1720,10 @@ export const posCategories = pgTable("pos_categories", {
   // before this phase (and any new one that doesn't care) still shows
   // up correctly with no migration backfill needed.
   station: text("station").notNull().default("Kitchen"),
+  // Course this category belongs to (Phase 35, P4): Starter | Main | Dessert.
+  // Order lines snapshot it so a later category change never rewrites history;
+  // the Kitchen Display groups each ticket's lines by course.
+  course: text("course").notNull().default("Main"),
   sortOrder: integer("sort_order").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1735,6 +1746,10 @@ export const posMenuItems = pgTable("pos_menu_items", {
   // toggle is on — lets a menu mix taxable and non-taxable items (e.g. a
   // service charge line vs. a delivery fee) in one order.
   isTaxable: boolean("is_taxable").notNull().default(true),
+  // True for menu rows imported from the old HoReCa app for historical
+  // reporting only (Phase 35 P4). Imported items are hidden from the sale
+  // menus (terminal/floor/kiosk) so history never becomes orderable again.
+  isImported: boolean("is_imported").notNull().default(false),
   // Optional link into Inventory (Phase 12): when set, selling this item
   // also issues that quantity of stock and posts COGS at the item's
   // current moving-average cost, exactly like an invoice line's optional
@@ -1812,6 +1827,11 @@ export const posOrders = pgTable("pos_orders", {
   // order has no createdByUserId (see below), a real customer, not a
   // logged-in staff member, opened it.
   source: text("source").notNull().default("Terminal"),
+  // Historical data imported from the old standalone HoReCa app (Phase 34, P3).
+  // Imported rows are analytics history only: they never post journal entries,
+  // never count toward a cash-drawer close, and can be identified/filtered.
+  isImported: boolean("is_imported").notNull().default(false),
+  externalRef: text("external_ref"),
   subtotalCents: bigint("subtotal_cents", { mode: "number" }).notNull().default(0),
   discountCents: bigint("discount_cents", { mode: "number" }).notNull().default(0),
   ppnCents: bigint("ppn_cents", { mode: "number" }).notNull().default(0),
@@ -1847,6 +1867,7 @@ export const posOrders = pgTable("pos_orders", {
 }, (table) => ({
   companyIdx: index("idx_pos_orders_company").on(table.companyId),
   warehouseIdx: index("idx_pos_orders_warehouse").on(table.warehouseId),
+  reportIdx: index("idx_pos_orders_report").on(table.companyId, table.warehouseId, table.closedAt),
   tableIdx: index("idx_pos_orders_table").on(table.tableId),
   customerIdx: index("idx_pos_orders_customer").on(table.customerId),
   numberUnique: uniqueIndex("uq_pos_orders_company_number").on(table.companyId, table.orderNumber),
@@ -1875,9 +1896,13 @@ export const posOrderLines = pgTable("pos_order_lines", {
   // on the Kitchen Display. 'Preparing'/'Ready' are set by kitchen
   // staff, 'Served' by floor staff once it's delivered to the table.
   kitchenStatus: text("kitchen_status").notNull().default("New"),
+  // Snapshot of the menu category's course at the time the line was added
+  // (P4 course timing). 'Starter' | 'Main' | 'Dessert'.
+  course: text("course").notNull().default("Main"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
 }, (table) => ({
   orderIdx: index("idx_pos_order_lines_order").on(table.orderId),
+  menuItemIdx: index("idx_pos_order_lines_menu_item").on(table.menuItemId),
   kitchenStatusCheck: check("pos_order_lines_kitchen_status_check", sql`${table.kitchenStatus} IN ('New','Sent','Preparing','Ready','Served')`),
 }));
 
@@ -1916,3 +1941,132 @@ export const loyaltyPointMovements = pgTable("loyalty_point_movements", {
   orderIdx: index("idx_loyalty_movements_order").on(table.orderId),
   typeCheck: check("loyalty_point_movements_type_check", sql`${table.movementType} IN ('Earn','Redeem','Adjust')`),
 }));
+
+// ---------- POS recipes / BOM (Phase 32, HoReCa parity) ----------
+// A menu item's ingredient list. Selling one unit of the menu item issues
+// `quantity` base units of each ingredient, costed at the ingredient's current
+// moving-average cost, and posts the COGS journal entry in the same settlement
+// transaction (see settleOrderCore in apps/pos/src/app/pos-actions.ts).
+//
+// Quantities are integers in the ingredient's base unit: a recipe of 200 g of
+// rice is quantity 200 with the ingredient's unit 'g' (inventory quantities are
+// whole base units by design, see inventoryStock).
+export const posRecipeLines = pgTable("pos_recipe_lines", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  menuItemId: integer("menu_item_id").notNull().references(() => posMenuItems.id, { onDelete: "cascade" }),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id, { onDelete: "restrict" }),
+  quantity: integer("quantity").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyIdx: index("idx_pos_recipe_lines_company").on(table.companyId),
+  menuIdx: index("idx_pos_recipe_lines_menu").on(table.menuItemId),
+  inventoryIdx: index("idx_pos_recipe_lines_inventory").on(table.inventoryItemId),
+  oneLinePerIngredient: uniqueIndex("uq_pos_recipe_lines_menu_item").on(table.menuItemId, table.inventoryItemId),
+  quantityCheck: check("pos_recipe_lines_quantity_check", sql`${table.quantity} > 0`),
+}));
+
+// ---------- POS stock receiving (Phase 32, HoReCa parity) ----------
+// One receiving event (a market run / supplier delivery) with several lines.
+// Posts Dr each ingredient's Inventory account / Cr the payment account, then
+// applies one Receipt movement per line so the moving-average cost rolls once
+// per line, in a single transaction.
+export const posStockReceipts = pgTable("pos_stock_receipts", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "restrict" }),
+  vendorId: integer("vendor_id").references(() => vendors.id, { onDelete: "set null" }),
+  paymentAccountId: integer("payment_account_id").notNull().references(() => chartOfAccounts.id, { onDelete: "restrict" }),
+  memo: text("memo"),
+  totalCents: bigint("total_cents", { mode: "number" }).notNull().default(0),
+  journalEntryId: integer("journal_entry_id").notNull().references(() => journalEntries.id, { onDelete: "restrict" }),
+  createdByUserId: text("created_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyIdx: index("idx_pos_stock_receipts_company").on(table.companyId),
+  warehouseIdx: index("idx_pos_stock_receipts_warehouse").on(table.warehouseId),
+}));
+
+export const posStockReceiptLines = pgTable("pos_stock_receipt_lines", {
+  id: serial("id").primaryKey(),
+  receiptId: integer("receipt_id").notNull().references(() => posStockReceipts.id, { onDelete: "cascade" }),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id, { onDelete: "restrict" }),
+  quantity: integer("quantity").notNull(),
+  unitCostCents: bigint("unit_cost_cents", { mode: "number" }).notNull(),
+  totalCostCents: bigint("total_cost_cents", { mode: "number" }).notNull(),
+}, (table) => ({
+  receiptIdx: index("idx_pos_stock_receipt_lines_receipt").on(table.receiptId),
+  quantityCheck: check("pos_stock_receipt_lines_quantity_check", sql`${table.quantity} > 0`),
+}));
+
+// ---------- POS stock take / count (Phase 32, HoReCa parity) ----------
+// A physical count for one outlet. The app computes the variance against the
+// system quantity, values it at moving-average cost, posts the net adjustment
+// (loss: Dr COGS / Cr Inventory, gain: Dr Inventory / Cr COGS) and records one
+// Adjustment movement per line so the ledger stays append-only.
+export const posStockTakes = pgTable("pos_stock_takes", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "restrict" }),
+  memo: text("memo"),
+  netVarianceCents: bigint("net_variance_cents", { mode: "number" }).notNull().default(0),
+  journalEntryId: integer("journal_entry_id").notNull().references(() => journalEntries.id, { onDelete: "restrict" }),
+  createdByUserId: text("created_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyIdx: index("idx_pos_stock_takes_company").on(table.companyId),
+  warehouseIdx: index("idx_pos_stock_takes_warehouse").on(table.warehouseId),
+}));
+
+export const posStockTakeLines = pgTable("pos_stock_take_lines", {
+  id: serial("id").primaryKey(),
+  takeId: integer("take_id").notNull().references(() => posStockTakes.id, { onDelete: "cascade" }),
+  inventoryItemId: integer("inventory_item_id").notNull().references(() => inventoryItems.id, { onDelete: "restrict" }),
+  expectedQuantity: integer("expected_quantity").notNull(),
+  countedQuantity: integer("counted_quantity").notNull(),
+  // counted - expected: negative is shrinkage, positive is an overage.
+  varianceQuantity: integer("variance_quantity").notNull(),
+  unitCostCents: bigint("unit_cost_cents", { mode: "number" }).notNull(),
+  varianceCents: bigint("variance_cents", { mode: "number" }).notNull(),
+}, (table) => ({
+  takeIdx: index("idx_pos_stock_take_lines_take").on(table.takeId),
+}));
+
+// ---------- POS day close (Phase 33, P2) ----------
+// One row per outlet per business date: the shift's sales snapshot, the cash
+// drawer reconciliation (opening float + cash sales vs the counted drawer) and
+// the over/short journal entry. Snapshot columns are copies, not live joins, so
+// a later correction elsewhere never rewrites a signed-off day.
+export const posDayCloses = pgTable("pos_day_closes", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "restrict" }),
+  businessDate: date("business_date").notNull(),
+  orderCount: integer("order_count").notNull().default(0),
+  salesCents: bigint("sales_cents", { mode: "number" }).notNull().default(0),
+  cashSalesCents: bigint("cash_sales_cents", { mode: "number" }).notNull().default(0),
+  cardSalesCents: bigint("card_sales_cents", { mode: "number" }).notNull().default(0),
+  qrisSalesCents: bigint("qris_sales_cents", { mode: "number" }).notNull().default(0),
+  otherSalesCents: bigint("other_sales_cents", { mode: "number" }).notNull().default(0),
+  discountCents: bigint("discount_cents", { mode: "number" }).notNull().default(0),
+  ppnCents: bigint("ppn_cents", { mode: "number" }).notNull().default(0),
+  cogsCents: bigint("cogs_cents", { mode: "number" }).notNull().default(0),
+  stockVarianceCents: bigint("stock_variance_cents", { mode: "number" }).notNull().default(0),
+  openingFloatCents: bigint("opening_float_cents", { mode: "number" }).notNull().default(0),
+  expectedCashCents: bigint("expected_cash_cents", { mode: "number" }).notNull().default(0),
+  countedCashCents: bigint("counted_cash_cents", { mode: "number" }).notNull().default(0),
+  // counted - expected: negative is a short drawer, positive is an overage.
+  varianceCents: bigint("variance_cents", { mode: "number" }).notNull().default(0),
+  // Over/short entry (Dr/Cr 8102 Other Non-Operating Expense); null when the
+  // drawer balanced exactly.
+  journalEntryId: integer("journal_entry_id").references(() => journalEntries.id, { onDelete: "restrict" }),
+  checkedBy: text("checked_by"),
+  memo: text("memo"),
+  closedByUserId: text("closed_by_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyIdx: index("idx_pos_day_closes_company").on(table.companyId),
+  warehouseIdx: index("idx_pos_day_closes_warehouse").on(table.warehouseId),
+  oneClosePerDay: uniqueIndex("uq_pos_day_closes_warehouse_date").on(table.warehouseId, table.businessDate),
+}));
+

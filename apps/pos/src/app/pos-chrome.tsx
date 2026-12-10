@@ -27,6 +27,8 @@ export function PosChrome({
   currentOutletId,
   showSwitcher,
   canViewKitchen,
+  canInventory,
+  canReports,
   children,
 }: {
   todaysSalesFormatted: string;
@@ -34,6 +36,8 @@ export function PosChrome({
   currentOutletId: number;
   showSwitcher: boolean;
   canViewKitchen: boolean;
+  canInventory: boolean;
+  canReports: boolean;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -59,6 +63,26 @@ export function PosChrome({
                 </option>
               ))}
             </Select>
+          )}
+          {canReports && (
+            <Link href={`/manager?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {t("mgr.pageTitle")}
+            </Link>
+          )}
+          {canReports && (
+            <Link href={`/reports?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {t("rep.pageTitle")}
+            </Link>
+          )}
+          {canReports && (
+            <Link href={`/closing?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {t("close.pageTitle")}
+            </Link>
+          )}
+          {canInventory && (
+            <Link href={`/inventory?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {t("pos.inventory.openLink")}
+            </Link>
           )}
           {canViewKitchen && (
             <Link href="/kitchen" className="text-sm font-medium text-brand underline-offset-4 hover:underline">

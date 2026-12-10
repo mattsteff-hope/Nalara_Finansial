@@ -31,7 +31,7 @@ export async function applyStockMovement(
     quantity: number;
     unitCostCents?: number; // required for a Receipt (quantity > 0); ignored for an Issue
     movementType: "Receipt" | "Issue" | "Adjustment";
-    referenceType?: "bill" | "invoice" | "adjustment" | null;
+    referenceType?: "bill" | "invoice" | "adjustment" | "pos_receipt" | null;
     referenceId?: number | null;
     journalEntryId: number;
     memo?: string | null;

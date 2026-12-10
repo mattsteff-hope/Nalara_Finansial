@@ -49,3 +49,8 @@ next-env.d.ts
 .dev.vars*
 !.dev.vars.example
 .font-mock.json
+
+# bundled package manager for machines without npm
+tools/npm/
+
+.env.deploy

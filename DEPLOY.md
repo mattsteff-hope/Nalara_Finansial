@@ -1,0 +1,262 @@
+# Deploy Nalara POS to pos.nalarafinansial.com
+
+Worker: `nalara-finansial-pos` · Domain: `pos.nalarafinansial.com` (custom domain already attached)
+App: `apps/pos` (Nalara POS Brand Book: Paper/Ink/Clay, Fraunces + Manrope)
+
+## Current state (8 Dec 2026)
+
+The Worker is deployed but every database/auth route returns **500**. Live logs
+(`wrangler tail nalara-finansial-pos`) show:
+
+```
+Error: DATABASE_URL is not set. Copy .env.example to .env.local and fill in your
+Supabase connection string.
+```
+
+`wrangler secret list --name nalara-finansial-pos` returns `[]` — the Worker has **no secrets**
+(or plain-text vars). `/login` and `/signup` return 200 because they do not touch the database;
+`/`, `/kitchen`, `/api/auth/*` fail because they do.
+
+## One command
+
+Double-click **`deploy-pos.cmd`**, or:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy-pos.ps1
+```
+
+It prompts for the Supabase `DATABASE_URL` and then:
+
+1. runs the 20 Drizzle migrations (`packages/db`, up to `0019_phase31_table_merge_kds_stations`),
+2. sets `DATABASE_URL`, `AUTH_SECRET`, `NEXTAUTH_SECRET` on the Worker,
+3. builds with OpenNext and deploys to Cloudflare,
+4. verifies `/login`, `/api/auth/session`, `/`.
+
+Options: `-DatabaseUrl "postgresql://…"` (skip the prompt), `-SkipMigrate`, `-NodePath`.
+
+## Required environment
+
+| Name | Where | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | Worker secret + build env | Supabase Postgres, Transaction pooler (6543) |
+| `AUTH_SECRET` | Worker secret | 48 random bytes, base64 (the script generates one) |
+| `NEXTAUTH_SECRET` | Worker secret | kept identical to `AUTH_SECRET` |
+| `NEXT_PUBLIC_APP_URL` | build env | `https://nalarafinansial.com` |
+| `NEXT_PUBLIC_POS_APP_URL` | build env | `https://pos.nalarafinansial.com` |
+| `EMAIL_FROM`, `RESEND_API_KEY` | Worker secret | only if POS sends email |
+| `R2_*` | Worker secret | ERP documents; not required for POS |
+
+Build-time `NEXT_PUBLIC_*` values are inlined by Next.js — they must be set **before** the build
+(the deploy script does this).
+
+## Notes
+
+- The ERP app (`apps/erp`, Worker `nalara-finansial`) currently serves only `/` (200); `/login`,
+  `/signup`, `/dashboard`, `/api/auth/*` return **404**, so that deployment is older than the repo.
+  Re-deploying the ERP is a separate task.
+- `apps/erp` keeps the Nalara Finansial identity; `apps/pos` carries the Nalara POS identity.
+- Why a script and not `npm run deploy` directly: this machine has no `npm` on PATH. `tools/npm`
+  holds a standalone npm; the script wires Node + npm together.
+
+
+---
+
+## Live state — 8 Dec 2026
+
+| Host | Worker | Status |
+| --- | --- | --- |
+| `pos.nalarafinansial.com` | `nalara-finansial-pos` | **live**, Nalara POS Brand Book (Paper/Ink/Clay, Fraunces + Manrope) |
+| `erp.nalarafinansial.com` | `nalara-finansial` | live (Finansial identity, older build from the repo) |
+
+Database: Supabase Postgres 17.6, schema at the repo's 20 migrations, journal baselined 20/20.
+
+## Building on Windows (Smart App Control workaround)
+
+Windows Smart App Control blocks Cloudflare's unsigned `workerd.exe`. OpenNext's build-time
+platform proxy starts it, which fails with `spawn UNKNOWN`. The repo works around this without
+changing the OS security policy:
+
+- `apps/pos/next.config.ts` only calls `initOpenNextCloudflareForDev()` outside production builds.
+- `patch-opennext-windows.ps1` (idempotent) guards OpenNext's platform-proxy callers so
+  `OPENNEXT_SKIP_PLATFORM_PROXY=1` returns a placeholder context instead of spawning workerd.
+- `run-build-pos.ps1` sets that flag, creates an npm/npx shim (this machine has no `npm` on PATH),
+  clears `.next`/`.open-next`, applies the patches, then runs the OpenNext build + deploy and
+  verifies the public URLs. Output goes to `build.log`.
+- It is registered as the scheduled task **"Nalara POS Brand Build"** — start it with:
+  `Start-ScheduledTask -TaskName 'Nalara POS Brand Build'`
+
+After a fresh `npm ci`, re-run `patch-opennext-windows.ps1` (or simply start the build task, which
+calls it). The `.env.deploy` file supplies build-time placeholders; runtime secrets live on the
+Worker (`DATABASE_URL`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `AUTH_URL`, `NEXTAUTH_URL`).
+
+Known limitations on this Windows machine: `wrangler dev`/local workerd-based preview is blocked by
+Smart App Control; deploys and builds work. Pushing the repo to GitHub and building there / on
+Cloudflare Workers Builds would remove the workaround entirely.
+
+
+## Phase 32 P1 — inventory & recipes (9 Dec 2026)
+
+**Live:** `pos.nalarafinansial.com/inventory` (five tabs: Stock, Receiving, Stock take, Recipes & margins, Movements).
+
+Schema: migration `0020_worthless_morbius.sql` (journal now 21/21) adds
+`pos_recipe_lines`, `pos_stock_receipts`, `pos_stock_receipt_lines`,
+`pos_stock_takes`, `pos_stock_take_lines`, and `category`/`par_level`/`reorder_quantity`
+on `inventory_items`.
+
+Flows, all posting to the existing accounting module:
+
+| Flow | Journal entry |
+| --- | --- |
+| Receive stock (multi-line) | Dr each item's Inventory account / Cr payment account, one Receipt movement per line |
+| Sale with a recipe | Dr each ingredient's COGS account / Cr its Inventory account at moving-average cost, one Issue movement per ingredient |
+| Stock take | Loss: Dr COGS / Cr Inventory; overage: Dr Inventory / Cr COGS, one Adjustment movement per variance |
+
+Recipes store ingredient quantity in the ingredient's **base unit** (grams, ml, pcs)
+because inventory quantities are whole base units — a 200 g rice recipe is quantity 200
+with unit "g". A menu item with a recipe ignores the legacy single-item stock link;
+without a recipe it keeps the original Phase 30 behaviour.
+
+Staff: Stock/Receiving/Count/Recipe screens require a POS-manage role (Client Admin /
+Accountant / Bookkeeper). Recipes and stock screens are per-outlet; the page has an
+outlet switcher like the terminal.
+
+No data migration from the standalone HoReCa app was needed for P1: its SQLite database
+contains no inventory items, recipes, suppliers or stock movements (only 378 menu items
+and 6,838 historical orders), so stock starts clean in Nalara POS. Menu/history import
+belongs to the analytics phase.
+
+
+## Phase 33 P2 — day close + manager analytics (9 Dec 2026)
+
+**Live:** `pos.nalarafinansial.com/closing` and `/manager` (linked from the POS header for
+POS-manage roles).
+
+Schema: migration `0021_equal_shatterstar.sql` (journal 22/22) adds `pos_day_closes`
+(one row per outlet per business date, unique on outlet+date).
+
+Day close (`/closing`):
+- business-date picker (Asia/Bangkok), sales/orders/COGS/gross profit/PPN/stock-variance snapshot
+- payment mix, opening float + cash sales vs counted drawer, live variance
+- closing posts the over/short to `8102 Other Non-Operating Expense` against `1101 Cash`
+  when the drawer is off, and stores the signed-off close (checked-by, note)
+- one close per outlet per date; recent closes listed
+
+Manager (`/manager`):
+- today / 7-day / 30-day ranges, per-outlet
+- revenue, orders, average ticket, COGS, gross profit + margin %, open tabs
+- daily sales bars, payment mix, top items, below-par stock, recent day closes
+- labour cost intentionally deferred: it will come from ERP payroll once staff time is
+  tracked there
+
+Closing totals are snapshots copied into `pos_day_closes` so later corrections never
+rewrite a signed-off day.
+
+
+## Phase 34 P3 — operational reports + historical import (9 Dec 2026)
+
+**Live:** `pos.nalarafinansial.com/reports` (linked from the POS header) and (unchanged)
+`/manager`, `/closing`.
+
+Schema: migration `0022_yummy_namora.sql` (journal 24/24) adds
+`pos_orders.is_imported`, `pos_orders.external_ref`, plus reporting indexes
+(`pos_orders(company_id, warehouse_id, closed_at)`, `pos_order_lines(menu_item_id)`).
+
+Reports screen:
+- range 7 / 30 / 90 days, per outlet
+- Sales tab: group by day / category / item / payment, with quantity, orders, revenue bars
+- Margin tab: per menu item revenue, recipe COGS at moving-average cost, margin and %
+- Stock variance tab: recent stock takes with expected / counted / variance lines
+- Purchases tab: recent receiving with line detail
+
+Historical import (one-off):
+- 27 categories + 378 menu items imported from the old HoReCa SQLite database
+- 6,838 paid orders and 29,023 order lines imported with `is_imported = true`,
+  `external_ref` (recopos receipt id), order numbers `HIS-<HoReCa order id>`,
+  payment methods mapped (cash/card/qr → Cash/Card/QRIS), dates at Asia/Bangkok
+- Import is idempotent: rows are skipped when `external_ref` already exists
+- Imported history never posts journal entries
+
+Semantics: imported rows are analytics history only.
+- Sales reports include them (so history looks continuous)
+- **Margin reports exclude them** (no cost basis; current recipes only apply to native sales)
+- Manager KPIs and day-close/cash reconciliation exclude them, so operational
+  numbers and the drawer stay native-only
+
+
+## Phase 35 P4 — floor & kitchen upgrades, Recopos retirement (9 Dec 2026)
+
+Schema: migrations `0023_numerous_scarecrow.sql` (pos_categories.course,
+pos_order_lines.course) and `0024_slimy_echo.sql` (pos_menu_items.is_imported);
+journal 26/26.
+
+Floor:
+- tab transfer to another table (existing moveTableAction) and bill split
+  (existing splitOrderAction) were already live on the ticket screen
+- **merge tabs** is now exposed in the UI: the ticket sidebar lists the other open
+  tabs at the outlet, "Merge tabs" moves every line to the target and closes the
+  source as Merged (backend mergeTableAction existed since Phase 31, UI landed here)
+
+Kitchen Display:
+- categories now carry a **station** (Kitchen / Bar / Grill / Dessert / Cold / Other)
+  and a **course** (Starter / Main / Dessert); both are editable when creating a
+  category in the Menu tab and shown on the category chip
+- each order line snapshots the category's course when added, so a later category
+  change never rewrites a live ticket
+- KDS has **station filter tabs** (All stations + one per station in use) and groups
+  each ticket's lines by **course**, in Starters → Mains → Desserts order, with the
+  line's station shown next to the item
+
+Imported menu hygiene:
+- menu rows imported from the old HoReCa app are flagged `is_imported = true`
+- they are hidden from the Terminal, Floor ticket and Kiosk menus and cannot be
+  added to orders (server-side guard), so history never becomes orderable again;
+  they remain available to reporting joins and the Menu manager
+
+Recopos:
+- the historical import (P3) is the final Recopos data path for Nalara POS; the
+  standalone app's Recopos ingestion is frozen and not ported. Nalara POS has no
+  runtime Recopos dependency.
+
+
+## Cleanup & handover (9 Dec 2026)
+
+Done in the cleanup batch:
+- **Test tenants removed**: companies 4-8 ("Nalara Test Kitchen", created by automated
+  signup replays) deleted with cascade. Remaining companies: 1 (Cendekia Iklim Indonesia),
+  2 (Hopemity Consulting), 3 (Ibu Yani Traditional Food).
+- **Temporary diagnostics removed**: `/api/diag` route deleted from the POS app, its
+  `DIAG_TOKEN` secret deleted, final build deployed (`/api/diag` -> 404).
+- **Repo tidy**: Playwright walkthroughs moved to `tools/e2e/` (see `tools/README.md`),
+  build/triage/diagnose logs removed from the repo root.
+- **Build tooling** stays: scheduled tasks `Nalara POS Brand Build` and
+  `Nalara ERP Build`, `patch-opennext-windows.ps1`, `.env.deploy` build placeholders.
+
+Still manual / pending:
+- **Supabase backups**: not verifiable from the repo. Check
+  Supabase -> Project Settings -> Database -> Backups (and enable PITR if the plan allows).
+  Ask for a read-scoped Supabase personal access token if you want this automated.
+- **RESEND/R2 secrets** (invites, PDF documents): need
+  `RESEND_API_KEY`, verified `EMAIL_FROM`, and `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
+  `R2_SECRET_ACCESS_KEY` / `R2_BUCKET`, then `wrangler secret put` on both Workers.
+- **GitHub push**: no git on this machine. Install portable Git (or upload files) and
+  push the repo; then optional Workers Builds CI can retire the Windows workarounds.
+- **Ibu Yani test data**: company 3 still holds the P1-P4 walkthrough data (sales
+  POS-000005/000006, journals #1-#6, inventory items/receipt/take, the 2026-12-09 day
+  close, imported history). Imported history is real analytics data; the operational test
+  entries can be voided/reset on request.
+
+
+### Company-3 reset executed (option A)
+
+Removed from Ibu Yani (company 3): 10 non-imported POS orders (walkthrough sales,
+cancelled/merged test tabs), 10 journal entries and their lines, the stock receipt
+and stock take, all inventory movements, the 2026-12-09 day close, and the remaining
+stock rows. Kept: the 6,838 imported historical orders, menu/categories/recipes,
+inventory items, outlets, and the chart of accounts.
+
+State after reset: imported orders 6,838 | journals 0 | stock on hand 0 |
+receipts 0 | stock takes 0 | day closes 0.
+
+Note for going live: recipes still exist, but stock is now zero - record a
+receiving (Inventory -> Receiving) before selling recipe-based items, or the
+sale will fail with "Not enough stock".

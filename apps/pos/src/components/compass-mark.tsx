@@ -1,21 +1,20 @@
 import Image from "next/image";
 
 /**
- * Nalara's compass mark + wordmark. Mirrored from
- * apps/erp/src/components/compass-mark.tsx (itself Phase 8's port from
- * the corporate marketing site) so the POS login/signup screens carry
- * the same brand identity as the ERP app, even though the two ship as
- * separate deployments. The wordmark reads "Nalara POS" here rather
- * than "Nalara Finansial" to match this app's own name (see
- * apps/pos/src/app/layout.tsx's <title>). Plain functional components
- * with no client-only hooks, so usable from either a Server or Client
- * Component.
+ * Nalara POS logo (Brand Book Edition 01). Uses the official lockup files:
+ *   /brand/lockup.png          -- ink wordmark, for Paper surfaces
+ *   /brand/lockup-reverse.png  -- cream wordmark, for Nalara Ink surfaces
+ *   /brand/app-icon.png        -- the app icon (ink field, cream N, clay dot)
+ *
+ * `variant="reversed"` is the cream-on-ink treatment used on dark surfaces.
+ * Plain functional components (no client hooks), so usable from Server or
+ * Client Components.
  */
 type CompassVariant = "primary" | "reversed" | "mono";
 
 const FILTER_BY_VARIANT: Record<CompassVariant, string> = {
   primary: "none",
-  reversed: "brightness(0) invert(1)",
+  reversed: "none",
   mono: "brightness(0)",
 };
 
@@ -28,20 +27,16 @@ export function CompassMark({
   size?: number;
   className?: string;
   variant?: CompassVariant;
-  /** Set on the one instance that renders above the fold (e.g. the site header) so Next.js preloads it instead of flagging it as an unoptimized LCP image. */
   priority?: boolean;
 }) {
   return (
     <Image
-      src="/compass-mark-primary.png"
-      alt="Nalara Finansial compass mark"
+      src="/brand/app-icon.png"
+      alt="Nalara POS"
       width={size}
       height={size}
       priority={priority}
       className={`object-contain ${className}`}
-      // Explicit pixel dimensions here (not just the width/height props above) so
-      // Tailwind's preflight `img { height: auto }` can't silently override just one
-      // axis — Next.js otherwise warns that the aspect ratio isn't guaranteed.
       style={{ filter: FILTER_BY_VARIANT[variant], width: size, height: size }}
     />
   );
@@ -52,25 +47,29 @@ export function CompassLogo({
   variant = "primary",
   showWordmark = true,
   priority = false,
+  height = 30,
 }: {
   className?: string;
   variant?: CompassVariant;
   showWordmark?: boolean;
   priority?: boolean;
+  height?: number;
 }) {
-  const textColor = variant === "reversed" ? "#F6F1E7" : "#1C2B4A";
-
+  if (!showWordmark) {
+    return <CompassMark size={height} variant={variant} priority={priority} className={className} />;
+  }
+  const src = variant === "reversed" ? "/brand/lockup-reverse.png" : "/brand/lockup.png";
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
-      <CompassMark size={36} variant={variant} priority={priority} />
-      {showWordmark && (
-        <span
-          className="font-heading text-lg font-bold tracking-tight sm:text-xl"
-          style={{ color: textColor }}
-        >
-          Nalara POS
-        </span>
-      )}
-    </div>
+    <span className={`inline-flex items-center ${className}`}>
+      <Image
+        src={src}
+        alt="Nalara POS"
+        width={Math.round(height * 2.2)}
+        height={height}
+        priority={priority}
+        className="object-contain"
+        style={{ height, width: "auto", filter: variant === "mono" ? "brightness(0)" : undefined }}
+      />
+    </span>
   );
 }

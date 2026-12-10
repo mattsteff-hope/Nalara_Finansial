@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
-import { posOrderLines, posOrders, posTables, warehouses } from "@nalara/db/schema";
+import { posCategories, posMenuItems, posOrderLines, posOrders, posTables, warehouses } from "@nalara/db/schema";
 import { requireSession, canViewKitchenDisplay, isOutletScopedRole } from "@nalara/auth";
 import { KitchenBoard } from "./kitchen-board";
 
@@ -71,9 +71,13 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
       orderNumber: posOrders.orderNumber,
       orderLabel: posOrders.orderLabel,
       tableId: posOrders.tableId,
+      station: sql<string>`coalesce(${posCategories.station}, 'Kitchen')`,
+      course: sql<string>`coalesce(${posOrderLines.course}, 'Main')`,
     })
     .from(posOrderLines)
     .innerJoin(posOrders, eq(posOrderLines.orderId, posOrders.id))
+    .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
+    .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
     .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open"), inArray(posOrderLines.kitchenStatus, ["Sent", "Preparing", "Ready"])))
     .orderBy(asc(posOrderLines.sentAt));
 
@@ -84,7 +88,7 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
 
   const ticketsByOrderId = new Map<
     number,
-    { orderId: number; orderNumber: string; label: string; lines: { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null }[] }
+    { orderId: number; orderNumber: string; label: string; lines: { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null; station: string; course: string }[] }
   >();
   for (const row of rows) {
     const ticket =
@@ -101,6 +105,8 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
       quantity: row.quantity,
       kitchenStatus: row.kitchenStatus as "Sent" | "Preparing" | "Ready",
       sentAt: row.sentAt ? row.sentAt.toISOString() : null,
+      station: row.station,
+      course: row.course,
     });
     ticketsByOrderId.set(row.orderId, ticket);
   }

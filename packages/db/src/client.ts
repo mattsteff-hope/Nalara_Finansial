@@ -1,4 +1,5 @@
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { PgDatabase } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema";
 
@@ -14,7 +15,7 @@ import * as schema from "./schema";
 // a query actually runs, so a syntactically-valid placeholder URL is
 // enough to get through `next build` in an environment that doesn't have
 // the real Supabase credentials yet, see .env.example.
-const connectionString = process.env.DATABASE_URL;
+const connectionString: string = process.env.DATABASE_URL ?? "";
 
 if (!connectionString) {
   throw new Error(
@@ -22,10 +23,63 @@ if (!connectionString) {
   );
 }
 
-// A single shared connection in dev; in serverless/edge deployments this
-// client is created per-invocation, `max: 1` keeps connection usage sane
-// against Supabase's pooler. Swap to a `pgbouncer`-aware pooled URL
-// (Supabase's "Transaction" pooling mode) in production.
-const client = postgres(connectionString, { max: 1 });
+export type Database = PostgresJsDatabase<typeof schema>;
 
-export const db = drizzle(client, { schema });
+/**
+ * Cloudflare Workers cannot reuse an I/O object (a TCP socket here) created
+ * while handling a different request: "Cannot perform I/O on behalf of a
+ * different request". A module-scope `postgres()` client therefore breaks on
+ * the second request that hits it.
+ *
+ * OpenNext runs every request inside `AsyncLocalStorage.run({ env, ctx, cf })`
+ * and exposes that per-request store through `globalThis[Symbol.for("__cloudflare-context__")]`
+ * (see the generated `.open-next/cloudflare/init.js`). We use that store object
+ * as a WeakMap key, so each request gets its own client - no `enterWith()` (not
+ * implemented in workerd), no module-scope singleton.
+ */
+const CLOUDFLARE_CONTEXT_SYMBOL = Symbol.for("__cloudflare-context__");
+const clientsByRequest = new WeakMap<object, Database>();
+let fallbackClient: Database | null = null;
+
+function requestContextKey(): object | null {
+  const context = (globalThis as Record<symbol, unknown>)[CLOUDFLARE_CONTEXT_SYMBOL];
+  return context && typeof context === "object" ? (context as object) : null;
+}
+
+export function getDb(): Database {
+  const key = requestContextKey();
+  if (key) {
+    const existing = clientsByRequest.get(key);
+    if (existing) return existing;
+  } else if (fallbackClient) {
+    // Build time / tests (no Cloudflare request context): one lazy client is fine.
+    return fallbackClient;
+  }
+
+  const client = postgres(connectionString, { max: 1, idle_timeout: 20, connect_timeout: 10 });
+  const instance = drizzle(client, { schema });
+
+  if (key) {
+    clientsByRequest.set(key, instance);
+  } else {
+    fallbackClient = instance;
+  }
+  return instance;
+}
+
+/**
+ * Backwards-compatible `db` export: every property access resolves to the
+ * request-scoped drizzle instance, so all existing call sites keep working.
+ */
+export const db = new Proxy({} as Database, {
+  get(_target, property, receiver) {
+    const instance = getDb() as unknown as Record<string | symbol, unknown>;
+    const value = Reflect.get(instance, property, receiver);
+    return typeof value === "function" ? value.bind(instance) : value;
+  },
+  // Auth.js's DrizzleAdapter detects the database with `is(db, PgDatabase)` (an
+  // instanceof check), which walks the prototype chain - expose the real one.
+  getPrototypeOf() {
+    return PgDatabase.prototype;
+  },
+});

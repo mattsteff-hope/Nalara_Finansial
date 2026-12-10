@@ -15,6 +15,7 @@ import {
   sendOrderToKitchenAction,
   markLineServedAction,
   moveTableAction,
+  mergeTableAction,
   splitOrderAction,
   cancelOpenOrderAction,
   settlePosOrderAction,
@@ -103,6 +104,7 @@ export function FloorTicket({
   availableTables,
   subtotalCents,
   loyaltySettings,
+  mergeTargets,
 }: {
   order: TicketOrder;
   outletName: string;
@@ -113,6 +115,7 @@ export function FloorTicket({
   availableTables: TableOption[];
   subtotalCents: number;
   loyaltySettings: LoyaltySettings | null;
+  mergeTargets: { id: number; label: string }[];
 }) {
   const { t } = useLanguage();
   const [activeCategory, setActiveCategory] = useState<number | "all">("all");
@@ -123,6 +126,7 @@ export function FloorTicket({
 
   const [sendState, sendAction, sendPending] = useActionState<PosFormState, FormData>(sendOrderToKitchenAction, undefined);
   const [moveState, moveAction, movePending] = useActionState<PosFormState, FormData>(moveTableAction, undefined);
+  const [mergeState, mergeAction, mergePending] = useActionState<PosFormState, FormData>(mergeTableAction, undefined);
   const [splitState, splitAction, splitPending] = useActionState<PosFormState, FormData>(splitOrderAction, undefined);
   const [cancelState, cancelAction, cancelPending] = useActionState<PosFormState, FormData>(cancelOpenOrderAction, undefined);
   const [settleState, settleAction, settlePending] = useActionState<PosFormState, FormData>(settlePosOrderAction, undefined);
@@ -264,6 +268,28 @@ export function FloorTicket({
             </form>
           )}
           {moveState?.error && <p className="text-sm text-destructive">{moveState.error}</p>}
+
+          {mergeTargets.length > 0 && (
+            <form action={mergeAction} className="flex flex-col gap-2 border-t border-border pt-2">
+              <input type="hidden" name="orderId" value={order.id} />
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("pos.floor.merge.title")}</p>
+              <Select name="targetOrderId" defaultValue="" required>
+                <option value="" disabled>
+                  {t("pos.floor.merge.target")}
+                </option>
+                {mergeTargets.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.label} · {target.id}
+                  </option>
+                ))}
+              </Select>
+              <Button type="submit" size="sm" variant="outline" disabled={mergePending}>
+                {mergePending ? "…" : t("pos.floor.merge.button")}
+              </Button>
+              <p className="text-xs text-muted-foreground">{t("pos.floor.merge.hint")}</p>
+              {mergeState?.error && <p className="text-sm text-destructive">{mergeState.error}</p>}
+            </form>
+          )}
 
           <form action={settleAction} className="flex flex-col gap-2 border-t border-border pt-3">
             <input type="hidden" name="orderId" value={order.id} />

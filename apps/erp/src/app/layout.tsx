@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Sora, IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import { LanguageProvider } from "@nalara/i18n";
@@ -15,16 +15,24 @@ const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("nalara-theme
 
 // Brand Bible v2.0 typography: Sora (headline/wordmark) + IBM Plex Sans
 // (body/UI/financial figures), see the project's brand_bible memory.
-const sora = Sora({
+// Self-hosted (apps/erp/src/app/fonts) so `next build` never depends on the
+// Google Fonts download, which is flaky on this machine.
+const sora = localFont({
+  src: [
+    { path: "./fonts/sora-latin-600.woff2", weight: "600" },
+    { path: "./fonts/sora-latin-700.woff2", weight: "700" },
+  ],
   variable: "--font-sora",
-  subsets: ["latin"],
-  weight: ["600", "700"],
+  display: "swap",
 });
 
-const plexSans = IBM_Plex_Sans({
+const plexSans = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-sans-latin-400.woff2", weight: "400" },
+    { path: "./fonts/ibm-plex-sans-latin-500.woff2", weight: "500" },
+  ],
   variable: "--font-plex-sans",
-  subsets: ["latin"],
-  weight: ["400", "500"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {

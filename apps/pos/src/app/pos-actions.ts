@@ -16,6 +16,7 @@ import {
   posMenuItems,
   posOrderLines,
   posOrders,
+  posRecipeLines,
   posTables,
   warehouses,
 } from "@nalara/db/schema";
@@ -114,9 +115,10 @@ export async function createPosCategoryAction(_prevState: PosFormState, formData
   // "Kitchen" when left blank, see the schema header comment on
   // pos_categories.station.
   const station = String(formData.get("station") ?? "").trim() || "Kitchen";
+  const course = String(formData.get("course") ?? "").trim() || "Main";
 
   await db.transaction(async (tx) => {
-    await tx.insert(posCategories).values({ companyId, name, station });
+    await tx.insert(posCategories).values({ companyId, name, station, course });
     await logAudit(tx, { companyId, userName: actorName(session), action: "POS category added", detail: `${name} (${station})` });
   });
 
@@ -267,6 +269,9 @@ export async function createPosInventoryItemAction(_prevState: PosFormState, for
   const sku = String(formData.get("sku") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const unit = String(formData.get("unit") ?? "pcs").trim() || "pcs";
+  const category = String(formData.get("category") ?? "Food").trim() || "Food";
+  const parLevel = Number(formData.get("parLevel") ?? 0);
+  const reorderQuantity = Number(formData.get("reorderQuantity") ?? 0);
   const inventoryAccountId = Number(formData.get("inventoryAccountId"));
   const cogsAccountId = Number(formData.get("cogsAccountId"));
   if (!sku) return { error: "SKU is required." };
@@ -276,7 +281,17 @@ export async function createPosInventoryItemAction(_prevState: PosFormState, for
 
   try {
     await db.transaction(async (tx) => {
-      await tx.insert(inventoryItems).values({ companyId, sku, name, unit, inventoryAccountId, cogsAccountId });
+      await tx.insert(inventoryItems).values({
+        companyId,
+        sku,
+        name,
+        unit,
+        category,
+        parLevel: Number.isInteger(parLevel) && parLevel > 0 ? parLevel : 0,
+        reorderQuantity: Number.isInteger(reorderQuantity) && reorderQuantity > 0 ? reorderQuantity : 0,
+        inventoryAccountId,
+        cogsAccountId,
+      });
       await logAudit(tx, { companyId, userName: actorName(session), action: "Inventory item added", detail: `${sku} — ${name}` });
     });
   } catch (error) {
@@ -285,6 +300,7 @@ export async function createPosInventoryItemAction(_prevState: PosFormState, for
   }
 
   revalidatePath("/");
+  revalidatePath("/inventory");
   return { success: "Item added." };
 }
 
@@ -635,8 +651,11 @@ export async function addLineToOrderAction(_prevState: PosFormState, formData: F
     return { error: error instanceof Error ? error.message : "Not authorized for this outlet." };
   }
 
-  const [item] = await db.select().from(posMenuItems).where(and(eq(posMenuItems.id, menuItemId), eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true))).limit(1);
+  const [item] = await db.select().from(posMenuItems).where(and(eq(posMenuItems.id, menuItemId), eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false))).limit(1);
   if (!item) return { error: "Menu item not found." };
+  const [itemCategory] = item.categoryId
+    ? await db.select({ course: posCategories.course }).from(posCategories).where(eq(posCategories.id, item.categoryId)).limit(1)
+    : [];
 
   await db.transaction(async (tx) => {
     await tx.insert(posOrderLines).values({
@@ -650,6 +669,7 @@ export async function addLineToOrderAction(_prevState: PosFormState, formData: F
       itemId: item.itemId,
       warehouseId: item.warehouseId,
       kitchenStatus: "New",
+      course: itemCategory?.course ?? "Main",
     });
     await recomputeOpenOrderTotal(tx, orderId);
   });
@@ -1219,54 +1239,121 @@ async function settleOrderCore(params: {
         await tx.update(customers).set({ loyaltyPointsBalance: runningBalance }).where(eq(customers.id, customer.id));
       }
 
-      const trackedLines = lines.filter((l): l is typeof l & { itemId: number; warehouseId: number } => l.itemId !== null && l.warehouseId !== null);
-      if (trackedLines.length > 0) {
-        const itemIds = [...new Set(trackedLines.map((l) => l.itemId))];
-        const itemRows = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.companyId, companyId), inArray(inventoryItems.id, itemIds)));
+      // ---------- Stock issues (recipe/BOM first, then legacy single-item links) ----------
+      // A menu item with a recipe issues every ingredient (recipe quantity × sold
+      // quantity) from the sale's outlet; a menu item without a recipe but with a
+      // direct inventory link keeps the original Phase 30 behaviour. Costs come
+      // from each ingredient's moving-average cost and are posted as one COGS
+      // journal entry (Dr COGS accounts / Cr Inventory accounts), balanced per
+      // account, before the append-only issue movements are written.
+      const recipeMenuItemIds = [...new Set(lines.map((l) => l.menuItemId))];
+      const recipeRows = recipeMenuItemIds.length
+        ? await tx
+            .select()
+            .from(posRecipeLines)
+            .where(and(eq(posRecipeLines.companyId, companyId), inArray(posRecipeLines.menuItemId, recipeMenuItemIds)))
+        : [];
+      const recipeByMenuItemId = new Map<number, { inventoryItemId: number; quantity: number }[]>();
+      for (const row of recipeRows) {
+        const list = recipeByMenuItemId.get(row.menuItemId) ?? [];
+        list.push({ inventoryItemId: row.inventoryItemId, quantity: row.quantity });
+        recipeByMenuItemId.set(row.menuItemId, list);
+      }
+
+      const issues = new Map<string, { itemId: number; warehouseId: number; quantity: number }>();
+      const addIssue = (itemId: number, warehouseId: number, quantity: number) => {
+        const key = `${itemId}:${warehouseId}`;
+        const existing = issues.get(key);
+        if (existing) existing.quantity += quantity;
+        else issues.set(key, { itemId, warehouseId, quantity });
+      };
+      for (const line of lines) {
+        const recipe = recipeByMenuItemId.get(line.menuItemId);
+        if (recipe && recipe.length > 0) {
+          for (const ingredient of recipe) {
+            addIssue(ingredient.inventoryItemId, order.warehouseId, ingredient.quantity * line.quantity);
+          }
+        } else if (line.itemId !== null && line.warehouseId !== null) {
+          addIssue(line.itemId, line.warehouseId, line.quantity);
+        }
+      }
+
+      if (issues.size > 0) {
+        const itemIds = [...new Set([...issues.values()].map((issue) => issue.itemId))];
+        const itemRows = await tx
+          .select()
+          .from(inventoryItems)
+          .where(and(eq(inventoryItems.companyId, companyId), inArray(inventoryItems.id, itemIds)));
         const itemById = new Map(itemRows.map((it) => [it.id, it]));
 
         const costLines: { itemId: number; warehouseId: number; quantity: number; item: (typeof itemRows)[number]; totalCost: number }[] = [];
         const reserved = new Map<string, number>();
-        for (const l of trackedLines) {
-          const item = itemById.get(l.itemId);
+        for (const issue of issues.values()) {
+          const item = itemById.get(issue.itemId);
           if (!item) throw new Error("Inventory item not found.");
-          const key = `${l.itemId}:${l.warehouseId}`;
-          const [stock] = await tx.select().from(inventoryStock).where(and(eq(inventoryStock.itemId, l.itemId), eq(inventoryStock.warehouseId, l.warehouseId))).limit(1);
+          const key = `${issue.itemId}:${issue.warehouseId}`;
+          const [stock] = await tx
+            .select()
+            .from(inventoryStock)
+            .where(and(eq(inventoryStock.itemId, issue.itemId), eq(inventoryStock.warehouseId, issue.warehouseId)))
+            .limit(1);
           const onHand = (stock?.quantityOnHand ?? 0) - (reserved.get(key) ?? 0);
-          if (l.quantity > onHand) {
-            throw new Error(`Not enough stock for ${item.sku}, ${item.name} (${onHand} on hand, ${l.quantity} requested).`);
+          if (issue.quantity > onHand) {
+            throw new Error(`Not enough stock for ${item.sku}, ${item.name} (${onHand} on hand, ${issue.quantity} requested).`);
           }
-          reserved.set(key, (reserved.get(key) ?? 0) + l.quantity);
-          costLines.push({ itemId: l.itemId, warehouseId: l.warehouseId, quantity: l.quantity, item, totalCost: (stock?.averageCostCents ?? 0) * l.quantity });
+          reserved.set(key, (reserved.get(key) ?? 0) + issue.quantity);
+          costLines.push({
+            itemId: issue.itemId,
+            warehouseId: issue.warehouseId,
+            quantity: issue.quantity,
+            item,
+            totalCost: (stock?.averageCostCents ?? 0) * issue.quantity,
+          });
         }
 
         const positiveCostLines = costLines.filter((cl) => cl.totalCost > 0);
         let cogsEntryId: number | null = null;
         if (positiveCostLines.length > 0) {
+          const debitByAccount = new Map<number, number>();
+          const creditByAccount = new Map<number, number>();
+          for (const line of positiveCostLines) {
+            debitByAccount.set(line.item.cogsAccountId, (debitByAccount.get(line.item.cogsAccountId) ?? 0) + line.totalCost);
+            creditByAccount.set(line.item.inventoryAccountId, (creditByAccount.get(line.item.inventoryAccountId) ?? 0) + line.totalCost);
+          }
           cogsEntryId = await postJournalEntry(tx, {
             companyId,
             entryDate: today,
             memo: `Cost of goods sold, ${order.orderNumber}`,
-            lines: positiveCostLines.flatMap((cl) => [
-              { coaAccountId: cl.item.cogsAccountId, direction: "debit" as const, amountCents: cl.totalCost, memo: `COGS, ${cl.item.sku}` },
-              { coaAccountId: cl.item.inventoryAccountId, direction: "credit" as const, amountCents: cl.totalCost, memo: `Inventory, ${cl.item.sku}` },
-            ]),
+            lines: [
+              ...[...debitByAccount.entries()].map(([coaAccountId, amountCents]) => ({
+                coaAccountId,
+                direction: "debit" as const,
+                amountCents,
+                memo: "COGS, POS sale",
+              })),
+              ...[...creditByAccount.entries()].map(([coaAccountId, amountCents]) => ({
+                coaAccountId,
+                direction: "credit" as const,
+                amountCents,
+                memo: "Inventory issued, POS sale",
+              })),
+            ],
             source: "manual",
             createdByUserId: session.user.id,
             actorName: actorName(session),
           });
         }
-        for (const cl of costLines) {
+        for (const costLine of costLines) {
           await applyStockMovement(tx, {
             companyId,
-            itemId: cl.itemId,
-            warehouseId: cl.warehouseId,
-            quantity: -cl.quantity,
+            itemId: costLine.itemId,
+            warehouseId: costLine.warehouseId,
+            quantity: -costLine.quantity,
             movementType: "Issue",
             referenceType: "invoice",
             referenceId: order.id,
             journalEntryId: cogsEntryId ?? entryId,
-            memo: `${order.orderNumber}, ${cl.item.sku}`,
+            memo: `${order.orderNumber}, ${costLine.item.sku}`,
             createdByUserId: session.user.id,
           });
         }
@@ -1540,7 +1627,7 @@ export async function submitKioskOrderAction(_prevState: KioskFormState, formDat
   for (const line of cart) mergedQuantities.set(line.menuItemId, (mergedQuantities.get(line.menuItemId) ?? 0) + line.quantity);
   const menuItemIds = [...mergedQuantities.keys()];
 
-  const menuItemRows = await db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, outlet.companyId), eq(posMenuItems.isActive, true), inArray(posMenuItems.id, menuItemIds)));
+  const menuItemRows = await db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, outlet.companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false), inArray(posMenuItems.id, menuItemIds)));
   const menuItemById = new Map(menuItemRows.map((m) => [m.id, m]));
   for (const id of menuItemIds) {
     if (!menuItemById.get(id)) return { error: "One or more items are no longer on the menu, please rebuild the order." };

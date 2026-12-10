@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { chartOfAccounts, companies, posCategories, posMenuItems, posOrderLines, posOrders, posTables, warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, isOutletScopedRole } from "@nalara/auth";
@@ -41,7 +41,7 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
 
   const [lines, activeMenuItems, activeCategories, assetAccountRows, outlet, otherTables, companyLoyaltyRows] = await Promise.all([
     db.select().from(posOrderLines).where(eq(posOrderLines.orderId, orderId)).orderBy(posOrderLines.sortOrder, posOrderLines.id),
-    db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
+    db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
     db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name),
     db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Asset"), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code),
     db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses).where(eq(warehouses.id, order.warehouseId)).limit(1),
@@ -55,10 +55,18 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
       .where(eq(companies.id, companyId))
       .limit(1),
   ]);
-  // TODO(merge-tables UI): FloorTicket doesn't render a merge control yet
-  // (frontend half of Phase 31, backend mergeTableAction already exists
-  // in pos-actions.ts) -- dropped the otherOpenOrders fetch/prop here so
-  // this page type-checks again; wire it back in once the UI lands.
+  // P4: the other open tabs at this outlet, for the merge-tables control.
+  const otherOpenOrders = await db
+    .select({ id: posOrders.id, orderNumber: posOrders.orderNumber, orderLabel: posOrders.orderLabel, tableId: posOrders.tableId })
+    .from(posOrders)
+    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, order.warehouseId), eq(posOrders.status, "Open"), ne(posOrders.id, order.id)))
+    .orderBy(posOrders.id);
+  const tableNameById = new Map(otherTables.map((table) => [table.id, table.name]));
+  const mergeTargets = otherOpenOrders.map((target) => ({
+    id: target.id,
+    label: target.orderLabel ?? (target.tableId !== null ? tableNameById.get(target.tableId) ?? null : null) ?? target.orderNumber,
+  }));
+
   const companyLoyaltyRow = companyLoyaltyRows[0];
   // Loyalty program (Phase 27). Off by default, most companies get null
   // here and the settle form renders no loyalty UI at all.
@@ -86,11 +94,12 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
           kitchenStatus: l.kitchenStatus as "New" | "Sent" | "Preparing" | "Ready" | "Served",
         }))}
         menuItems={activeMenuItems.map((m) => ({ id: m.id, name: m.name, priceCents: m.priceCents, categoryId: m.categoryId }))}
-        categories={activeCategories.map((c) => ({ id: c.id, name: c.name }))}
+        categories={activeCategories.filter((c) => activeMenuItems.some((m) => m.categoryId === c.id)).map((c) => ({ id: c.id, name: c.name }))}
         depositAccounts={assetAccountRows.map((a) => ({ id: a.id, code: a.code, nameEn: a.nameEn }))}
         availableTables={otherTables.filter((t) => t.id !== order.tableId && t.status === "Available").map((t) => ({ id: t.id, name: t.name }))}
         subtotalCents={order.subtotalCents}
         loyaltySettings={loyaltySettings}
+        mergeTargets={mergeTargets}
       />
     </main>
   );

@@ -2,108 +2,189 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Button } from "@nalara/ui/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
-import { Input } from "@nalara/ui/components/ui/input";
-import { Label } from "@nalara/ui/components/ui/label";
 import { useLanguage } from "@nalara/i18n";
-import { CompassLogo, CompassMark } from "@/components/compass-mark";
+import { CompassLogo } from "@/components/compass-mark";
 import { posSignupAction } from "./actions";
+import styles from "../auth.module.css";
 
 const FEATURE_KEYS = ["posLogin.feature.floor", "posLogin.feature.kitchen", "posLogin.feature.loyalty"] as const;
+const MARKERS = [styles.mCircle, styles.mSquare, styles.mTriangle] as const;
+
+function LanguageSwitch() {
+  const { lang, setLang } = useLanguage();
+  return (
+    <div className={styles.lang} role="group" aria-label="Language">
+      <button
+        type="button"
+        className={`${styles.langBtn} ${lang === "en" ? styles.langBtnActive : ""}`}
+        onClick={() => setLang("en")}
+        aria-pressed={lang === "en"}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        className={`${styles.langBtn} ${lang === "id" ? styles.langBtnActive : ""}`}
+        onClick={() => setLang("id")}
+        aria-pressed={lang === "id"}
+      >
+        ID
+      </button>
+    </div>
+  );
+}
 
 /**
- * Phase 24 — the simplified signup pipeline for stores that mainly want
- * the cashier system (see actions.ts's header comment for the full
- * rationale). Deliberately fewer fields and plainer language than the
- * standard /signup form: no "Chart of Accounts template" question, no
- * "company"/accounting framing, just what a shop owner actually needs to
- * start ringing up sales. Shares its brand panel with /login (same
- * eyebrow/tagline/feature copy) so the two feel like one flow rather
- * than a polished sign-in screen next to a bare signup form.
+ * Concept A — "Composed Paper" signup: same paper canvas, rule grid, Bauhaus
+ * composition and chalk card as /login, so the two screens read as one flow.
+ * Fields and server action are unchanged.
  */
 export default function PosSignupPage() {
   const { t } = useLanguage();
+  const erpAppUrl = process.env.NEXT_PUBLIC_ERP_APP_URL ?? "https://erp.nalarafinansial.com";
   const [state, formAction, pending] = useActionState(posSignupAction, undefined);
 
-  return (
-    <main className="flex min-h-screen bg-background">
-      <div className="relative hidden w-[42%] flex-col justify-between bg-primary px-10 py-12 text-primary-foreground md:flex lg:px-14">
-        <CompassLogo variant="reversed" priority />
+  const tagline = t("posLogin.tagline");
+  const splitAt = tagline.indexOf(",");
+  const firstLine = splitAt === -1 ? tagline : tagline.slice(0, splitAt);
+  const secondLine = splitAt === -1 ? null : tagline.slice(splitAt + 1).trim();
 
-        <div className="flex flex-col gap-6">
-          <p className="text-xs font-semibold tracking-[0.14em] text-secondary uppercase">{t("posLogin.eyebrow")}</p>
-          <h1 className="font-heading text-3xl leading-tight font-bold text-balance lg:text-[2.25rem]">{t("posLogin.tagline")}</h1>
-          <ul className="flex flex-col gap-3.5 text-sm text-primary-foreground/85">
-            {FEATURE_KEYS.map((key) => (
-              <li key={key} className="flex items-start gap-2.5">
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-4 shrink-0 text-secondary">
-                  <path fill="currentColor" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0l-3.5-3.5a1 1 0 1 1 1.4-1.4l2.8 2.8 6.8-6.8a1 1 0 0 1 1.4 0Z" />
-                </svg>
+  return (
+    <div className={styles.page}>
+      <div className={styles.rules} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <header className={styles.header}>
+        <CompassLogo priority height={34} />
+        <div className={styles.meta}>
+          <span>v1.0</span>
+          <LanguageSwitch />
+        </div>
+      </header>
+
+      <main className={styles.main}>
+        <section className={styles.left}>
+          <div className={styles.composition} aria-hidden="true">
+            <i className={styles.c1} />
+            <i className={styles.c2} />
+            <i className={styles.c3} />
+          </div>
+          <p className={styles.eyebrow}>
+            <span className={styles.sq} />
+            {t("posLogin.eyebrow")}
+          </p>
+          <h1 className={styles.headline}>
+            {firstLine}
+            {secondLine && (
+              <>
+                ,
+                <br />
+                <em>{secondLine}</em>
+              </>
+            )}
+          </h1>
+          <p className={styles.sub}>{t("posLogin.summary")}</p>
+          <ul className={styles.features}>
+            {FEATURE_KEYS.map((key, index) => (
+              <li key={key} className={styles.feature}>
+                <span className={`${styles.marker} ${MARKERS[index]}`} aria-hidden="true" />
                 <span>{t(key)}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
-        <p className="text-xs text-primary-foreground/60">© {new Date().getFullYear()} Nalara Finansial</p>
-      </div>
-
-      <div className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-sm">
-          <div className="mb-6 flex justify-center md:hidden">
-            <CompassMark size={44} priority />
+        <section className={styles.right}>
+          <div className={styles.halo} aria-hidden="true" />
+          <div className={styles.mobileMark} aria-hidden="true">
+            <span className={styles.markRow}>
+              <span className={styles.markDot} />
+              <span className={styles.markSquare} />
+              <span className={styles.markSand} />
+            </span>
           </div>
-
-          <Card className="w-full">
-            <CardHeader>
-              <CardTitle className="text-xl">{t("posSignup.title")}</CardTitle>
-              <CardDescription>{t("posSignup.subtitle")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form action={formAction} className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="storeName">{t("posSignup.storeName")}</Label>
-                  <Input id="storeName" name="storeName" placeholder={t("posSignup.storeNamePlaceholder")} required />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="name">{t("posSignup.yourName")}</Label>
-                  <Input id="name" name="name" required />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="email">{t("posSignup.email")}</Label>
-                  <Input id="email" name="email" type="email" required autoComplete="email" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="password">{t("posSignup.password")}</Label>
-                  <Input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
-                </div>
-                {state?.error && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {state.error}
-                  </p>
-                )}
-                <Button type="submit" disabled={pending} className="mt-2">
-                  {pending ? t("posSignup.submitting") : t("posSignup.submit")}
-                </Button>
-              </form>
-
-              <div className="mt-6 flex flex-col items-center gap-2.5 border-t border-border pt-5 text-center">
-                <p className="text-sm text-muted-foreground">{t("posSignup.alreadyHaveAccount")}</p>
-                <Button asChild variant="outline" size="sm" className="w-full">
-                  <Link href="/login">{t("posSignup.signIn")}</Link>
-                </Button>
+          <div className={styles.card}>
+            <h2 className={styles.cardTitle}>{t("posSignup.title")}</h2>
+            <p className={styles.lede}>{t("posSignup.subtitle")}</p>
+            <form action={formAction}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="storeName">
+                  {t("posSignup.storeName")}
+                </label>
+                <input
+                  className={styles.input}
+                  id="storeName"
+                  name="storeName"
+                  placeholder={t("posSignup.storeNamePlaceholder")}
+                  required
+                />
               </div>
-              <p className="mt-4 text-center text-xs text-muted-foreground">
-                {t("posSignup.needFullAccounting")}{" "}
-                <Link href="/signup" className="underline decoration-muted-foreground/50 transition-colors hover:text-brand hover:decoration-brand">
-                  {t("posSignup.useStandardSetup")}
-                </Link>
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </main>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="name">
+                  {t("posSignup.yourName")}
+                </label>
+                <input className={styles.input} id="name" name="name" required autoComplete="name" />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="email">
+                  {t("posSignup.email")}
+                </label>
+                <input
+                  className={styles.input}
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="owner@restoibuyani.id"
+                />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="password">
+                  {t("posSignup.password")}
+                </label>
+                <input
+                  className={styles.input}
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                />
+              </div>
+              {state?.error && (
+                <p role="alert" className={styles.error}>
+                  {state.error}
+                </p>
+              )}
+              <button type="submit" className={styles.primary} disabled={pending}>
+                {pending ? t("posSignup.submitting") : t("posSignup.submit")}
+              </button>
+            </form>
+            <div className={styles.signup}>
+              <span className={styles.signupText}>{t("posSignup.alreadyHaveAccount")}</span>
+              <Link className={styles.ghost} href="/login">
+                {t("posSignup.signIn")}
+              </Link>
+            </div>
+            <p className={styles.smallNote}>
+              {t("posSignup.needFullAccounting")}{" "}
+              <a href={`${erpAppUrl}/signup`}>{t("posSignup.useStandardSetup")}</a>
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <footer className={styles.footer}>
+        <span>© {new Date().getFullYear()} Nalara POS</span>
+        <span>{t("posLogin.tagline")}</span>
+      </footer>
+    </div>
   );
 }

@@ -20,7 +20,7 @@ import {
 import type { PosTableRow } from "./floor-grid";
 import { InventoryPurchasingPanel, type AccountOption } from "./inventory-purchasing-panel";
 
-export type PosCategoryRow = { id: number; name: string; isActive: boolean };
+export type PosCategoryRow = { id: number; name: string; isActive: boolean; station: string; course: string };
 
 export type PosMenuItemRow = {
   id: number;
@@ -52,6 +52,22 @@ function CategoriesPanel({ categories }: { categories: PosCategoryRow[] }) {
             <Label htmlFor="categoryName">{t("pos.menu.categoryNameLabel")}</Label>
             <Input id="categoryName" name="name" placeholder={t("pos.menu.categoryNamePlaceholder")} required className="w-56" />
           </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="categoryStation">{t("pos.menu.station")}</Label>
+            <Select id="categoryStation" name="station" defaultValue="Kitchen" className="w-36">
+              {["Kitchen", "Bar", "Grill", "Dessert", "Cold", "Other"].map((station) => (
+                <option key={station} value={station}>{station}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="categoryCourse">{t("pos.menu.course")}</Label>
+            <Select id="categoryCourse" name="course" defaultValue="Main" className="w-36">
+              {["Starter", "Main", "Dessert"].map((course) => (
+                <option key={course} value={course}>{t(`pos.menu.course.${course.toLowerCase()}`)}</option>
+              ))}
+            </Select>
+          </div>
           <Button type="submit" size="sm" disabled={pending} className="transition-transform active:scale-[0.98]">
             {pending ? "…" : t("pos.menu.add")}
           </Button>
@@ -70,6 +86,7 @@ function CategoriesPanel({ categories }: { categories: PosCategoryRow[] }) {
                   title={c.isActive ? "Click to deactivate" : "Click to reactivate"}
                 >
                   {c.name}
+                  <span className="ml-1.5 opacity-60">{c.station} · {c.course}</span>
                 </button>
               </form>
             ))}

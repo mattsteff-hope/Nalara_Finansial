@@ -18,4 +18,9 @@ const nextConfig: NextConfig = {
 
 export default nextConfig;
 
-import('@opennextjs/cloudflare').then(m => m.initOpenNextCloudflareForDev());
+// OpenNext's dev proxy starts workerd, which Windows Smart App Control blocks because the
+// binary is unsigned. The proxy is only needed for the dev server, so never start it during
+// a production build (NODE_ENV is "production" for `next build`).
+if (process.env.NODE_ENV !== "production") {
+  import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());
+}

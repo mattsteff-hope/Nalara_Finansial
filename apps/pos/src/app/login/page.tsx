@@ -2,95 +2,165 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Button } from "@nalara/ui/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
-import { Input } from "@nalara/ui/components/ui/input";
-import { Label } from "@nalara/ui/components/ui/label";
 import { useLanguage } from "@nalara/i18n";
-import { CompassLogo, CompassMark } from "@/components/compass-mark";
+import { CompassLogo } from "@/components/compass-mark";
 import { loginAction } from "./actions";
+import styles from "../auth.module.css";
 
 const FEATURE_KEYS = ["posLogin.feature.floor", "posLogin.feature.kitchen", "posLogin.feature.loyalty"] as const;
+const MARKERS = [styles.mCircle, styles.mSquare, styles.mTriangle] as const;
+
+function LanguageSwitch() {
+  const { lang, setLang } = useLanguage();
+  return (
+    <div className={styles.lang} role="group" aria-label="Language">
+      <button
+        type="button"
+        className={`${styles.langBtn} ${lang === "en" ? styles.langBtnActive : ""}`}
+        onClick={() => setLang("en")}
+        aria-pressed={lang === "en"}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        className={`${styles.langBtn} ${lang === "id" ? styles.langBtnActive : ""}`}
+        onClick={() => setLang("id")}
+        aria-pressed={lang === "id"}
+      >
+        ID
+      </button>
+    </div>
+  );
+}
 
 /**
- * The first screen most people see before they've ever touched Nalara
- * POS — previously just a bare card with no branding or context, which
- * read as a broken/empty homepage since "/" redirects here for anyone
- * without a session (see requireSession() in page.tsx). Split into a
- * brand panel (the HoReCa pitch: who this is for, what it does, three
- * concrete features) and the actual sign-in form, so a hotel/
- * restaurant/café owner arriving cold understands what they're signing
- * into, not just a login box with no context. The brand panel drops out
- * below md so a phone screen still shows only the form.
+ * Concept A — "Composed Paper": paper canvas on a four-column rule grid, a Bauhaus
+ * composition between the headline and the chalk login card. Shared with /signup.
+ * The form still posts to the same server action; only the skin changed.
  */
 export default function LoginPage() {
   const { t } = useLanguage();
   const [state, formAction, pending] = useActionState(loginAction, undefined);
 
-  return (
-    <main className="flex min-h-screen bg-background">
-      <div className="relative hidden w-[42%] flex-col justify-between bg-primary px-10 py-12 text-primary-foreground md:flex lg:px-14">
-        <CompassLogo variant="reversed" priority />
+  const tagline = t("posLogin.tagline");
+  const splitAt = tagline.indexOf(",");
+  const firstLine = splitAt === -1 ? tagline : tagline.slice(0, splitAt);
+  const secondLine = splitAt === -1 ? null : tagline.slice(splitAt + 1).trim();
 
-        <div className="flex flex-col gap-6">
-          <p className="text-xs font-semibold tracking-[0.14em] text-secondary uppercase">{t("posLogin.eyebrow")}</p>
-          <h1 className="font-heading text-3xl leading-tight font-bold text-balance lg:text-[2.25rem]">{t("posLogin.tagline")}</h1>
-          <ul className="flex flex-col gap-3.5 text-sm text-primary-foreground/85">
-            {FEATURE_KEYS.map((key) => (
-              <li key={key} className="flex items-start gap-2.5">
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="mt-0.5 size-4 shrink-0 text-secondary">
-                  <path fill="currentColor" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0l-3.5-3.5a1 1 0 1 1 1.4-1.4l2.8 2.8 6.8-6.8a1 1 0 0 1 1.4 0Z" />
-                </svg>
+  return (
+    <div className={styles.page}>
+      <div className={styles.rules} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <header className={styles.header}>
+        <CompassLogo priority height={34} />
+        <div className={styles.meta}>
+          <span>v1.0</span>
+          <LanguageSwitch />
+        </div>
+      </header>
+
+      <main className={styles.main}>
+        <section className={styles.left}>
+          <div className={styles.composition} aria-hidden="true">
+            <i className={styles.c1} />
+            <i className={styles.c2} />
+            <i className={styles.c3} />
+          </div>
+          <p className={styles.eyebrow}>
+            <span className={styles.sq} />
+            {t("posLogin.eyebrow")}
+          </p>
+          <h1 className={styles.headline}>
+            {firstLine}
+            {secondLine && (
+              <>
+                ,
+                <br />
+                <em>{secondLine}</em>
+              </>
+            )}
+          </h1>
+          <p className={styles.sub}>{t("posLogin.summary")}</p>
+          <ul className={styles.features}>
+            {FEATURE_KEYS.map((key, index) => (
+              <li key={key} className={styles.feature}>
+                <span className={`${styles.marker} ${MARKERS[index]}`} aria-hidden="true" />
                 <span>{t(key)}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
-        <p className="text-xs text-primary-foreground/60">© {new Date().getFullYear()} Nalara Finansial</p>
-      </div>
-
-      <div className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-sm">
-          <div className="mb-6 flex justify-center md:hidden">
-            <CompassMark size={44} priority />
+        <section className={styles.right}>
+          <div className={styles.halo} aria-hidden="true" />
+          <div className={styles.mobileMark} aria-hidden="true">
+            <span className={styles.markRow}>
+              <span className={styles.markDot} />
+              <span className={styles.markSquare} />
+              <span className={styles.markSand} />
+            </span>
           </div>
-
-          <Card className="w-full">
-            <CardHeader>
-              <CardTitle className="text-xl">{t("posLogin.title")}</CardTitle>
-              <CardDescription>{t("posLogin.subtitle")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form action={formAction} className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="email">{t("posLogin.email")}</Label>
-                  <Input id="email" name="email" type="email" required autoComplete="email" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="password">{t("posLogin.password")}</Label>
-                  <Input id="password" name="password" type="password" required autoComplete="current-password" />
-                </div>
-                {state?.error && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {state.error}
-                  </p>
-                )}
-                <Button type="submit" disabled={pending} className="mt-2">
-                  {pending ? t("posLogin.submitting") : t("posLogin.submit")}
-                </Button>
-              </form>
-
-              <div className="mt-6 flex flex-col items-center gap-2.5 border-t border-border pt-5 text-center">
-                <p className="text-sm text-muted-foreground">{t("posLogin.newHere")}</p>
-                <Button asChild variant="outline" size="sm" className="w-full">
-                  <Link href="/signup">{t("posLogin.createAccount")}</Link>
-                </Button>
+          <div className={styles.card}>
+            <h2 className={styles.cardTitle}>{t("posLogin.title")}</h2>
+            <p className={styles.lede}>{t("posLogin.subtitle")}</p>
+            <form action={formAction}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="email">
+                  {t("posLogin.email")}
+                </label>
+                <input
+                  className={styles.input}
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="owner@restoibuyani.id"
+                />
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </main>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="password">
+                  {t("posLogin.password")}
+                </label>
+                <input
+                  className={styles.input}
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                />
+              </div>
+              {state?.error && (
+                <p role="alert" className={styles.error}>
+                  {state.error}
+                </p>
+              )}
+              <button type="submit" className={styles.primary} disabled={pending}>
+                {pending ? t("posLogin.submitting") : t("posLogin.submit")}
+              </button>
+            </form>
+            <div className={styles.signup}>
+              <span className={styles.signupText}>{t("posLogin.newHere")}</span>
+              <Link className={styles.ghost} href="/signup">
+                {t("posLogin.createAccount")}
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className={styles.footer}>
+        <span>© {new Date().getFullYear()} Nalara POS</span>
+        <span>{t("posLogin.tagline")}</span>
+      </footer>
+    </div>
   );
 }

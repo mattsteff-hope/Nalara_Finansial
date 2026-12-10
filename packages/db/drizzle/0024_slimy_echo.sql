@@ -1,0 +1,1 @@
+ALTER TABLE "pos_menu_items" ADD COLUMN "is_imported" boolean DEFAULT false NOT NULL;

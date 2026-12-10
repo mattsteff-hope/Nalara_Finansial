@@ -141,6 +141,41 @@
       "when": 1789752074636,
       "tag": "0019_phase31_table_merge_kds_stations",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796787723462,
+      "tag": "0020_worthless_morbius",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796789134105,
+      "tag": "0021_equal_shatterstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796790088476,
+      "tag": "0022_yummy_namora",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796792026466,
+      "tag": "0023_numerous_scarecrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796792657496,
+      "tag": "0024_slimy_echo",
+      "breakpoints": true
     }
   ]
 }
