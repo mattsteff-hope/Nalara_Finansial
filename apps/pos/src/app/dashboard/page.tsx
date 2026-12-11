@@ -139,6 +139,45 @@ export default async function OwnerDashboardPage({
   const maxHour = Math.max(1, ...hourly.map((row) => row.totalCents));
   const maxCategory = Math.max(1, ...categoryRows.map((row) => Number(row.totalCents)));
 
+  // ---------- historical (imported) performance, shown separately ----------
+  const importedMonthExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM')`;
+  const importedMonthlyRows = await db
+    .select({
+      month: importedMonthExpr,
+      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+      orderCount: sql<number>`count(*)`,
+    })
+    .from(posOrders)
+    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
+    .groupBy(importedMonthExpr)
+    .orderBy(sql`${importedMonthExpr} desc`)
+    .limit(6);
+  const importedMonthly = importedMonthlyRows.reverse().map((row) => ({ month: row.month, totalCents: Number(row.totalCents), orderCount: Number(row.orderCount) }));
+  const maxImportedMonth = Math.max(1, ...importedMonthly.map((row) => row.totalCents));
+
+  const importedTopRows = await db
+    .select({
+      name: posOrderLines.description,
+      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
+      revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
+    })
+    .from(posOrderLines)
+    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
+    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
+    .groupBy(posOrderLines.description)
+    .orderBy(sql`coalesce(sum(${posOrderLines.quantity}), 0) desc`)
+    .limit(5);
+
+  // today vs the same weekday last week (native only)
+  const weekdayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const [todayY, todayM, todayD] = todayInBusinessTimeZone().split("-").map(Number);
+  const todayDate = new Date(Date.UTC(todayY, todayM - 1, todayD));
+  const lastWeekDate = new Date(todayDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const lastWeekKey = lastWeekDate.toISOString().slice(0, 10);
+  const lastWeekRevenue = overview.daily.find((row) => row.day === lastWeekKey)?.salesCents ?? 0;
+  const todayRevenue = overview.daily.find((row) => row.day === todayInBusinessTimeZone())?.salesCents ?? 0;
+  const wowDelta = lastWeekRevenue > 0 ? Math.round(((todayRevenue - lastWeekRevenue) / lastWeekRevenue) * 100) : null;
+
   const rangeLabel = days === 1 ? "Hari ini" : days === 7 ? "7 hari terakhir" : "30 hari terakhir";
   const todayStr = todayInBusinessTimeZone();
   const todaySalesCents = overview.daily.find((row) => row.day === todayStr)?.salesCents ?? 0;
@@ -177,11 +216,12 @@ export default async function OwnerDashboardPage({
             <Link href={`/?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Buka kasir</Link>
             <Link href={`/manager?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Manajer</Link>
             <Link href={`/reports?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Laporan</Link>
+            <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi`} tone="brand" />
+          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayNames[todayDate.getDay()]} lalu` : ""}`} tone="brand" />
           <Kpi label="Rata-rata / transaksi" value={formatCents(overview.avgTicketCents)} hint={rangeLabel} />
           <Kpi label="Tamu (pax)" value={String(totalCovers)} hint={`Rp ${Math.round(avgPerCoverCents / 100).toLocaleString("id-ID")} / tamu`} />
           <Kpi label="HPP" value={formatCents(overview.cogsCents)} hint={`${overview.revenueCents > 0 ? 100 - marginPct : 0}% dari omzet`} tone="warn" />
@@ -196,7 +236,7 @@ export default async function OwnerDashboardPage({
               <p className="text-[10px] text-muted-foreground">{rangeLabel}</p>
             </div>
             <div className="mt-3 flex h-36 items-end gap-1">
-              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada penjualan.</p>}
+              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada penjualan native pada rentang ini — data Recopos ada di kartu Riwayat impor.</p>}
               {overview.daily.map((row) => (
                 <div key={row.day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.day}: ${formatCents(row.salesCents)}`}>
                   <div className="w-full rounded-t bg-brand/80" style={{ height: `${Math.max(3, (row.salesCents / maxDaily) * 100)}%` }} />
@@ -224,7 +264,7 @@ export default async function OwnerDashboardPage({
           <section className="rounded-xl border border-border bg-card p-3.5">
             <p className="text-[11px] font-extrabold">Metode pembayaran</p>
             <div className="mt-2 flex flex-col gap-2">
-              {overview.paymentMix.length === 0 && <p className="text-[10.5px] text-muted-foreground">Belum ada transaksi.</p>}
+              {overview.paymentMix.length === 0 && <p className="text-[10.5px] text-muted-foreground">Belum ada transaksi native pada rentang ini.</p>}
               {overview.paymentMix.map((row) => (
                 <div key={row.method} className="flex flex-col gap-1">
                   <div className="flex justify-between text-[10.5px]">
@@ -272,6 +312,41 @@ export default async function OwnerDashboardPage({
           </section>
         </div>
 
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">
+          <section className="rounded-xl border border-border bg-card p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold">Performa historis (Recopos)</p>
+              <p className="text-[10px] text-muted-foreground">Data impor, bukan penjualan native</p>
+            </div>
+            <div className="mt-3 flex h-28 items-end gap-2">
+              {importedMonthly.length === 0 && <p className="text-[10.5px] text-muted-foreground">Belum ada data impor.</p>}
+              {importedMonthly.map((row) => (
+                <div key={row.month} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.month}: ${formatCents(row.totalCents)} (${row.orderCount} transaksi)`}>
+                  <div className="w-full rounded-t bg-foreground/35" style={{ height: `${Math.max(4, (row.totalCents / maxImportedMonth) * 100)}%` }} />
+                  <span className="truncate text-[8.5px] text-muted-foreground">{row.month.slice(2)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[10px] text-muted-foreground">
+              Total {Number(importedRow?.count ?? 0).toLocaleString("id-ID")} transaksi · {formatCents(Number(importedRow?.totalCents ?? 0))}
+              {importedRow?.lastDate ? ` · terakhir ${new Date(importedRow.lastDate).toLocaleDateString("id-ID")}` : ""}
+            </p>
+          </section>
+          <section className="rounded-xl border border-border bg-card p-3.5">
+            <p className="text-[11px] font-extrabold">Menu terlaris historis</p>
+            <div className="mt-2 flex flex-col gap-1.5">
+              {importedTopRows.length === 0 && <p className="text-[10.5px] text-muted-foreground">Belum ada data impor.</p>}
+              {importedTopRows.map((row, index) => (
+                <div key={row.name} className="flex items-center gap-2 text-[10.5px]">
+                  <span className="w-4 text-right font-bold text-brand">{index + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">{Number(row.quantity).toLocaleString("id-ID")}× · {formatCents(Number(row.revenueCents))}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <section className="rounded-xl border border-border bg-card p-3.5">
             <p className="text-[11px] font-extrabold">Operasional</p>
@@ -303,7 +378,7 @@ export default async function OwnerDashboardPage({
               <div className="flex justify-between"><span>Transaksi historis</span><span className="font-semibold text-foreground">{Number(importedRow?.count ?? 0).toLocaleString("id-ID")}</span></div>
               <div className="flex justify-between"><span>Nilai histori</span><span className="font-semibold text-foreground">{formatCents(Number(importedRow?.totalCents ?? 0))}</span></div>
               <div className="flex justify-between"><span>Data terakhir</span><span className="font-semibold text-foreground">{importedRow?.lastDate ? new Date(importedRow.lastDate).toLocaleDateString("id-ID") : "—"}</span></div>
-              <p className="mt-1 text-[9.5px]">Data impor tidak masuk omzet/HPP dashor ini; dipakai untuk laporan historis saja.</p>
+              <p className="mt-1 text-[9.5px]">Data impor tidak masuk omzet/HPP dasbor ini; dipakai untuk laporan historis saja.</p>
               <Link href={`/reports?outlet=${outlet.id}&days=90`} className="mt-1 font-semibold text-brand underline-offset-4 hover:underline">Lihat laporan historis →</Link>
             </div>
           </section>
