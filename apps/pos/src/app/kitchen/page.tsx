@@ -71,6 +71,8 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
       orderNumber: posOrders.orderNumber,
       orderLabel: posOrders.orderLabel,
       tableId: posOrders.tableId,
+      covers: posOrders.covers,
+      openedAt: posOrders.createdAt,
       station: sql<string>`coalesce(${posCategories.station}, 'Kitchen')`,
       course: sql<string>`coalesce(${posOrderLines.course}, 'Main')`,
     })
@@ -88,7 +90,7 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
 
   const ticketsByOrderId = new Map<
     number,
-    { orderId: number; orderNumber: string; label: string; lines: { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null; station: string; course: string }[] }
+    { orderId: number; orderNumber: string; label: string; covers: number | null; openedAt: string; lines: { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null; station: string; course: string }[] }
   >();
   for (const row of rows) {
     const ticket =
@@ -97,6 +99,8 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
         orderId: row.orderId,
         orderNumber: row.orderNumber,
         label: row.tableId !== null ? tableNameById.get(row.tableId) ?? row.orderNumber : row.orderLabel ?? row.orderNumber,
+        covers: row.covers,
+        openedAt: row.openedAt.toISOString(),
         lines: [],
       };
     ticket.lines.push({

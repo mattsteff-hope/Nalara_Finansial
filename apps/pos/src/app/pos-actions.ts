@@ -795,6 +795,39 @@ export async function advanceKitchenLineStatusAction(_prevState: PosFormState, f
   revalidatePath(`/floor/${row.order.id}`);
 }
 
+/** Kitchen-owned bulk step: every Sent/Preparing line on a ticket becomes Ready at once. */
+export async function markTicketReadyAction(_prevState: PosFormState, formData: FormData): Promise<PosFormState> {
+  let session;
+  try {
+    session = await requireKitchenAdvance();
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized." };
+  }
+  const companyId = session.user.companyId;
+  if (!companyId) return { error: "Your account isn't linked to a company." };
+  const orderId = Number(formData.get("orderId"));
+  if (!Number.isInteger(orderId)) return { error: "Invalid request." };
+
+  const [order] = await db.select().from(posOrders).where(and(eq(posOrders.id, orderId), eq(posOrders.companyId, companyId))).limit(1);
+  if (!order) return { error: "Order not found." };
+  try {
+    assertOutletAccess(session, order.warehouseId);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Not authorized for this outlet." };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(posOrderLines)
+      .set({ kitchenStatus: "Ready" })
+      .where(and(eq(posOrderLines.orderId, orderId), inArray(posOrderLines.kitchenStatus, ["Sent", "Preparing"])));
+    await logAudit(tx, { companyId, userName: actorName(session), action: "Kitchen ticket marked ready", detail: order.orderNumber });
+  });
+  revalidatePath("/kitchen");
+  revalidatePath(`/floor/${orderId}`);
+  return { success: "Ticket ready." };
+}
+
 /** Floor-owned step: Ready to Served, once it's actually reached the table. */
 export async function markLineServedAction(_prevState: PosFormState, formData: FormData): Promise<PosFormState> {
   let session;
