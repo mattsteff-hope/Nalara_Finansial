@@ -82,9 +82,10 @@ export function PosChrome({
 
   const sidebar = (
     <div className="flex h-full flex-col bg-[#1C1915] px-3 py-4 text-[#F5EEE3]">
-      <Link href="/" className="px-2" onClick={() => setMenuOpen(false)}>
-        <p className="font-heading text-xl leading-tight">Nalara</p>
-        <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.25em] text-[#8E8477]">POS · Restoran</p>
+      <Link href="/" className="block px-1" onClick={() => setMenuOpen(false)}>
+        {/* Brand Book lockup (reverse for the dark sidebar) */}
+        <img src="/brand/lockup-reverse.png" alt="Nalara POS" className="h-9 w-auto" />
+        <p className="mt-1.5 px-1 text-[9px] font-semibold uppercase tracking-[0.25em] text-[#8E8477]">Restoran · POS</p>
       </Link>
       <p className="mb-1 mt-7 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8E8477]">Operasional</p>
       <nav className="flex flex-col gap-0.5">

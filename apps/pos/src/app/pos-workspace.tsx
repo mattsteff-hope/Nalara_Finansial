@@ -7,7 +7,7 @@ import type { LoyaltySettings } from "./loyalty-customer-field";
 import { MenuManager, type PosCategoryRow, type PosMenuItemRow, type RevenueAccountOption, type InventoryItemOption, type WarehouseOption } from "./menu-manager";
 import type { AccountOption } from "./inventory-purchasing-panel";
 import { OrdersTable, type PosOrderRow } from "./orders-table";
-import { FloorGrid, type PosTableRow } from "./floor-grid";
+import { FloorGrid, type FloorTakeawayTicket, type PosTableRow } from "./floor-grid";
 import { StoreSetupPanel, type OutletRow } from "./store-setup-panel";
 import { PosSettingsPanel } from "./pos-settings-panel";
 import type { PosSettings } from "@/lib/pos-settings";
@@ -28,6 +28,7 @@ export function PosWorkspace({
   floorLayout,
   posSettings,
   staff,
+  takeawayTickets,
   initialTab,
   orders,
   canApprove,
@@ -53,6 +54,7 @@ export function PosWorkspace({
   floorLayout: { imageData: string; imageWidth: number; imageHeight: number } | null;
   posSettings: PosSettings;
   staff: StaffPinRow[];
+  takeawayTickets: FloorTakeawayTicket[];
   initialTab?: string;
   orders: PosOrderRow[];
   canApprove: boolean;
@@ -76,7 +78,7 @@ export function PosWorkspace({
     tabs.push({
       key: "floor",
       label: t("pos.tab.floor"),
-      content: <FloorGrid tables={tables} warehouseId={warehouseId} canManage={canManage} layout={floorLayout} />,
+      content: <FloorGrid tables={tables} takeawayTickets={takeawayTickets} warehouseId={warehouseId} canManage={canManage} layout={floorLayout} />,
     });
   }
   if (canManage) {

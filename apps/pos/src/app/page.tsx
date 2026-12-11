@@ -137,12 +137,47 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   const activeMenuItems = allMenuItems.filter((m) => m.isActive && !m.isImported);
 
   const openOrdersAtOutlet = await db
-    .select({ id: posOrders.id, tableId: posOrders.tableId })
+    .select({
+      id: posOrders.id,
+      orderNumber: posOrders.orderNumber,
+      orderLabel: posOrders.orderLabel,
+      tableId: posOrders.tableId,
+      totalCents: posOrders.totalCents,
+      covers: posOrders.covers,
+      createdAt: posOrders.createdAt,
+    })
     .from(posOrders)
     .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")));
   const openOrderIdByTableId = new Map(
-    openOrdersAtOutlet.filter((o): o is { id: number; tableId: number } => o.tableId !== null).map((o) => [o.tableId, o.id]),
+    openOrdersAtOutlet.filter((o): o is typeof o & { tableId: number } => o.tableId !== null).map((o) => [o.tableId, o.id]),
   );
+  const openOrderIds = openOrdersAtOutlet.map((order) => order.id);
+  const openOrderLines = openOrderIds.length
+    ? await db
+        .select({ orderId: posOrderLines.orderId, kitchenStatus: posOrderLines.kitchenStatus })
+        .from(posOrderLines)
+        .where(inArray(posOrderLines.orderId, openOrderIds))
+    : [];
+  const openLineStats = new Map<number, { items: number; ready: number }>();
+  for (const line of openOrderLines) {
+    const stats = openLineStats.get(line.orderId) ?? { items: 0, ready: 0 };
+    stats.items += 1;
+    if (line.kitchenStatus === "Ready" || line.kitchenStatus === "Served") stats.ready += 1;
+    openLineStats.set(line.orderId, stats);
+  }
+  const openOrderByTableId = new Map(openOrdersAtOutlet.filter((order) => order.tableId !== null).map((order) => [order.tableId as number, order]));
+  const takeawayTickets = openOrdersAtOutlet
+    .filter((order) => order.tableId === null)
+    .map((order) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      orderLabel: order.orderLabel,
+      totalCents: order.totalCents,
+      covers: order.covers,
+      openedAt: order.createdAt.toISOString(),
+      itemCount: openLineStats.get(order.id)?.items ?? 0,
+      readyCount: openLineStats.get(order.id)?.ready ?? 0,
+    }));
 
   // ---------- Sales History (last 50 orders at this outlet, with their line snapshots) ----------
   const recentOrders = await db
@@ -249,6 +284,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
               ? { imageData: floorLayoutRow.imageData, imageWidth: floorLayoutRow.imageWidth, imageHeight: floorLayoutRow.imageHeight }
               : null
           }
+          takeawayTickets={takeawayTickets}
           tables={tables.map((tbl) => ({
             id: tbl.id,
             name: tbl.name,
@@ -258,6 +294,11 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
             status: tbl.status as "Available" | "Occupied" | "NeedsBill" | "Reserved",
             isActive: tbl.isActive,
             openOrderId: openOrderIdByTableId.get(tbl.id) ?? null,
+            openOrderTotalCents: openOrderByTableId.get(tbl.id)?.totalCents ?? null,
+            openOrderCovers: openOrderByTableId.get(tbl.id)?.covers ?? null,
+            openOrderOpenedAt: openOrderByTableId.get(tbl.id)?.createdAt.toISOString() ?? null,
+            openOrderItemCount: openOrderIdByTableId.has(tbl.id) ? openLineStats.get(openOrderIdByTableId.get(tbl.id)!)?.items ?? 0 : null,
+            openOrderReadyCount: openOrderIdByTableId.has(tbl.id) ? openLineStats.get(openOrderIdByTableId.get(tbl.id)!)?.ready ?? 0 : null,
             floorX: tbl.floorX,
             floorY: tbl.floorY,
             rotation: tbl.rotation,
