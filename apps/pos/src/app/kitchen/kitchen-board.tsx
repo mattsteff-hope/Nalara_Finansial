@@ -162,19 +162,6 @@ export function KitchenBoard({ tickets }: { tickets: KitchenTicket[] }) {
   const [now, setNow] = useState(() => Date.now());
   const [lastRefresh, setLastRefresh] = useState(() => Date.now());
 
-  // The kitchen screen is the "Ink" surface by default; the theme toggle can
-  // still switch it to the light paper theme and that choice persists.
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("nalara-theme")) {
-        document.documentElement.classList.add("dark");
-        localStorage.setItem("nalara-theme", "dark");
-      }
-    } catch {
-      // ignore storage failures
-    }
-  }, []);
-
   useEffect(() => {
     const interval = setInterval(() => {
       router.refresh();

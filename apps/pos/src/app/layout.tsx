@@ -11,7 +11,7 @@ import { LanguageProvider } from "@nalara/i18n";
 // next/font/google: the Google Fonts download inside `next build` is flaky on
 // this machine (Turbopack "Can't resolve next/font/google" build errors) and
 // self-hosted files keep builds deterministic and the runtime self-contained.
-const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("nalara-theme")==="dark"){document.documentElement.classList.add("dark");}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("nalara-theme");if(t==="dark"){document.documentElement.classList.add("dark");}else if(!t&&location.pathname.indexOf("/kitchen")===0){document.documentElement.classList.add("dark");localStorage.setItem("nalara-theme","dark");}}catch(e){}})();`;
 
 const fraunces = localFont({
   src: "./fonts/fraunces-latin-full-normal.woff2",
