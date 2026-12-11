@@ -5,6 +5,8 @@ import { chartOfAccounts, companies, posCategories, posMenuItems, posOrderLines,
 import { requireSession, canOperatePos, isOutletScopedRole } from "@nalara/auth";
 import { FloorTicket } from "./floor-ticket";
 import { getPosSettings } from "@/lib/pos-settings";
+import { OfflineBanner } from "../../offline-support";
+import { OfflineSync } from "../../offline-sync";
 
 /**
  * A single tab's ticket screen (Phase 26): add items, send them to the
@@ -79,6 +81,8 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4">
+      <OfflineBanner />
+      <OfflineSync />
       <FloorTicket
         order={{
           id: order.id,

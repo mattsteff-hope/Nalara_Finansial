@@ -22,6 +22,7 @@ import {
   type PosFormState,  setOrderCoversAction,
 } from "../../pos-actions";
 import { LoyaltyCustomerField, type LoyaltySettings } from "../../loyalty-customer-field";
+import { pushOfflineOp } from "@/lib/offline-outbox";
 
 type TicketLine = {
   id: number;
@@ -49,8 +50,19 @@ const PAYMENT_METHODS = ["Cash", "Card", "QRIS", "Other"] as const;
 
 function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOption }) {
   const [state, formAction, pending] = useActionState<PosFormState, FormData>(addLineToOrderAction, undefined);
+  const [queued, setQueued] = useState(false);
   return (
-    <form action={formAction} className="contents">
+    <form
+      action={formAction}
+      className="contents"
+      onSubmit={(event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        pushOfflineOp({ type: "addLine", orderId, menuItemId: item.id, quantity: 1 });
+        setQueued(true);
+        window.setTimeout(() => setQueued(false), 2500);
+      }}
+    >
       <input type="hidden" name="orderId" value={orderId} />
       <input type="hidden" name="menuItemId" value={item.id} />
       <input type="hidden" name="quantity" value={1} />
@@ -59,7 +71,7 @@ function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOptio
         disabled={pending}
         className="flex flex-col items-start gap-1 rounded-lg border border-border bg-card p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-brand hover:bg-brand-light active:translate-y-0 disabled:opacity-60"
       >
-        <span className="font-medium leading-tight">{item.name}</span>
+        <span className="font-medium leading-tight">{queued ? "✓ Tersimpan offline" : item.name}</span>
         <span className="text-sm text-muted-foreground">{formatCents(item.priceCents)}</span>
       </button>
       {state?.error && <span className="text-xs text-destructive">{state.error}</span>}
@@ -264,7 +276,14 @@ export function FloorTicket({
           )}
 
           <div className="flex flex-wrap gap-2">
-            <form action={sendAction}>
+            <form
+              action={sendAction}
+              onSubmit={(event) => {
+                if (navigator.onLine) return;
+                event.preventDefault();
+                pushOfflineOp({ type: "sendKitchen", orderId: order.id });
+              }}
+            >
               <input type="hidden" name="orderId" value={order.id} />
               <Button type="submit" size="sm" disabled={sendPending || !hasNewLines || (paxRequired && order.tableId !== null && (!covers || covers < 1))}>
                 {sendPending ? "…" : t("pos.ticket.sendToKitchen")}

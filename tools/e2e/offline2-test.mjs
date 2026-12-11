@@ -1,0 +1,32 @@
+﻿import { chromium } from "@playwright/test";
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const page = await context.newPage();
+await page.goto("https://pos.nalarafinansial.com/login", { waitUntil: "networkidle", timeout: 60000 });
+await page.fill("#email", process.env.TEST_EMAIL);
+await page.fill("#password", process.env.TEST_PASSWORD);
+await page.click("button[type=submit]");
+await page.waitForTimeout(14000);
+await page.goto("https://pos.nalarafinansial.com/?tab=floor", { waitUntil: "networkidle", timeout: 90000 });
+await page.waitForTimeout(3500);
+await page.getByRole("button", { name: /T1/ }).first().click();
+await page.waitForTimeout(6000);
+console.log("ticket:", page.url());
+await context.setOffline(true);
+await page.waitForTimeout(1200);
+const item = page.getByRole("button", { name: /Nasi Goreng Jawa/i }).first();
+if (await item.count()) { await item.click(); await page.waitForTimeout(1500); }
+const queuedText = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+console.log("queued feedback:", queuedText.includes("Tersimpan offline"), "| sync banner:", queuedText.includes("aksi offline menunggu sinkron"));
+const pending = await page.evaluate(() => JSON.parse(localStorage.getItem("nalara-pos-offline-ops") ?? "[]").length);
+console.log("outbox ops:", pending);
+await page.screenshot({ path: "C:/Users/Matthew/Downloads/HoReCa System/docs/screenshots/cloudflare/p15-01-offline-queue.png", fullPage: true });
+await context.setOffline(false);
+await page.waitForTimeout(9000);
+const after = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+const remaining = await page.evaluate(() => JSON.parse(localStorage.getItem("nalara-pos-offline-ops") ?? "[]").length);
+console.log("after online — outbox:", remaining, "| line in order:", after.includes("Nasi Goreng Jawa"));
+await page.screenshot({ path: "C:/Users/Matthew/Downloads/HoReCa System/docs/screenshots/cloudflare/p15-02-offline-synced.png", fullPage: true });
+const cancel = page.getByRole("button", { name: /Cancel tab/i }).first();
+if (await cancel.count() && !(await cancel.isDisabled().catch(() => true))) { await cancel.click(); await page.waitForTimeout(5000); console.log("test tab cancelled"); }
+await browser.close();

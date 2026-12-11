@@ -466,3 +466,26 @@ Offline Phase 1 (shell + cashier queue):
 - Verified live: 1 service worker registered, manifest linked, cart restored after
   reload, offline banner shown, offline Complete Sale queued in localStorage, queue
   cleared after the test (no sale was created).
+
+
+## Offline Phase 2 — floor/KDS outbox (11 Dec 2026)
+
+- New client outbox `apps/pos/src/lib/offline-outbox.ts` (localStorage,
+  `nalara-pos-offline-ops`) captures floor/KDS actions taken while offline:
+  - `addLine` (floor ticket: add a menu item)
+  - `sendKitchen` (send the tab to the kitchen)
+  - `advanceLine` (KDS MULAI / SIAP per line)
+  - `ticketReady` (KDS "Semua siap")
+- Replay runs through one server action `syncOfflineOrderActionsAction` (ordered,
+  per-action validation, collects errors so one stale action doesn't block the
+  rest). It reuses the normal rules: menu active/not imported, outlet access,
+  pax before send, allowed kitchen transitions, audit entries.
+- UI: `OfflineSync` banner ("N aksi offline menunggu sinkron" + "Sinkron sekarang")
+  mounted in the POS shell, the floor ticket and the KDS; it auto-flushes on the
+  browser `online` event and after each queued action count change.
+  The floor ticket shows "✓ Tersimpan offline" when an add is queued.
+- Still network-only (Phase 3): opening a new table/tab offline, move/merge/split,
+  remove line, settlement + receipt printing, day close. During the parallel run,
+  if the network drops mid-payment use Recopos as the fallback till (training pack).
+- Verified live: offline add queued (1 op, banner visible), reconnect auto-synced
+  (outbox 0, line appeared in the tab), test tab cancelled afterwards (no data left).

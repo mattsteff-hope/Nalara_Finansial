@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useLanguage } from "@nalara/i18n";
 import { ThemeToggle } from "../theme-toggle";
 import { OfflineBanner } from "../offline-support";
+import { OfflineSync } from "../offline-sync";
 import { advanceKitchenLineStatusAction, markTicketReadyAction, type PosFormState } from "../pos-actions";
+import { pushOfflineOp } from "@/lib/offline-outbox";
 
 type KitchenLine = { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null; station: string; course: string };
 type KitchenTicket = { orderId: number; orderNumber: string; label: string; covers: number | null; openedAt: string; lines: KitchenLine[] };
@@ -40,7 +42,15 @@ function AdvanceButton({ line }: { line: KitchenLine }) {
     return null;
   }
   return (
-    <form action={formAction} className="shrink-0">
+    <form
+      action={formAction}
+      className="shrink-0"
+      onSubmit={(event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        pushOfflineOp({ type: "advanceLine", lineId: line.id, toStatus: NEXT_STATUS[line.kitchenStatus] });
+      }}
+    >
       <input type="hidden" name="lineId" value={line.id} />
       <input type="hidden" name="toStatus" value={NEXT_STATUS[line.kitchenStatus]} />
       <button
@@ -60,7 +70,14 @@ function AllReadyButton({ ticket }: { ticket: KitchenTicket }) {
   const pendingLines = ticket.lines.filter((line) => line.kitchenStatus !== "Ready").length;
   if (pendingLines === 0) return null;
   return (
-    <form action={formAction}>
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        pushOfflineOp({ type: "ticketReady", orderId: ticket.orderId });
+      }}
+    >
       <input type="hidden" name="orderId" value={ticket.orderId} />
       <button
         type="submit"
@@ -225,6 +242,7 @@ export function KitchenBoard({ tickets }: { tickets: KitchenTicket[] }) {
   return (
     <div className="flex flex-col gap-3">
       <OfflineBanner />
+      <OfflineSync />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-heading text-2xl font-extrabold tracking-tight">DAPUR</h1>
         <span className="flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[10.5px] font-semibold text-muted-foreground">

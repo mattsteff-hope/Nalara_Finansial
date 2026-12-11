@@ -1842,3 +1842,126 @@ export async function savePosSettingsAction(_prevState: PosFormState, formData: 
   revalidatePath("/");
   return { success: "POS settings saved." };
 }
+
+
+type OfflineOpInput = {
+  id?: string;
+  type: string;
+  orderId?: number;
+  menuItemId?: number;
+  quantity?: number;
+  lineId?: number;
+  toStatus?: string;
+};
+
+/**
+ * Replays floor-ticket / KDS actions captured while offline (see
+ * lib/offline-outbox.ts). Runs them in order, collecting per-action errors so
+ * one stale action does not block the rest of the queue.
+ */
+export async function syncOfflineOrderActionsAction(input: {
+  ops?: OfflineOpInput[];
+}): Promise<{ ok: boolean; applied: number; errors: string[] }> {
+  let session;
+  try {
+    session = await requirePosOperate();
+  } catch {
+    try {
+      session = await requireKitchenAdvance();
+    } catch {
+      return { ok: false, applied: 0, errors: ["Not authorized."] };
+    }
+  }
+  const companyId = session.user.companyId;
+  if (!companyId) return { ok: false, applied: 0, errors: ["Your account isn't linked to a company."] };
+
+  const ops = Array.isArray(input?.ops) ? input.ops : [];
+  let applied = 0;
+  const errors: string[] = [];
+
+  for (const op of ops) {
+    try {
+      if (op.type === "addLine") {
+        const orderId = Number(op.orderId);
+        const menuItemId = Number(op.menuItemId);
+        const quantity = Number(op.quantity ?? 1);
+        if (!Number.isInteger(orderId) || !Number.isInteger(menuItemId) || !Number.isInteger(quantity) || quantity <= 0) throw new Error("Invalid add-line action.");
+        const order = await loadOperableOrder(companyId, orderId);
+        if (!order || order.status !== "Open") throw new Error("Tab sudah ditutup.");
+        assertOutletAccess(session, order.warehouseId);
+        const [item] = await db.select().from(posMenuItems).where(and(eq(posMenuItems.id, menuItemId), eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false))).limit(1);
+        if (!item) throw new Error("Menu tidak ditemukan.");
+        const [itemCategory] = item.categoryId
+          ? await db.select({ course: posCategories.course }).from(posCategories).where(eq(posCategories.id, item.categoryId)).limit(1)
+          : [];
+        await db.transaction(async (tx) => {
+          await tx.insert(posOrderLines).values({
+            orderId,
+            menuItemId: item.id,
+            description: item.name,
+            quantity,
+            unitPriceCents: item.priceCents,
+            amountCents: item.priceCents * quantity,
+            revenueAccountId: item.revenueAccountId,
+            itemId: item.itemId,
+            warehouseId: item.warehouseId,
+            kitchenStatus: "New",
+            course: itemCategory?.course ?? "Main",
+          });
+          await recomputeOpenOrderTotal(tx, orderId);
+        });
+        revalidatePath(`/floor/${orderId}`);
+        applied += 1;
+      } else if (op.type === "sendKitchen") {
+        const orderId = Number(op.orderId);
+        if (!Number.isInteger(orderId)) throw new Error("Invalid send action.");
+        const order = await loadOperableOrder(companyId, orderId);
+        if (!order) throw new Error("Tab tidak ditemukan.");
+        assertOutletAccess(session, order.warehouseId);
+        const settings = await getPosSettings(companyId, order.warehouseId);
+        if (settings.paxRequired && order.tableId !== null && (!order.covers || order.covers < 1)) throw new Error("Isi jumlah tamu sebelum kirim ke dapur.");
+        await db.transaction(async (tx) => {
+          await tx.update(posOrderLines).set({ kitchenStatus: "Sent", sentAt: new Date() }).where(and(eq(posOrderLines.orderId, orderId), eq(posOrderLines.kitchenStatus, "New")));
+          await logAudit(tx, { companyId, userName: actorName(session), action: "POS order sent to kitchen (offline sync)", detail: order.orderNumber });
+        });
+        revalidatePath(`/floor/${orderId}`);
+        revalidatePath("/kitchen");
+        applied += 1;
+      } else if (op.type === "advanceLine") {
+        const lineId = Number(op.lineId);
+        const toStatus = String(op.toStatus ?? "");
+        if (!Number.isInteger(lineId) || (toStatus !== "Preparing" && toStatus !== "Ready")) throw new Error("Invalid kitchen action.");
+        const [row] = await db
+          .select({ line: posOrderLines, order: posOrders })
+          .from(posOrderLines)
+          .innerJoin(posOrders, eq(posOrderLines.orderId, posOrders.id))
+          .where(and(eq(posOrderLines.id, lineId), eq(posOrders.companyId, companyId)))
+          .limit(1);
+        if (!row) throw new Error("Tiket tidak ditemukan.");
+        assertOutletAccess(session, row.order.warehouseId);
+        if (!canAdvanceKitchenStatus(row.line.kitchenStatus as KitchenStatus, toStatus)) throw new Error("Status tiket sudah berubah.");
+        await db.update(posOrderLines).set({ kitchenStatus: toStatus }).where(eq(posOrderLines.id, lineId));
+        revalidatePath("/kitchen");
+        revalidatePath(`/floor/${row.order.id}`);
+        applied += 1;
+      } else if (op.type === "ticketReady") {
+        const orderId = Number(op.orderId);
+        if (!Number.isInteger(orderId)) throw new Error("Invalid ticket action.");
+        const [order] = await db.select().from(posOrders).where(and(eq(posOrders.id, orderId), eq(posOrders.companyId, companyId))).limit(1);
+        if (!order) throw new Error("Tiket tidak ditemukan.");
+        assertOutletAccess(session, order.warehouseId);
+        await db
+          .update(posOrderLines)
+          .set({ kitchenStatus: "Ready" })
+          .where(and(eq(posOrderLines.orderId, orderId), inArray(posOrderLines.kitchenStatus, ["Sent", "Preparing"])));
+        revalidatePath("/kitchen");
+        revalidatePath(`/floor/${orderId}`);
+        applied += 1;
+      }
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "Aksi offline gagal.");
+    }
+  }
+
+  return { ok: errors.length === 0, applied, errors };
+}

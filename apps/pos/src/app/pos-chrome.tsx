@@ -12,6 +12,7 @@ import { Select } from "@nalara/ui/components/ui/select";
 import { CompassMark } from "@/components/compass-mark";
 import { ThemeToggle } from "./theme-toggle";
 import { OfflineBanner } from "./offline-support";
+import { OfflineSync } from "./offline-sync";
 import { createOutletAction, type PosFormState } from "./pos-actions";
 
 /**
@@ -189,6 +190,7 @@ export function PosChrome({
         </header>
         <div className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col gap-3 px-4 py-4 lg:px-6">
           <OfflineBanner />
+          <OfflineSync />
           {children}
         </div>
       </div>
