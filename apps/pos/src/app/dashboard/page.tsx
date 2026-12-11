@@ -321,7 +321,7 @@ export default async function OwnerDashboardPage({
             <div className="mt-3 flex h-28 items-end gap-2">
               {importedMonthly.length === 0 && <p className="text-[10.5px] text-muted-foreground">Belum ada data impor.</p>}
               {importedMonthly.map((row) => (
-                <div key={row.month} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.month}: ${formatCents(row.totalCents)} (${row.orderCount} transaksi)`}>
+                <div key={row.month} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${row.month}: ${formatCents(row.totalCents)} (${row.orderCount} transaksi)`}>
                   <div className="w-full rounded-t bg-brand/50" style={{ height: `${Math.max(4, (row.totalCents / maxImportedMonth) * 100)}%` }} />
                   <span className="truncate text-[8.5px] text-muted-foreground">{row.month.slice(2)}</span>
                 </div>
