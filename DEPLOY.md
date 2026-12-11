@@ -406,3 +406,37 @@ action still refuses orders that already have lines sent to the kitchen.
   terminal shows "PB1", table ticket shows the required pax hint, saving guests
   works, empty tab still cancellable.
 - Next slices: 4-digit PIN login + manager approval, shifts/X-Z, offline phase 1.
+
+
+## Staff PIN + shifts (Phase 38, 11 Dec 2026)
+
+Migration `0028_glossy_demogoblin.sql` (journal 30): `users.pos_pin_hash` and the
+`pos_shifts` table.
+
+Staff PIN:
+- Setup -> **Staff PINs** (owner/manager): set a unique 4-digit PIN per staff member
+  (rejects all-same-digit PINs); stored with the same PBKDF2 hash as passwords.
+- `/pin` (linked from the POS header as **Staff PIN**): pick your name, tap the
+  keypad, sign in. Works on a shared POS device while a session exists; an expired
+  session still needs the email/password login.
+- A new Auth.js `pin` credentials provider verifies the userId + PIN and issues the
+  normal session, so role/outlet scoping is unchanged.
+- **Manager approval**: voiding a completed sale now requires an owner/manager PIN
+  (`verifyManagerPin`), entered in the Sales History expander; the acting session
+  can be any staff member.
+
+Shifts:
+- `/shift` (linked as **Shift** for POS-operating roles): open a shift with the
+  cash float, watch the live X figures (orders, sales, cash/card/QRIS), close with
+  counted cash; expected cash = float + completed Cash sales since open; variance is
+  stored and shown in the history. **Print X/Z** uses browser print.
+- Any member can open/close (per the owner's decision); daily vs per-shift style is
+  configured in POS Settings (execution is the same page either way).
+- Shift variance is recorded for the report but not posted to the journal yet
+  (day close still owns the over/short journal posting); revisit if per-shift
+  posting is required.
+
+Verified live: owner PIN saved, `/pin` keypad signed in successfully, shift opened
+with Rp 500.000 float, closed with counted Rp 500.000 -> Expected Rp 500.000,
+Counted Rp 500.000, **Variance Rp 0** in history. One test shift remains in the
+history; the owner PIN set during the test is **2580** (change it in Staff PINs).
