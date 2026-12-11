@@ -26,6 +26,17 @@ export type DepositAccountOption = { id: number; code: string; nameEn: string };
 type CartLine = { menuItemId: number; quantity: number };
 
 const PAYMENT_METHODS = ["Cash", "Card", "QRIS", "Other"] as const;
+const TERMINAL_DRAFT_KEY = "nalara-pos-terminal-draft";
+const OFFLINE_QUEUE_KEY = "nalara-pos-offline-queue";
+
+type QueuedSale = {
+  cartJson: string;
+  warehouseId: string;
+  orderLabel: string;
+  discount: string;
+  paymentMethod: string;
+  depositAccountId: string;
+};
 
 /**
  * POS terminal: menu tiles on the left, the running order + checkout on the
@@ -55,6 +66,9 @@ export function PosTerminal({
   const [activeCategory, setActiveCategory] = useState<number | "all">("all");
   const [discountInput, setDiscountInput] = useState("");
   const [redemptionCents, setRedemptionCents] = useState(0);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const [offlineNote, setOfflineNote] = useState<string | null>(null);
+  const [replaying, setReplaying] = useState(false);
 
   // React 19 does not resync controlled state after a successful action.
   useEffect(() => {
@@ -64,6 +78,88 @@ export function PosTerminal({
       setDiscountInput("");
     }
   }, [state]);
+
+  // Restore an unsent cart after a reload / dropped connection, and count any
+  // sales queued while offline.
+  useEffect(() => {
+    try {
+      const draft = localStorage.getItem(TERMINAL_DRAFT_KEY);
+      if (draft) {
+        const parsed = JSON.parse(draft) as { cart?: CartLine[]; discountInput?: string };
+        if (Array.isArray(parsed.cart)) setCart(parsed.cart);
+        if (typeof parsed.discountInput === "string") setDiscountInput(parsed.discountInput);
+      }
+      const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) ?? "[]") as QueuedSale[];
+      if (Array.isArray(queue)) setQueuedCount(queue.length);
+    } catch {
+      // storage is optional
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TERMINAL_DRAFT_KEY, JSON.stringify({ cart, discountInput }));
+    } catch {
+      // ignore
+    }
+  }, [cart, discountInput]);
+
+  function readQueue(): QueuedSale[] {
+    try {
+      const queue = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) ?? "[]");
+      return Array.isArray(queue) ? (queue as QueuedSale[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function handleOfflineSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (navigator.onLine) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const queue = readQueue();
+    queue.push({
+      cartJson: String(formData.get("cartJson") ?? "[]"),
+      warehouseId: String(formData.get("warehouseId") ?? ""),
+      orderLabel: String(formData.get("orderLabel") ?? ""),
+      discount: String(formData.get("discount") ?? "0"),
+      paymentMethod: String(formData.get("paymentMethod") ?? "Cash"),
+      depositAccountId: String(formData.get("depositAccountId") ?? ""),
+    });
+    try {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    } catch {
+      // ignore
+    }
+    setQueuedCount(queue.length);
+    setCart([]);
+    setDiscountInput("");
+    setOfflineNote(`Transaksi disimpan offline (${queue.length} di antrean). Klik "Kirim antrean" saat online.`);
+  }
+
+  function replayQueue() {
+    const queue = readQueue();
+    if (queue.length === 0) return;
+    setReplaying(true);
+    for (const sale of queue) {
+      const formData = new FormData();
+      formData.set("cartJson", sale.cartJson);
+      formData.set("warehouseId", sale.warehouseId);
+      formData.set("orderLabel", sale.orderLabel);
+      formData.set("discount", sale.discount);
+      formData.set("paymentMethod", sale.paymentMethod);
+      formData.set("depositAccountId", sale.depositAccountId);
+      formAction(formData);
+    }
+    try {
+      localStorage.removeItem(OFFLINE_QUEUE_KEY);
+    } catch {
+      // ignore
+    }
+    setQueuedCount(0);
+    setReplaying(false);
+    setOfflineNote(`${queue.length} transaksi offline dikirim.`);
+  }
 
   const menuItemById = useMemo(() => new Map(menuItems.map((m) => [m.id, m])), [menuItems]);
   const visibleItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
@@ -146,7 +242,7 @@ export function PosTerminal({
         )}
       </section>
 
-      <form action={formAction} className="sticky top-20 flex h-fit flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+      <form action={formAction} onSubmit={handleOfflineSubmit} className="sticky top-20 flex h-fit flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
           <h3 className="font-heading text-[15px] font-extrabold">{t("pos.terminal.currentOrder")}</h3>
           <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10.5px] font-bold text-brand">{itemCount} item</span>
@@ -276,9 +372,20 @@ export function PosTerminal({
         {state?.error && <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive">{state.error}</p>}
         {state?.success && <p className="rounded-md bg-emerald-500/10 px-2 py-1.5 text-[11px] text-emerald-600 dark:text-emerald-300">{state.success}</p>}
 
+        {offlineNote && <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">{offlineNote}</p>}
         <Button type="submit" disabled={pending || cart.length === 0} className="mt-1 h-11 w-full text-[12.5px] font-extrabold transition-transform active:scale-[0.99]">
           {pending ? t("pos.terminal.charging") : t("pos.terminal.completeSale", { amount: formatCents(estimatedTotal) })}
         </Button>
+        {queuedCount > 0 && (
+          <button
+            type="button"
+            onClick={replayQueue}
+            disabled={replaying || !navigator.onLine}
+            className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] font-semibold text-amber-700 disabled:opacity-60 dark:text-amber-300"
+          >
+            {replaying ? "Mengirim…" : `Kirim antrean offline (${queuedCount})`}
+          </button>
+        )}
       </form>
     </div>
   );

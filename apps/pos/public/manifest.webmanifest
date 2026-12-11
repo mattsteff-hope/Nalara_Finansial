@@ -1,0 +1,15 @@
+{
+  "name": "Nalara POS",
+  "short_name": "Nalara POS",
+  "description": "Sistem operasi restoran: lantai, dapur, kasir, stok.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#F5EEE3",
+  "theme_color": "#1C1915",
+  "lang": "id",
+  "icons": [
+    { "src": "/brand/app-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app-icon.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" }
+  ]
+}

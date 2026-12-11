@@ -104,6 +104,7 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
         covers={order.covers}
         paxRequired={posSettings.paxRequired}
         taxMode={posSettings.taxMode}
+        taxRateBps={posSettings.taxRateBps}
         loyaltySettings={loyaltySettings}
         mergeTargets={mergeTargets}
       />

@@ -106,6 +106,7 @@ export function FloorTicket({
   covers,
   paxRequired,
   taxMode,
+  taxRateBps,
   loyaltySettings,
   mergeTargets,
 }: {
@@ -120,6 +121,7 @@ export function FloorTicket({
   covers: number | null;
   paxRequired: boolean;
   taxMode: "PB1" | "PPN" | "NONE";
+  taxRateBps: number;
   loyaltySettings: LoyaltySettings | null;
   mergeTargets: { id: number; label: string }[];
 }) {
@@ -127,7 +129,6 @@ export function FloorTicket({
   const [activeCategory, setActiveCategory] = useState<number | "all">("all");
   const [selectedLineIds, setSelectedLineIds] = useState<number[]>([]);
   const [discountInput, setDiscountInput] = useState("");
-  const [includePpn, setIncludePpn] = useState(false);
   const [redemptionCents, setRedemptionCents] = useState(0);
 
   const [sendState, sendAction, sendPending] = useActionState<PosFormState, FormData>(sendOrderToKitchenAction, undefined);
@@ -150,7 +151,7 @@ export function FloorTicket({
   // computes its own redemption on top of this, never past it.
   const preRedemptionSubtotal = Math.max(0, subtotalCents - discountCents);
   const discountedSubtotal = Math.max(0, preRedemptionSubtotal - redemptionCents);
-  const estimatedPpn = includePpn ? Math.round(discountedSubtotal * 0.11) : 0;
+  const estimatedPpn = taxMode === "NONE" ? 0 : Math.round(discountedSubtotal * (taxRateBps / 10000));
   const estimatedTotal = discountedSubtotal + estimatedPpn;
 
   const lineIdsJson = useMemo(() => JSON.stringify(selectedLineIds), [selectedLineIds]);
@@ -329,8 +330,8 @@ export function FloorTicket({
               <Input id="discount" name="discount" inputMode="decimal" placeholder="0" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} />
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="includePpn" checked={includePpn} onChange={(e) => setIncludePpn(e.target.checked)} className="size-4" />
-              {t("pos.terminal.ppnToggle")}
+              
+              {taxMode === "NONE" ? "Tanpa pajak" : `${taxMode} ${(taxRateBps / 100).toFixed(0)}% diterapkan otomatis`}
             </label>
             <LoyaltyCustomerField loyaltySettings={loyaltySettings} availableForRedemptionCents={preRedemptionSubtotal} onRedemptionChange={setRedemptionCents} />
             <div className="flex flex-col gap-1.5">
@@ -373,9 +374,9 @@ export function FloorTicket({
                   <span>−{formatCents(redemptionCents)}</span>
                 </div>
               )}
-              {includePpn && (
+              {taxMode !== "NONE" && (
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">{t("pos.terminal.ppnEst")}</span>
+                  <span className="text-muted-foreground">{taxMode}</span>
                   <span>{formatCents(estimatedPpn)}</span>
                 </div>
               )}

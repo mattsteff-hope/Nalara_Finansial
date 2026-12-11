@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import { LanguageProvider } from "@nalara/i18n";
+import { ServiceWorkerRegister } from "./offline-support";
 
 // Root layout for apps/pos — the Nalara POS identity (Brand Book Edition 01):
 // Fraunces for display, Manrope for the interface.
@@ -30,6 +31,8 @@ const manrope = localFont({
 export const metadata: Metadata = {
   title: "Nalara POS",
   description: "Sistem operasi hospitality untuk restoran, kafe, dan bar yang dikelola pemiliknya.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/brand/favicon-32.png", apple: "/brand/app-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -45,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <LanguageProvider>
           {children}
         </LanguageProvider>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
