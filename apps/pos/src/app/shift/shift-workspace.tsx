@@ -5,6 +5,7 @@ import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
 import { formatCents } from "@nalara/accounting-core";
+import { ThemeToggle } from "../theme-toggle";
 import { closeShiftAction, openShiftAction, type ShiftState } from "../shift-actions";
 
 export type ShiftRow = {
@@ -51,7 +52,7 @@ export function ShiftWorkspace({
           <h1 className="font-heading text-xl font-bold">Shift · {outletName}</h1>
           <p className="text-sm text-muted-foreground">Open the drawer, watch the X figures, close with a cash count.</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => window.print()}>Print X/Z</Button>
+        <div className="flex items-center gap-2"><ThemeToggle /><Button type="button" variant="outline" onClick={() => window.print()}>Print X/Z</Button></div>
       </div>
 
       {openShift ? (

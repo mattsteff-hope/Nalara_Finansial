@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { useLanguage } from "@nalara/i18n";
+import { ThemeToggle } from "../theme-toggle";
 import { advanceKitchenLineStatusAction, type PosFormState } from "../pos-actions";
 
 type KitchenLine = { id: number; description: string; quantity: number; kitchenStatus: "Sent" | "Preparing" | "Ready"; sentAt: string | null; station: string; course: string };
@@ -102,6 +103,7 @@ export function KitchenBoard({ tickets }: { tickets: KitchenTicket[] }) {
               ))}
             </>
           ) : null}
+          <ThemeToggle />
           <Link href="/" className="text-sm text-brand underline-offset-4 hover:underline">
             {t("pos.kitchen.backToPos")}
           </Link>

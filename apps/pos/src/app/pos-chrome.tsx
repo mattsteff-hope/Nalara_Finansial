@@ -10,6 +10,7 @@ import { Card, CardContent } from "@nalara/ui/components/ui/card";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Select } from "@nalara/ui/components/ui/select";
 import { CompassMark } from "@/components/compass-mark";
+import { ThemeToggle } from "./theme-toggle";
 import { createOutletAction, type PosFormState } from "./pos-actions";
 
 /**
@@ -125,7 +126,7 @@ export function PosChrome({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#F5EEE3] text-[#1C1915]">
+    <div className="flex min-h-screen bg-[#F5EEE3] text-[#1C1915] dark:bg-[#1C1915] dark:text-[#F5EEE3]">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 lg:block">{sidebar}</aside>
       {menuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
@@ -134,19 +135,19 @@ export function PosChrome({
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-black/10 bg-[#F7F1E7]/95 px-4 py-3 backdrop-blur lg:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-black/10 bg-[#F7F1E7]/95 px-4 py-3 backdrop-blur dark:border-white/10 dark:bg-[#241F1A]/95 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="grid size-9 place-items-center rounded-lg border border-black/10 bg-[#FFFDF8] text-base lg:hidden"
+              className="grid size-9 place-items-center rounded-lg border border-black/10 bg-[#FFFDF8] text-base dark:border-white/15 dark:bg-[#2A241D] lg:hidden"
               aria-label="Buka menu"
             >
               ☰
             </button>
             <div className="min-w-0">
               <h1 className="truncate font-heading text-lg leading-tight">{outletName || "Nalara POS"}</h1>
-              <p className="text-[11px] text-[#8B8272]">{outletName ? `${outletName} · IDR` : t("pos.pageSubtitle")}</p>
+              <p className="text-[11px] text-[#8B8272] dark:text-[#C9BDAC]">{outletName ? `${outletName} · IDR` : t("pos.pageSubtitle")}</p>
             </div>
             {showSwitcher && (
               <Select
@@ -162,9 +163,10 @@ export function PosChrome({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-black/10 bg-[#FFFDF8] px-3 py-1 text-[10px] font-semibold text-[#5F5951] sm:inline">
+            <span className="hidden rounded-full border border-black/10 bg-[#FFFDF8] px-3 py-1 text-[10px] font-semibold text-[#5F5951] dark:border-white/15 dark:bg-[#2A241D] dark:text-[#C9BDAC] sm:inline">
               Hari ini · {todaysSalesFormatted}
             </span>
+            <ThemeToggle />
             {canViewKitchen && (
               <Link href="/kitchen" className="rounded-full bg-[#B24A2F] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-[#9C3F28]">
                 Layar dapur →
