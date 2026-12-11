@@ -40,6 +40,7 @@ function VoidButton({ orderId }: { orderId: number }) {
   return (
     <form action={formAction} className="flex items-center gap-2">
       <input type="hidden" name="orderId" value={orderId} />
+      <Input name="managerPin" placeholder="PIN manager" inputMode="numeric" maxLength={4} className="h-8 w-28" required />
       <Button type="submit" size="sm" variant="outline" disabled={pending}>
         {pending ? "…" : t("pos.history.void")}
       </Button>

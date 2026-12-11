@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { readOfflineOps, clearOfflineOps, offlineOpCount, OUTBOX_EVENT } from "@/lib/offline-outbox";
+import { readOfflineOps, clearOfflineOps, removeOfflineOps, offlineOpCount, OUTBOX_EVENT } from "@/lib/offline-outbox";
 import { syncOfflineOrderActionsAction } from "./pos-actions";
 
 /**
@@ -27,6 +27,10 @@ export function OfflineSync() {
       if (result.ok) {
         clearOfflineOps();
         setMessage(`${result.applied} aksi offline tersinkron.`);
+        router.refresh();
+      } else if (result.succeededIds.length > 0) {
+        removeOfflineOps(result.succeededIds);
+        setMessage(`${result.applied} aksi tersinkron, ${result.errors.length} gagal: ${result.errors[0] ?? ""}`);
         router.refresh();
       } else {
         setMessage(result.errors[0] ?? "Sebagian aksi gagal disinkronkan.");

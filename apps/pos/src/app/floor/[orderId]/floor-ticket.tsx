@@ -109,6 +109,7 @@ function MarkServedButton({ lineId }: { lineId: number }) {
 export function FloorTicket({
   order,
   outletName,
+  companyName,
   lines,
   menuItems,
   categories,
@@ -124,6 +125,7 @@ export function FloorTicket({
 }: {
   order: TicketOrder;
   outletName: string;
+  companyName: string;
   lines: TicketLine[];
   menuItems: MenuItemOption[];
   categories: CategoryOption[];
@@ -150,6 +152,37 @@ export function FloorTicket({
   const [cancelState, cancelAction, cancelPending] = useActionState<PosFormState, FormData>(cancelOpenOrderAction, undefined);
   const [settleState, settleAction, settlePending] = useActionState<PosFormState, FormData>(settlePosOrderAction, undefined);
   const [coversState, coversAction, coversPending] = useActionState<PosFormState, FormData>(setOrderCoversAction, undefined);
+  const [settledOffline, setSettledOffline] = useState(false);
+
+  function printOfflineReceipt(paymentMethod: string) {
+    const receiptLines = lines
+      .map((line) => `<tr><td>${line.quantity}× ${line.description}</td><td style="text-align:right">${formatCents(line.amountCents)}</td></tr>`)
+      .join("");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk ${order.orderNumber}</title>
+      <style>body{font-family:ui-monospace,monospace;font-size:11px;width:280px;margin:0 auto;padding:8px}
+      h1{font-size:12px;text-align:center;margin:0}.c{text-align:center}.b{border-top:1px dashed #000;margin:6px 0;padding-top:4px}
+      table{width:100%;border-collapse:collapse}.t{font-weight:bold;font-size:13px}</style></head><body>
+      <h1>${companyName}</h1><p class="c">${outletName}</p>
+      <p class="c">${order.orderNumber}</p>
+      <p class="c">${new Date().toLocaleString("id-ID")}</p>
+      <div class="b"><table>${receiptLines}</table></div>
+      <div class="b">
+        <table>
+          <tr><td>Subtotal</td><td style="text-align:right">${formatCents(subtotalCents)}</td></tr>
+          ${discountCents > 0 ? `<tr><td>Diskon</td><td style="text-align:right">-${formatCents(discountCents)}</td></tr>` : ""}
+          ${estimatedPpn > 0 ? `<tr><td>${taxMode}</td><td style="text-align:right">${formatCents(estimatedPpn)}</td></tr>` : ""}
+          <tr class="t"><td>TOTAL</td><td style="text-align:right">${formatCents(estimatedTotal)}</td></tr>
+        </table>
+      </div>
+      <p class="c">${paymentMethod} · ${settledOffline ? "settled offline" : ""}</p>
+      <p class="c">Terima kasih!</p></body></html>`;
+    const win = window.open("", "_blank", "width=420,height=720");
+    if (!win) return;
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
 
   const visibleMenuItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
   const hasNewLines = lines.some((l) => l.kitchenStatus === "New");
@@ -342,7 +375,27 @@ export function FloorTicket({
             </form>
           )}
 
-          <form action={settleAction} className="flex flex-col gap-2 border-t border-border pt-3">
+          <form
+            action={settleAction}
+            className="flex flex-col gap-2 border-t border-border pt-3"
+            onSubmit={(event) => {
+              if (navigator.onLine) return;
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const depositAccountId = Number(form.get("depositAccountId"));
+              if (!Number.isInteger(depositAccountId)) return;
+              const paymentMethod = String(form.get("paymentMethod") ?? "Cash");
+              pushOfflineOp({
+                type: "settleOrder",
+                orderId: order.id,
+                discount: String(form.get("discount") ?? "0"),
+                paymentMethod,
+                depositAccountId,
+              });
+              setSettledOffline(true);
+              printOfflineReceipt(paymentMethod);
+            }}
+          >
             <input type="hidden" name="orderId" value={order.id} />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="discount">{t("pos.terminal.discount")}</Label>
@@ -404,6 +457,12 @@ export function FloorTicket({
                 <span>{formatCents(estimatedTotal)}</span>
               </div>
             </div>
+            {settledOffline && (
+              <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                Pembayaran tersimpan offline — akan disinkronkan saat online.
+                <button type="button" onClick={() => printOfflineReceipt("")} className="ml-2 font-bold underline underline-offset-2">Cetak ulang struk</button>
+              </p>
+            )}
             {settleState?.error && <p className="text-sm text-destructive">{settleState.error}</p>}
             {settleState?.success && <p className="text-sm text-emerald-600">{settleState.success}</p>}
             <Button type="submit" disabled={settlePending || lines.length === 0} className="mt-1">

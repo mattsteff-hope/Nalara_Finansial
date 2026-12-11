@@ -7,7 +7,8 @@ export type OfflineOpInput =
   | { type: "addLine"; orderId: number; menuItemId: number; quantity: number }
   | { type: "sendKitchen"; orderId: number }
   | { type: "advanceLine"; lineId: number; toStatus: "Preparing" | "Ready" }
-  | { type: "ticketReady"; orderId: number };
+  | { type: "ticketReady"; orderId: number }
+  | { type: "settleOrder"; orderId: number; discount: string; paymentMethod: string; depositAccountId: number };
 
 export type OfflineOp = OfflineOpInput & { id: string };
 
@@ -40,6 +41,16 @@ export function pushOfflineOp(op: OfflineOpInput) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(ops));
   } catch {
     // storage optional
+  }
+  notifyOutboxChange();
+}
+
+export function removeOfflineOps(ids: string[]) {
+  const remaining = readRaw().filter((op) => !ids.includes(op.id));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+  } catch {
+    // ignore
   }
   notifyOutboxChange();
 }

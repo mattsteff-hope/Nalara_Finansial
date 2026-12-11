@@ -1852,6 +1852,9 @@ type OfflineOpInput = {
   quantity?: number;
   lineId?: number;
   toStatus?: string;
+  discount?: string;
+  paymentMethod?: string;
+  depositAccountId?: number;
 };
 
 /**
@@ -1861,7 +1864,7 @@ type OfflineOpInput = {
  */
 export async function syncOfflineOrderActionsAction(input: {
   ops?: OfflineOpInput[];
-}): Promise<{ ok: boolean; applied: number; errors: string[] }> {
+}): Promise<{ ok: boolean; applied: number; errors: string[]; succeededIds: string[] }> {
   let session;
   try {
     session = await requirePosOperate();
@@ -1869,17 +1872,19 @@ export async function syncOfflineOrderActionsAction(input: {
     try {
       session = await requireKitchenAdvance();
     } catch {
-      return { ok: false, applied: 0, errors: ["Not authorized."] };
+      return { ok: false, applied: 0, errors: ["Not authorized."], succeededIds: [] };
     }
   }
   const companyId = session.user.companyId;
-  if (!companyId) return { ok: false, applied: 0, errors: ["Your account isn't linked to a company."] };
+  if (!companyId) return { ok: false, applied: 0, errors: ["Your account isn't linked to a company."], succeededIds: [] };
 
   const ops = Array.isArray(input?.ops) ? input.ops : [];
   let applied = 0;
   const errors: string[] = [];
+  const succeededIds: string[] = [];
 
   for (const op of ops) {
+    const appliedBefore = applied;
     try {
       if (op.type === "addLine") {
         const orderId = Number(op.orderId);
@@ -1944,6 +1949,27 @@ export async function syncOfflineOrderActionsAction(input: {
         revalidatePath("/kitchen");
         revalidatePath(`/floor/${row.order.id}`);
         applied += 1;
+      } else if (op.type === "settleOrder") {
+        const orderId = Number(op.orderId);
+        const depositAccountId = Number(op.depositAccountId);
+        const paymentMethod = String(op.paymentMethod ?? "Cash");
+        const discountCents = parseAmountToCents(String(op.discount ?? "0")) ?? 0;
+        if (!Number.isInteger(orderId) || !Number.isInteger(depositAccountId)) throw new Error("Invalid settlement action.");
+        const [, companyIdForSettle] = [null, companyId];
+        const order = await loadOperableOrder(companyIdForSettle, orderId);
+        if (!order || order.status !== "Open") throw new Error("Tab sudah ditutup.");
+        assertOutletAccess(session, order.warehouseId);
+        const result = await settleOrderCore({
+          session,
+          companyId,
+          order,
+          discountCents,
+          includePpn: true,
+          paymentMethod,
+          depositAccountId,
+        });
+        if (result?.error) throw new Error(result.error);
+        applied += 1;
       } else if (op.type === "ticketReady") {
         const orderId = Number(op.orderId);
         if (!Number.isInteger(orderId)) throw new Error("Invalid ticket action.");
@@ -1961,7 +1987,8 @@ export async function syncOfflineOrderActionsAction(input: {
     } catch (error) {
       errors.push(error instanceof Error ? error.message : "Aksi offline gagal.");
     }
+    if (applied > appliedBefore && op.id) succeededIds.push(op.id);
   }
 
-  return { ok: errors.length === 0, applied, errors };
+  return { ok: errors.length === 0, applied, errors, succeededIds };
 }

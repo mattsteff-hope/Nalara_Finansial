@@ -489,3 +489,26 @@ Offline Phase 1 (shell + cashier queue):
   if the network drops mid-payment use Recopos as the fallback till (training pack).
 - Verified live: offline add queued (1 op, banner visible), reconnect auto-synced
   (outbox 0, line appeared in the tab), test tab cancelled afterwards (no data left).
+
+
+## Offline Phase 3 — offline settlement + receipt (11 Dec 2026)
+
+- Outbox now supports `settleOrder`: the floor ticket's Complete Sale form, when
+  offline, queues the settlement payload (order, discount, payment method, deposit
+  account) instead of failing.
+- Immediately after queueing, the ticket opens a **client-rendered receipt**
+  (company/outlet, order no, time, lines, subtotal/discount/tax/total, payment
+  method) and prints via the browser, so guests still get a receipt without network.
+- Server replay handles settlements through the same `settleOrderCore` as an online
+  settlement: journal entry, stock/COGS, loyalty, table status, audit. Replay is
+  ordered after any queued add-line/send actions.
+- Sync results are per-action (`succeededIds`); successful queued actions are removed
+  from the outbox, failed ones stay and are reported (e.g. tab already closed), so a
+  stale action can't silently vanish.
+- Void/refund form now includes the **manager PIN** input (the action already required
+  it) in Sales History.
+- Still Phase 4: offline opening a new table/tab, move/merge/split, remove line,
+  day close. Verified live: offline Complete Sale queued (1 op), client receipt
+  printed, reconnect auto-synced (outbox 0, tab Completed, journal posted).
+- Test artifact: one settled sale POS-008403 (Rp 22.000) left from the verification;
+  void it from Riwayat penjualan with the manager PIN, or clear it in the next DB window.

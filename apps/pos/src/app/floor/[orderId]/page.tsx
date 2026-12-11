@@ -72,6 +72,8 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
 
   const posSettings = await getPosSettings(companyId, order.warehouseId);
 
+  const [companyRow] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1);
+
   const companyLoyaltyRow = companyLoyaltyRows[0];
   // Loyalty program (Phase 27). Off by default, most companies get null
   // here and the settle form renders no loyalty UI at all.
@@ -92,6 +94,7 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
           status: order.status as "Open" | "Completed" | "Voided" | "Cancelled",
         }}
         outletName={outlet[0]?.name ?? ""}
+        companyName={companyRow?.name ?? "Nalara POS"}
         lines={lines.map((l) => ({
           id: l.id,
           description: l.description,
