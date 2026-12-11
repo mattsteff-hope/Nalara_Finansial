@@ -62,7 +62,7 @@ export function PosChrome({
 
   const dashboardLink = { key: "dashboard", label: "Dasbor pemilik", href: `/dashboard?outlet=${currentOutletId}` };
   const tabLinks = [
-    { key: "terminal", label: "Kasir", href: "/" },
+    { key: "terminal", label: "Kasir", href: "/?tab=terminal" },
     { key: "floor", label: "Lantai & pesanan", href: "/?tab=floor" },
     ...(canOperate && canManageForSetup(canInventory) ? [{ key: "setup", label: "Pengaturan", href: "/?tab=setup" }] : []),
     ...(canOperate && canManageForSetup(canInventory) ? [{ key: "menu", label: "Menu & meja", href: "/?tab=menu" }] : []),
@@ -106,7 +106,7 @@ export function PosChrome({
             key={link.key}
             href={link.href}
             onClick={() => setMenuOpen(false)}
-            className={linkClass(index === 0 && pathname === "/" && currentTab === "terminal" ? true : isTabActive(link.key))}
+            className={linkClass(isTabActive(link.key))}
           >
             <span className="w-4 text-center text-xs opacity-80" aria-hidden>{["▦", "▤", "", "", "◷"][index] ?? "•"}</span>
             {link.label}
@@ -166,7 +166,7 @@ export function PosChrome({
               <Select
                 aria-label={t("pos.outlet.switcher")}
                 value={String(currentOutletId)}
-                onChange={(e) => router.push(`/?outlet=${e.target.value}`)}
+                onChange={(e) => router.push(pathname === "/dashboard" ? `/dashboard?outlet=${e.target.value}` : `/?outlet=${e.target.value}&tab=${currentTab}`)}
                 className="hidden w-40 sm:block"
               >
                 {outlets.map((o) => (

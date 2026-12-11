@@ -67,6 +67,13 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
 
   const outletScoped = isOutletScopedRole(session.user.role);
   const params = await searchParams;
+
+  // Owner/manager landing page: the dashboard is the home screen for people who
+  // manage the restaurant; the till is one click away via "Kasir" (?tab=terminal).
+  if (canManagePosSetup(session.user.role) && params.tab === undefined) {
+    const requestedOutlet = Number(params.outlet);
+    redirect(`/dashboard${Number.isInteger(requestedOutlet) && requestedOutlet > 0 ? `?outlet=${requestedOutlet}` : ""}`);
+  }
   const requestedOutletId = Number(params.outlet);
 
   let warehouseId: number | null;
