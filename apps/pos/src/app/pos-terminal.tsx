@@ -28,12 +28,9 @@ type CartLine = { menuItemId: number; quantity: number };
 const PAYMENT_METHODS = ["Cash", "Card", "QRIS", "Other"] as const;
 
 /**
- * The POS terminal itself — a menu grid on the left, cart + checkout on
- * the right. The cart lives entirely in client state (like the dynamic
- * line rows on the Journal Entry / Invoice forms) and is submitted as
- * one JSON payload to createPosOrderAction, rather than as an
- * incrementally-persisted "open order" — see pos-actions.ts's header
- * comment for why.
+ * POS terminal: menu tiles on the left, the running order + checkout on the
+ * right. Cart state stays client-side and is submitted as one JSON payload to
+ * quickSaleAction (see pos-actions.ts's header comment).
  */
 export function PosTerminal({
   menuItems,
@@ -59,23 +56,16 @@ export function PosTerminal({
   const [discountInput, setDiscountInput] = useState("");
   const [redemptionCents, setRedemptionCents] = useState(0);
 
-  // React 19 doesn't resync a form's own controlled state after a
-  // successful action (only uncontrolled fields reset automatically) —
-  // documented gotcha from Phase 10, see tech_stack memory. Clear the
-  // cart only on a genuine new success, keyed on the state's identity.
+  // React 19 does not resync controlled state after a successful action.
   useEffect(() => {
     if (state?.success) {
-      // Synchronizing with the Server Action's result (an external
-      // system, per the comment above), not a value derivable during
-      // render — genuinely needs the effect.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCart([]);
       setDiscountInput("");
-      }
+    }
   }, [state]);
 
   const menuItemById = useMemo(() => new Map(menuItems.map((m) => [m.id, m])), [menuItems]);
-
   const visibleItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
 
   function addToCart(menuItemId: number) {
@@ -95,8 +85,6 @@ export function PosTerminal({
 
   const subtotalCents = cart.reduce((sum, l) => sum + (menuItemById.get(l.menuItemId)?.priceCents ?? 0) * l.quantity, 0);
   const discountCents = Math.min(parseAmountToCents(discountInput || "0") ?? 0, subtotalCents);
-  // Manual discount only — the ceiling passed to LoyaltyCustomerField, which
-  // computes its own redemption on top of this, never past it.
   const preRedemptionSubtotal = Math.max(0, subtotalCents - discountCents);
   const discountedSubtotal = Math.max(0, preRedemptionSubtotal - redemptionCents);
   const taxableSubtotal = cart.reduce((sum, l) => {
@@ -106,171 +94,189 @@ export function PosTerminal({
   const taxableShare = subtotalCents > 0 ? taxableSubtotal / subtotalCents : 0;
   const estimatedPpn = taxMode === "NONE" ? 0 : Math.round(Math.round(discountedSubtotal * taxableShare) * (taxRateBps / 10000));
   const estimatedTotal = discountedSubtotal + estimatedPpn;
+  const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
+
+  const categoryPill = (active: boolean) =>
+    `rounded-full border px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
+      active
+        ? "border-brand bg-brand text-brand-foreground shadow-sm"
+        : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
+    }`;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant={activeCategory === "all" ? "default" : "outline"} onClick={() => setActiveCategory("all")} className="transition-colors">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_380px]">
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setActiveCategory("all")} className={categoryPill(activeCategory === "all")}>
             {t("pos.terminal.all")}
-          </Button>
-          {categories.map((c) => (
-            <Button
-              key={c.id}
-              type="button"
-              size="sm"
-              variant={activeCategory === c.id ? "default" : "outline"}
-              onClick={() => setActiveCategory(c.id)}
-              className="transition-colors"
-            >
-              {c.name}
-            </Button>
+          </button>
+          {categories.map((category) => (
+            <button key={category.id} type="button" onClick={() => setActiveCategory(category.id)} className={categoryPill(activeCategory === category.id)}>
+              {category.name}
+            </button>
           ))}
         </div>
+
         {visibleItems.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-            {t("pos.terminal.noItems")}
-          </p>
+          <p className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">{t("pos.terminal.noItems")}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
             {visibleItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => addToCart(item.id)}
-                className="flex flex-col items-start gap-1 rounded-lg border border-border bg-card p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-brand hover:bg-brand-light hover:shadow-sm active:translate-y-0"
+                className="group flex min-h-[88px] flex-col justify-between rounded-xl border border-border bg-card p-3 text-left shadow-[0_1px_2px_rgba(28,25,21,0.04)] transition-all duration-150 hover:-translate-y-0.5 hover:border-brand/60 hover:shadow-md active:translate-y-0 active:scale-[0.99]"
               >
-                <span className="font-medium leading-tight">{item.name}</span>
-                <span className="text-sm text-muted-foreground">{formatCents(item.priceCents)}</span>
-                {item.isTracked && <Badge className="mt-1 bg-muted text-[10px] text-muted-foreground">{t("pos.terminal.tracked")}</Badge>}
+                <span className="flex items-start justify-between gap-1.5">
+                  <span className="text-[12.5px] font-semibold leading-tight text-foreground">{item.name}</span>
+                  {item.isTracked && (
+                    <Badge className="shrink-0 bg-muted px-1.5 py-0 text-[8.5px] font-semibold text-muted-foreground">{t("pos.terminal.tracked")}</Badge>
+                  )}
+                </span>
+                <span className="flex items-end justify-between gap-1">
+                  <span className="text-[12.5px] font-extrabold text-brand">{formatCents(item.priceCents)}</span>
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border text-sm font-bold text-muted-foreground transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-brand-foreground">
+                    +
+                  </span>
+                </span>
               </button>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <form action={formAction} className="flex flex-col gap-3 rounded-lg border border-border p-4">
-        <h3 className="font-heading font-semibold">{t("pos.terminal.currentOrder")}</h3>
+      <form action={formAction} className="sticky top-20 flex h-fit flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+          <h3 className="font-heading text-[15px] font-extrabold">{t("pos.terminal.currentOrder")}</h3>
+          <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10.5px] font-bold text-brand">{itemCount} item</span>
+        </div>
         <input type="hidden" name="cartJson" value={JSON.stringify(cart)} />
         <input type="hidden" name="warehouseId" value={warehouseId} />
 
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="orderLabel" className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+            {t("pos.terminal.orderLabel")}
+          </Label>
+          <Input id="orderLabel" name="orderLabel" placeholder={t("pos.terminal.orderLabelPlaceholder")} className="h-9" />
+        </div>
+
         {cart.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("pos.terminal.emptyCart")}</p>
+          <p className="rounded-lg border border-dashed border-border p-4 text-center text-[11.5px] text-muted-foreground">{t("pos.terminal.emptyCart")}</p>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className="flex max-h-[34vh] flex-col gap-1.5 overflow-y-auto pr-1">
             {cart.map((line) => {
               const item = menuItemById.get(line.menuItemId);
               if (!item) return null;
               return (
-                <div key={line.menuItemId} className="flex items-center justify-between gap-2 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{item.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatCents(item.priceCents)} {t("pos.terminal.each")}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
+                <div key={line.menuItemId} className="flex items-center gap-2 rounded-lg bg-muted/60 px-2 py-1.5 dark:bg-black/20">
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      className="size-7 p-0 transition-transform active:scale-90"
                       onClick={() => setQuantity(line.menuItemId, line.quantity - 1)}
+                      className="grid size-6 place-items-center rounded-md border border-border bg-card text-xs font-bold hover:bg-accent active:scale-95"
                     >
                       −
-                    </Button>
-                    <span className="w-6 text-center">{line.quantity}</span>
-                    <Button
+                    </button>
+                    <span className="w-5 text-center text-[11.5px] font-bold tabular-nums">{line.quantity}</span>
+                    <button
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      className="size-7 p-0 transition-transform active:scale-90"
                       onClick={() => setQuantity(line.menuItemId, line.quantity + 1)}
+                      className="grid size-6 place-items-center rounded-md border border-border bg-card text-xs font-bold hover:bg-accent active:scale-95"
                     >
                       +
-                    </Button>
+                    </button>
                   </div>
-                  <span className="w-24 text-right font-medium">{formatCents(item.priceCents * line.quantity)}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11.5px] font-semibold leading-tight">{item.name}</p>
+                    <p className="text-[9.5px] text-muted-foreground">{formatCents(item.priceCents)} {t("pos.terminal.each")}</p>
+                  </div>
+                  <span className="shrink-0 text-[11.5px] font-bold tabular-nums">{formatCents(item.priceCents * line.quantity)}</span>
                 </div>
               );
             })}
           </div>
         )}
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="orderLabel">{t("pos.terminal.orderLabel")}</Label>
-          <Input id="orderLabel" name="orderLabel" placeholder={t("pos.terminal.orderLabelPlaceholder")} />
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="discount" className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+              {t("pos.terminal.discount")}
+            </Label>
+            <Input id="discount" name="discount" inputMode="decimal" placeholder="0" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} className="h-9" />
+          </div>
+          <div className="flex flex-col justify-end gap-1">
+            <p className="text-[9.5px] leading-tight text-muted-foreground">
+              {taxMode === "NONE" ? "Tanpa pajak" : `${taxMode} ${(taxRateBps / 100).toFixed(0)}% otomatis`}
+            </p>
+          </div>
         </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="discount">{t("pos.terminal.discount")}</Label>
-          <Input id="discount" name="discount" inputMode="decimal" placeholder="0" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} />
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          {taxMode === "NONE" ? "Tanpa pajak" : `${taxMode} ${(taxRateBps / 100).toFixed(0)}% diterapkan otomatis`}
-        </p>
 
         <LoyaltyCustomerField loyaltySettings={loyaltySettings} availableForRedemptionCents={preRedemptionSubtotal} onRedemptionChange={setRedemptionCents} />
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="paymentMethod">{t("pos.terminal.paymentMethod")}</Label>
-          <Select id="paymentMethod" name="paymentMethod" defaultValue="Cash" required>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {t(`pos.payment.${m}`)}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="paymentMethod" className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+              {t("pos.terminal.paymentMethod")}
+            </Label>
+            <Select id="paymentMethod" name="paymentMethod" defaultValue="Cash" required className="h-9">
+              {PAYMENT_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {t(`pos.payment.${method}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="depositAccountId" className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+              {t("pos.terminal.depositedInto")}
+            </Label>
+            <Select id="depositAccountId" name="depositAccountId" required defaultValue="" className="h-9">
+              <option value="" disabled>
+                {t("pos.terminal.chooseAccount")}
               </option>
-            ))}
-          </Select>
+              {depositAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.code} {account.nameEn}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="depositAccountId">{t("pos.terminal.depositedInto")}</Label>
-          <Select id="depositAccountId" name="depositAccountId" required defaultValue="">
-            <option value="" disabled>
-              {t("pos.terminal.chooseAccount")}
-            </option>
-            {depositAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.code} {a.nameEn}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">{t("pos.terminal.subtotal")}</span>
-            <span>{formatCents(subtotalCents)}</span>
+        <div className="mt-1 flex flex-col gap-1 border-t border-border pt-2.5 text-[12px]">
+          <div className="flex justify-between text-muted-foreground">
+            <span>{t("pos.terminal.subtotal")}</span>
+            <span className="tabular-nums text-foreground">{formatCents(subtotalCents)}</span>
           </div>
           {discountCents > 0 && (
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t("pos.terminal.discountLine")}</span>
-              <span>−{formatCents(discountCents)}</span>
+            <div className="flex justify-between text-muted-foreground">
+              <span>{t("pos.terminal.discountLine")}</span>
+              <span className="tabular-nums text-foreground">−{formatCents(discountCents)}</span>
             </div>
           )}
           {redemptionCents > 0 && (
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{t("pos.loyalty.redeemLine")}</span>
-              <span>−{formatCents(redemptionCents)}</span>
+            <div className="flex justify-between text-muted-foreground">
+              <span>{t("pos.loyalty.redeemLine")}</span>
+              <span className="tabular-nums text-foreground">−{formatCents(redemptionCents)}</span>
             </div>
           )}
           {taxMode !== "NONE" && (
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">{taxMode}</span>
-              <span>{formatCents(estimatedPpn)}</span>
+            <div className="flex justify-between text-muted-foreground">
+              <span>{taxMode}</span>
+              <span className="tabular-nums text-foreground">{formatCents(estimatedPpn)}</span>
             </div>
           )}
-          <div className="flex justify-between font-heading text-base font-bold">
-            <span>{t("pos.terminal.total")}</span>
-            <span>{formatCents(estimatedTotal)}</span>
+          <div className="mt-1 flex items-end justify-between border-t border-dashed border-border pt-2">
+            <span className="font-heading text-[13px] font-extrabold">{t("pos.terminal.total")}</span>
+            <span className="font-heading text-xl font-extrabold tabular-nums text-brand">{formatCents(estimatedTotal)}</span>
           </div>
         </div>
 
-        {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+        {state?.error && <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive">{state.error}</p>}
+        {state?.success && <p className="rounded-md bg-emerald-500/10 px-2 py-1.5 text-[11px] text-emerald-600 dark:text-emerald-300">{state.success}</p>}
 
-        <Button type="submit" disabled={pending || cart.length === 0} className="mt-1 transition-transform active:scale-[0.98]">
+        <Button type="submit" disabled={pending || cart.length === 0} className="mt-1 h-11 w-full text-[12.5px] font-extrabold transition-transform active:scale-[0.99]">
           {pending ? t("pos.terminal.charging") : t("pos.terminal.completeSale", { amount: formatCents(estimatedTotal) })}
         </Button>
       </form>
