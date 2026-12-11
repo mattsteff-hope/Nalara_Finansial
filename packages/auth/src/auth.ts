@@ -29,6 +29,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   providers: [
     Credentials({
+      id: "pin",
+      name: "PIN",
+      credentials: {
+        userId: { label: "User", type: "text" },
+        pin: { label: "PIN", type: "password" },
+      },
+      async authorize(credentials) {
+        const userId = credentials?.userId;
+        const pin = credentials?.pin;
+        if (typeof userId !== "string" || typeof pin !== "string" || !/^\d{4}$/.test(pin)) return null;
+        const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+        if (!user || !user.posPinHash) return null;
+        const valid = await verifyPassword(pin, user.posPinHash);
+        if (!valid) return null;
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          companyId: user.companyId,
+          role: user.role,
+          warehouseId: user.warehouseId,
+        };
+      },
+    }),
+    Credentials({
       name: "Email and password",
       credentials: {
         email: { label: "Email", type: "email" },

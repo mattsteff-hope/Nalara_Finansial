@@ -27,6 +27,7 @@ export function PosChrome({
   currentOutletId,
   showSwitcher,
   canViewKitchen,
+  canOperate,
   canInventory,
   canReports,
   children,
@@ -36,6 +37,7 @@ export function PosChrome({
   currentOutletId: number;
   showSwitcher: boolean;
   canViewKitchen: boolean;
+  canOperate: boolean;
   canInventory: boolean;
   canReports: boolean;
   children: ReactNode;

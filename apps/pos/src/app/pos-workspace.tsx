@@ -11,6 +11,7 @@ import { FloorGrid, type PosTableRow } from "./floor-grid";
 import { StoreSetupPanel, type OutletRow } from "./store-setup-panel";
 import { PosSettingsPanel } from "./pos-settings-panel";
 import type { PosSettings } from "@/lib/pos-settings";
+import { PinManagementPanel, type StaffPinRow } from "./pin-management-panel";
 
 export function PosWorkspace({
   menuItems,
@@ -26,6 +27,7 @@ export function PosWorkspace({
   tables,
   floorLayout,
   posSettings,
+  staff,
   orders,
   canApprove,
   canOperate,
@@ -49,6 +51,7 @@ export function PosWorkspace({
   tables: PosTableRow[];
   floorLayout: { imageData: string; imageWidth: number; imageHeight: number } | null;
   posSettings: PosSettings;
+  staff: StaffPinRow[];
   orders: PosOrderRow[];
   canApprove: boolean;
   canOperate: boolean;
@@ -81,6 +84,7 @@ export function PosWorkspace({
       content: (
         <div className="flex flex-col gap-4">
           <PosSettingsPanel warehouseId={warehouseId} settings={posSettings} canManage={canManage} />
+          {canManage && <PinManagementPanel staff={staff} />}
           <StoreSetupPanel outlets={outlets} />
         </div>
       ),

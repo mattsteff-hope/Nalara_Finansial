@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
+import { Input } from "@nalara/ui/components/ui/input";
 import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { voidPosOrderAction, type PosFormState } from "./pos-actions";

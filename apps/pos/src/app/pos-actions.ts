@@ -25,6 +25,7 @@ import { requireSession, assertOutletAccess, requirePosOperate, requirePosManage
 import { logAudit, type Tx } from "@nalara/accounting-core";
 import { postJournalEntry, voidJournalEntry, DEFAULT_PPN_RATE } from "@nalara/accounting-core";
 import { getPosSettings, taxLabel } from "@/lib/pos-settings";
+import { verifyManagerPin } from "./pin/actions";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import {
   distributeDiscountByRevenueAccount,
@@ -1544,12 +1545,15 @@ export async function quickSaleAction(_prevState: PosFormState, formData: FormDa
 export async function voidPosOrderAction(_prevState: PosFormState, formData: FormData): Promise<PosFormState> {
   let session;
   try {
-    session = await requireAccountingApprove();
+    session = await requireSession();
   } catch (error) {
-    return { error: error instanceof Error ? error.message : `Forbidden: voiding a sale requires the Accountant or Client Admin role.` };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const companyId = session.user.companyId;
   if (!companyId) return { error: "Your account isn't linked to a company." };
+  // Manager approval: a valid owner/manager 4-digit PIN is required for every void.
+  const managerPin = String(formData.get("managerPin") ?? "");
+  if (!(await verifyManagerPin(companyId, managerPin))) return { error: "Manager PIN required to void this sale." };
 
   const orderId = Number(formData.get("orderId"));
   if (!Number.isInteger(orderId)) return { error: "Invalid request." };

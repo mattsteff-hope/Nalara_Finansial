@@ -11,6 +11,7 @@ import {
   posOrders,
   posFloorLayouts,
   posTables,
+  users,
   warehouses,
 } from "@nalara/db/schema";
 import { requireSession, canApproveAccounting, canOperatePos, canManagePosSetup, canViewKitchenDisplay, isKitchenOnlyRole, isOutletScopedRole } from "@nalara/auth";
@@ -103,6 +104,12 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     .from(posFloorLayouts)
     .where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId)))
     .limit(1);
+
+  const staffUsers = await db
+    .select({ id: users.id, name: users.name, role: users.role, posPinHash: users.posPinHash })
+    .from(users)
+    .where(eq(users.companyId, companyId))
+    .orderBy(users.name);
 
   const posSettings = await getPosSettings(companyId, warehouseId);
 
@@ -202,6 +209,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
         currentOutletId={warehouseId}
         showSwitcher={!outletScoped && allOutlets.length > 1}
         canViewKitchen={canViewKitchenDisplay(session.user.role)}
+        canOperate={canOperatePos(session.user.role)}
       >
         <PosWorkspace
           menuItems={activeMenuItems.map((m) => ({
@@ -232,6 +240,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           outlets={outletSetupRows}
           warehouseId={warehouseId}
           posSettings={posSettings}
+          staff={staffUsers.map((user) => ({ id: user.id, name: user.name ?? user.id, role: user.role, hasPin: Boolean(user.posPinHash) }))}
           floorLayout={
             floorLayoutRow
               ? { imageData: floorLayoutRow.imageData, imageWidth: floorLayoutRow.imageWidth, imageHeight: floorLayoutRow.imageHeight }

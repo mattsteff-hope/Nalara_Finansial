@@ -78,6 +78,9 @@ export const users = pgTable("users", {
   // OAuth/SSO provider (those users would have no password), but the
   // Credentials authorize() flow requires it to be set, see src/auth.ts.
   passwordHash: text("password_hash"),
+  // 4-digit POS PIN (waiters/kitchen quick login, manager approvals). Hashed
+  // with the same PBKDF2 helper as passwords; null until an owner sets one.
+  posPinHash: text("pos_pin_hash"),
   // App-level role, DB-enforced via CHECK below. 'Nalara Platform Admin'
   // is the cross-client, scoped/logged role described in the budgeting
   // module spec, distinct from any per-company role, its companyId is
@@ -1833,6 +1836,32 @@ export const posSettings = pgTable("pos_settings", {
   companyIdx: index("idx_pos_settings_company").on(table.companyId),
   taxModeCheck: check("pos_settings_tax_mode_check", sql`${table.taxMode} IN ('PB1','PPN','NONE')`),
   shiftModeCheck: check("pos_settings_shift_mode_check", sql`${table.shiftMode} IN ('daily','per_shift')`),
+}));
+
+// ---------- pos_shifts (Phase 38) ----------
+// Cashier shift: any member opens a shift with the drawer float, serves, then
+// closes it with a counted-cash figure. Expected cash comes from completed Cash
+// sales between openedAt and closedAt; the variance is stored for the X/Z report.
+export const posShifts = pgTable("pos_shifts", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  warehouseId: integer("warehouse_id").notNull().references(() => warehouses.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("Open"),
+  openedByUserId: text("opened_by_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  openedByName: text("opened_by_name").notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+  openingFloatCents: bigint("opening_float_cents", { mode: "number" }).notNull().default(0),
+  closedByUserId: text("closed_by_user_id").references(() => users.id, { onDelete: "restrict" }),
+  closedByName: text("closed_by_name"),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  countedCashCents: bigint("counted_cash_cents", { mode: "number" }),
+  expectedCashCents: bigint("expected_cash_cents", { mode: "number" }),
+  varianceCents: bigint("variance_cents", { mode: "number" }),
+  notes: text("notes"),
+}, (table) => ({
+  companyIdx: index("idx_pos_shifts_company").on(table.companyId),
+  warehouseIdx: index("idx_pos_shifts_warehouse").on(table.warehouseId),
+  statusCheck: check("pos_shifts_status_check", sql`${table.status} IN ('Open','Closed')`),
 }));
 
 // ---------- pos_floor_layouts (photo floor plan, Phase 36) ----------
