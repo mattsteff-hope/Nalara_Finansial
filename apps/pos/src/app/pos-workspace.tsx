@@ -28,6 +28,7 @@ export function PosWorkspace({
   floorLayout,
   posSettings,
   staff,
+  initialTab,
   orders,
   canApprove,
   canOperate,
@@ -52,6 +53,7 @@ export function PosWorkspace({
   floorLayout: { imageData: string; imageWidth: number; imageHeight: number } | null;
   posSettings: PosSettings;
   staff: StaffPinRow[];
+  initialTab?: string;
   orders: PosOrderRow[];
   canApprove: boolean;
   canOperate: boolean;

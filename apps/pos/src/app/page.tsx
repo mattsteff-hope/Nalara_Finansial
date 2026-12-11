@@ -211,7 +211,6 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
         canViewKitchen={canViewKitchenDisplay(session.user.role)}
         userName={session.user.name ?? session.user.email ?? null}
         userRole={session.user.role}
-        initialTab={typeof params.tab === "string" ? params.tab : undefined}
         canOperate={canOperatePos(session.user.role)}
       >
         <PosWorkspace

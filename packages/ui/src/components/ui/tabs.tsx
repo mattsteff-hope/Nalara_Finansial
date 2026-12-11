@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "../../utils";
 
@@ -15,6 +15,12 @@ export function Tabs({
 }) {
   const [active, setActive] = useState(defaultTab ?? tabs[0]?.key);
   const activeTab = tabs.find((t) => t.key === active) ?? tabs[0];
+
+  // Sidebar links change ?tab=... via a soft navigation; the client component
+  // instance survives it, so follow a new defaultTab prop as well.
+  useEffect(() => {
+    if (defaultTab) setActive(defaultTab);
+  }, [defaultTab]);
 
   return (
     <div className="flex flex-col gap-4">
