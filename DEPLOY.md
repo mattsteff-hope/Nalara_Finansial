@@ -440,3 +440,29 @@ Verified live: owner PIN saved, `/pin` keypad signed in successfully, shift open
 with Rp 500.000 float, closed with counted Rp 500.000 -> Expected Rp 500.000,
 Counted Rp 500.000, **Variance Rp 0** in history. One test shift remains in the
 history; the owner PIN set during the test is **2580** (change it in Staff PINs).
+
+
+## Cleanup + Offline Phase 1 (11 Dec 2026)
+
+Cleanup (temporary DB window, then removed):
+- Deleted the leftover E2E test tickets POS-008399 / POS-008400 (open orders) and
+  reset their tables to Available. Company 3 now has 0 open tabs.
+- Floor ticket no longer shows the manual "Add 11% PPN" checkbox: tax comes from
+  POS settings (PB1 10%) and displays as an automatic note, same as the terminal.
+
+Offline Phase 1 (shell + cashier queue):
+- `public/sw.js` + `manifest.webmanifest` + `/offline` fallback page: static assets
+  cache-first, navigations network-first with last-good-page fallback; the POS is
+  installable (Add to Home Screen) and pages already visited keep opening offline.
+- Shell and KDS show an **offline banner** when `navigator.onLine` is false.
+- Terminal cart/discount are persisted in `localStorage` (`nalara-pos-terminal-draft`)
+  so a reload or dropped connection never loses the sale.
+- Submitting a quick sale while offline stores the full form payload in
+  `nalara-pos-offline-queue` and shows "Kirim antrean offline (n)" to replay when
+  back online (replay dispatches each queued quick sale through `quickSaleAction`).
+- Scope limits (Phase 2 work): floor-ticket mutations (add/send/settle) and KDS
+  advance still need connectivity; they are not queued yet. Offline cash settlement,
+  conflict handling and print buffering remain Phase 2/3.
+- Verified live: 1 service worker registered, manifest linked, cart restored after
+  reload, offline banner shown, offline Complete Sale queued in localStorage, queue
+  cleared after the test (no sale was created).
