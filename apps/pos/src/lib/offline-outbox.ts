@@ -11,7 +11,10 @@ export type OfflineOpInput =
   | { type: "settleOrder"; orderId: number; discount: string; paymentMethod: string; depositAccountId: number }
   | { type: "setCovers"; orderId: number; covers: number }
   | { type: "removeLine"; lineId: number }
-  | { type: "moveTable"; orderId: number; newTableId: number };
+  | { type: "moveTable"; orderId: number; newTableId: number }
+  | { type: "openOrder"; warehouseId: number; tableId: number | null; orderLabel?: string }
+  | { type: "splitOrder"; orderId: number; lineIds: number[] }
+  | { type: "mergeTable"; orderId: number; targetOrderId: number };
 
 export type OfflineOp = OfflineOpInput & { id: string };
 

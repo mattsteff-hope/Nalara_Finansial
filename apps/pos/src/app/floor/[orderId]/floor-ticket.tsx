@@ -339,7 +339,16 @@ export function FloorTicket({
                 {sendPending ? "…" : t("pos.ticket.sendToKitchen")}
               </Button>
             </form>
-            <form action={splitAction} className="flex items-center gap-2">
+            <form
+              action={splitAction}
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                if (navigator.onLine) return;
+                event.preventDefault();
+                if (selectedLineIds.length === 0) return;
+                pushOfflineOp({ type: "splitOrder", orderId: order.id, lineIds: selectedLineIds });
+              }}
+            >
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="lineIdsJson" value={lineIdsJson} />
               <Button type="submit" size="sm" variant="outline" disabled={splitPending || selectedLineIds.length === 0}>
@@ -381,7 +390,17 @@ export function FloorTicket({
           {moveState?.error && <p className="text-sm text-destructive">{moveState.error}</p>}
 
           {mergeTargets.length > 0 && (
-            <form action={mergeAction} className="flex flex-col gap-2 border-t border-border pt-2">
+            <form
+              action={mergeAction}
+              className="flex flex-col gap-2 border-t border-border pt-2"
+              onSubmit={(event) => {
+                if (navigator.onLine) return;
+                const targetOrderId = Number(new FormData(event.currentTarget).get("targetOrderId"));
+                if (!Number.isInteger(targetOrderId)) return;
+                event.preventDefault();
+                pushOfflineOp({ type: "mergeTable", orderId: order.id, targetOrderId });
+              }}
+            >
               <input type="hidden" name="orderId" value={order.id} />
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("pos.floor.merge.title")}</p>
               <Select name="targetOrderId" defaultValue="" required>

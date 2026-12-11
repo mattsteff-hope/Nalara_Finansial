@@ -1857,6 +1857,11 @@ type OfflineOpInput = {
   depositAccountId?: number;
   covers?: number;
   newTableId?: number;
+  warehouseId?: number;
+  tableId?: number | null;
+  orderLabel?: string;
+  lineIds?: number[];
+  targetOrderId?: number;
 };
 
 /**
@@ -1950,6 +1955,81 @@ export async function syncOfflineOrderActionsAction(input: {
         await db.update(posOrderLines).set({ kitchenStatus: toStatus }).where(eq(posOrderLines.id, lineId));
         revalidatePath("/kitchen");
         revalidatePath(`/floor/${row.order.id}`);
+        applied += 1;
+      } else if (op.type === "openOrder") {
+        const warehouseId = Number(op.warehouseId);
+        const tableId = op.tableId === null || op.tableId === undefined ? null : Number(op.tableId);
+        const orderLabel = String(op.orderLabel ?? "").trim() || null;
+        if (!Number.isInteger(warehouseId)) throw new Error("Outlet tidak valid.");
+        assertOutletAccess(session, warehouseId);
+        if (tableId !== null) {
+          if (!Number.isInteger(tableId)) throw new Error("Meja tidak valid.");
+          const [table] = await db.select().from(posTables).where(and(eq(posTables.id, tableId), eq(posTables.companyId, companyId), eq(posTables.warehouseId, warehouseId))).limit(1);
+          if (!table) throw new Error("Meja tidak ditemukan.");
+          const [existingOpen] = await db.select({ id: posOrders.id }).from(posOrders).where(and(eq(posOrders.tableId, tableId), eq(posOrders.status, "Open"))).limit(1);
+          if (existingOpen) throw new Error("Meja sudah punya tab terbuka.");
+        }
+        await db.transaction(async (tx) => {
+          const [created] = await tx
+            .insert(posOrders)
+            .values({ companyId, warehouseId, tableId, orderLabel, orderNumber: "PENDING", source: "Terminal", createdByUserId: session.user.id })
+            .returning({ id: posOrders.id });
+          await tx.update(posOrders).set({ orderNumber: posOrderNumber(created.id) }).where(eq(posOrders.id, created.id));
+          if (tableId !== null) await tx.update(posTables).set({ status: "Occupied" }).where(eq(posTables.id, tableId));
+          await logAudit(tx, { companyId, userName: actorName(session), action: "POS tab opened (offline sync)", detail: orderLabel ?? `Order #${created.id}` });
+        });
+        revalidatePath("/");
+        applied += 1;
+      } else if (op.type === "splitOrder") {
+        const orderId = Number(op.orderId);
+        const lineIds = Array.isArray(op.lineIds) ? op.lineIds.map(Number).filter((n) => Number.isInteger(n)) : [];
+        if (!Number.isInteger(orderId) || lineIds.length === 0) throw new Error("Aksi split tidak valid.");
+        const order = await loadOperableOrder(companyId, orderId);
+        if (!order || order.status !== "Open") throw new Error("Tab sudah ditutup.");
+        assertOutletAccess(session, order.warehouseId);
+        const lines = await db.select().from(posOrderLines).where(eq(posOrderLines.orderId, orderId));
+        const split = splitOrderLines(lines, lineIds);
+        await db.transaction(async (tx) => {
+          const [newOrder] = await tx
+            .insert(posOrders)
+            .values({
+              companyId,
+              warehouseId: order.warehouseId,
+              tableId: order.tableId,
+              orderLabel: order.orderLabel ? `${order.orderLabel} (split)` : "Split bill",
+              orderNumber: "PENDING",
+              source: order.source,
+              createdByUserId: session.user.id,
+            })
+            .returning({ id: posOrders.id });
+          await tx.update(posOrders).set({ orderNumber: posOrderNumber(newOrder.id) }).where(eq(posOrders.id, newOrder.id));
+          await tx.update(posOrderLines).set({ orderId: newOrder.id }).where(inArray(posOrderLines.id, split.moved.map((l) => l.id)));
+          await recomputeOpenOrderTotal(tx, orderId);
+          await recomputeOpenOrderTotal(tx, newOrder.id);
+          await logAudit(tx, { companyId, userName: actorName(session), action: "POS bill split (offline sync)", detail: `${order.orderNumber}, ${split.moved.length} item(s).` });
+        });
+        revalidatePath(`/floor/${orderId}`);
+        revalidatePath("/");
+        applied += 1;
+      } else if (op.type === "mergeTable") {
+        const orderId = Number(op.orderId);
+        const targetOrderId = Number(op.targetOrderId);
+        if (!Number.isInteger(orderId) || !Number.isInteger(targetOrderId) || orderId === targetOrderId) throw new Error("Aksi merge tidak valid.");
+        const order = await loadOperableOrder(companyId, orderId);
+        const target = await loadOperableOrder(companyId, targetOrderId);
+        if (!order || !target || order.status !== "Open" || target.status !== "Open") throw new Error("Tab tidak bisa digabung.");
+        assertOutletAccess(session, order.warehouseId);
+        if (target.warehouseId !== order.warehouseId) throw new Error("Tab harus satu outlet.");
+        const oldTableId = order.tableId;
+        await db.transaction(async (tx) => {
+          await tx.update(posOrderLines).set({ orderId: targetOrderId }).where(eq(posOrderLines.orderId, orderId));
+          await recomputeOpenOrderTotal(tx, targetOrderId);
+          await tx.update(posOrders).set({ status: "Merged", closedAt: new Date(), mergedIntoOrderId: targetOrderId, subtotalCents: 0, totalCents: 0 }).where(eq(posOrders.id, orderId));
+          if (oldTableId) await recomputeTableStatus(tx, oldTableId);
+          await logAudit(tx, { companyId, userName: actorName(session), action: "POS tables merged (offline sync)", detail: `${order.orderNumber} -> ${target.orderNumber}` });
+        });
+        revalidatePath("/");
+        revalidatePath(`/floor/${targetOrderId}`);
         applied += 1;
       } else if (op.type === "setCovers") {
         const orderId = Number(op.orderId);

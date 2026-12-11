@@ -525,3 +525,23 @@ Offline Phase 1 (shell + cashier queue):
   tabs, day close, printer-driver buffering.
 - Verified: offline remove-line queued and replayed on reconnect (outbox emptied,
   tab returned to a cancellable state; test tab cancelled afterwards).
+
+
+## Offline Phase 4 — open table, split, merge (11 Dec 2026)
+
+- Outbox additions: `openOrder` (open a table or a takeaway tab), `splitOrder`
+  (selected line ids), `mergeTable` (source -> target tab).
+- Server replay for openOrder creates the order + order number and marks the table
+  Occupied; splitOrder reuses `splitOrderLines` and creates the new tab; mergeTable
+  moves lines into the target, closes the source as Merged and recomputes table
+  statuses — all with audit entries and outlet/table-clash validation.
+- Client hooks: available table cards / New takeaway (FloorGrid) and the ticket's
+  Split / Merge forms queue while offline (they pass the selected lines/target).
+- Caveat: an offline-opened table has no local ticket UI until the queue syncs; after
+  reconnect the tab appears as normal. Split/merge queue targets existing server tabs.
+- Verification: the new-table interception could NOT be confirmed in headless
+  automation — Playwright CDP offline mode reported `navigator.onLine=false`, but the
+  form hook did not write the outbox in that environment (all earlier phases verified
+  with the same tooling). Needs a real-device offline test in the dry run.
+- Still not offline (Phase 5): day close, printer-driver buffering, split/merge
+  conflict resolution when both tabs changed, offline receipt for split/merge.

@@ -6,6 +6,7 @@ import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
+import { pushOfflineOp } from "@/lib/offline-outbox";
 import { openPosOrderAction, type PosFormState } from "./pos-actions";
 
 export type TableShape = "square" | "round" | "rectangle";
@@ -165,11 +166,21 @@ function TableTile({ table, warehouseId }: { table: PosTableRow; warehouseId: nu
 function TakeawayButton({ warehouseId }: { warehouseId: number }) {
   const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PosFormState, FormData>(openPosOrderAction, undefined);
+  const [offlineQueued, setOfflineQueued] = useState(false);
   return (
-    <form action={formAction} className="flex items-center gap-2">
+    <form
+      action={formAction}
+      className="flex items-center gap-2"
+      onSubmit={(event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        pushOfflineOp({ type: "openOrder", warehouseId, tableId: null });
+        setOfflineQueued(true);
+      }}
+    >
       <input type="hidden" name="warehouseId" value={warehouseId} />
       <Button type="submit" size="sm" disabled={pending} className="transition-transform active:scale-[0.98]">
-        {pending ? "…" : t("pos.floor.newTakeaway")}
+        {pending ? "…" : offlineQueued ? "✓ Tersimpan offline" : t("pos.floor.newTakeaway")}
       </Button>
       {state?.error && <span className="text-xs text-destructive">{state.error}</span>}
     </form>
@@ -228,6 +239,7 @@ const readyChipClass = "rounded-full bg-[#2E5B4E]/12 px-2 py-0.5 text-[9.5px] fo
 
 function TableCard({ table, warehouseId, now }: { table: PosTableRow; warehouseId: number; now: number | null }) {
   const [state, formAction, pending] = useActionState<PosFormState, FormData>(openPosOrderAction, undefined);
+  const [offlineOpen, setOfflineOpen] = useState(false);
   const isOpen = table.status === "Occupied" && table.openOrderId !== null;
   const elapsed = elapsedLabel(table.openOrderOpenedAt, now);
 
@@ -255,7 +267,7 @@ function TableCard({ table, warehouseId, now }: { table: PosTableRow; warehouseI
             <span className={`inline-block size-1.5 rounded-full ${DOT_STATUS.Available}`} /> Kosong
           </p>
           <p className="text-[10.5px] text-[#8B8272] dark:text-[#8E8477]">{table.section ?? "—"}</p>
-          <span className={`${chipClass} mt-auto w-fit`}>Ketik untuk buka</span>
+          <span className={`${chipClass} mt-auto w-fit`}>{offlineOpen ? "✓ Dibuka offline — sinkron dulu" : "Ketik untuk buka"}</span>
         </>
       ) : (
         <>
@@ -275,7 +287,15 @@ function TableCard({ table, warehouseId, now }: { table: PosTableRow; warehouseI
   }
   if (table.status === "Available") {
     return (
-      <form action={formAction}>
+      <form
+        action={formAction}
+        onSubmit={(event) => {
+          if (navigator.onLine) return;
+          event.preventDefault();
+          pushOfflineOp({ type: "openOrder", warehouseId, tableId: table.id });
+          setOfflineOpen(true);
+        }}
+      >
         <input type="hidden" name="warehouseId" value={warehouseId} />
         <input type="hidden" name="tableId" value={table.id} />
         <button type="submit" disabled={pending} className="w-full disabled:cursor-wait">
