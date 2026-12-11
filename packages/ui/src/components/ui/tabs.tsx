@@ -7,15 +7,18 @@ import { cn } from "../../utils";
 export function Tabs({
   tabs,
   defaultTab,
+  showTabBar = true,
 }: {
   tabs: { key: string; label: string; content: React.ReactNode }[];
   defaultTab?: string;
+  showTabBar?: boolean;
 }) {
   const [active, setActive] = useState(defaultTab ?? tabs[0]?.key);
   const activeTab = tabs.find((t) => t.key === active) ?? tabs[0];
 
   return (
     <div className="flex flex-col gap-4">
+      {showTabBar && (
       <div className="flex gap-1 border-b border-border">
         {tabs.map((tab) => (
           <button
@@ -33,6 +36,7 @@ export function Tabs({
           </button>
         ))}
       </div>
+      )}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab?.key}

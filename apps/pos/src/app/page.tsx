@@ -209,6 +209,9 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
         currentOutletId={warehouseId}
         showSwitcher={!outletScoped && allOutlets.length > 1}
         canViewKitchen={canViewKitchenDisplay(session.user.role)}
+        userName={session.user.name ?? session.user.email ?? null}
+        userRole={session.user.role}
+        initialTab={typeof params.tab === "string" ? params.tab : undefined}
         canOperate={canOperatePos(session.user.role)}
       >
         <PosWorkspace
@@ -240,6 +243,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           outlets={outletSetupRows}
           warehouseId={warehouseId}
           posSettings={posSettings}
+          initialTab={typeof params.tab === "string" ? params.tab : undefined}
           staff={staffUsers.map((user) => ({ id: user.id, name: user.name ?? user.id, role: user.role, hasPin: Boolean(user.posPinHash) }))}
           floorLayout={
             floorLayoutRow

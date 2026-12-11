@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { useLanguage } from "@nalara/i18n";
 import { Button } from "@nalara/ui/components/ui/button";
@@ -30,6 +30,8 @@ export function PosChrome({
   canOperate,
   canInventory,
   canReports,
+  userName,
+  userRole,
   children,
 }: {
   todaysSalesFormatted: string;
@@ -40,65 +42,144 @@ export function PosChrome({
   canOperate: boolean;
   canInventory: boolean;
   canReports: boolean;
+  userName: string | null;
+  userRole: string;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
   const router = useRouter();
-  return (
-    <>
-      <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-xl font-bold">{t("pos.pageTitle")}</h1>
-          <p className="text-sm text-muted-foreground">{t("pos.pageSubtitle")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {showSwitcher && (
-            <Select
-              aria-label={t("pos.outlet.switcher")}
-              value={String(currentOutletId)}
-              onChange={(e) => router.push(`/?outlet=${e.target.value}`)}
-              className="w-44"
-            >
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </Select>
-          )}
-          {canReports && (
-            <Link href={`/manager?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
-              {t("mgr.pageTitle")}
-            </Link>
-          )}
-          {canReports && (
-            <Link href={`/reports?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
-              {t("rep.pageTitle")}
-            </Link>
-          )}
-          {canReports && (
-            <Link href={`/closing?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
-              {t("close.pageTitle")}
-            </Link>
-          )}
-          {canInventory && (
-            <Link href={`/inventory?outlet=${currentOutletId}`} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
-              {t("pos.inventory.openLink")}
-            </Link>
-          )}
-          {canViewKitchen && (
-            <Link href="/kitchen" className="text-sm font-medium text-brand underline-offset-4 hover:underline">
-              {t("pos.kitchen.openLink")}
-            </Link>
-          )}
-        </div>
-      </motion.div>
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const currentTab = searchParams.get("tab") ?? "terminal";
+  const outletName = outlets.find((outlet) => outlet.id === currentOutletId)?.name ?? "";
 
-      {children}
+  const tabLinks = [
+    { key: "terminal", label: "Kasir", href: "/" },
+    { key: "floor", label: "Lantai & pesanan", href: "/?tab=floor" },
+    ...(canOperate && canManageForSetup(canInventory) ? [{ key: "setup", label: "Pengaturan", href: "/?tab=setup" }] : []),
+    ...(canOperate && canManageForSetup(canInventory) ? [{ key: "menu", label: "Menu & meja", href: "/?tab=menu" }] : []),
+    { key: "history", label: "Riwayat penjualan", href: "/?tab=history" },
+  ];
+  const operationLinks = [
+    ...(canViewKitchen ? [{ label: "Layar dapur", href: "/kitchen" }] : []),
+    ...(canOperate ? [{ label: "Shift kasir", href: `/shift?outlet=${currentOutletId}` }] : []),
+    ...(canReports ? [{ label: "Tutup hari", href: `/closing?outlet=${currentOutletId}` }] : []),
+    ...(canReports ? [{ label: "Manajer", href: `/manager?outlet=${currentOutletId}` }] : []),
+    ...(canReports ? [{ label: "Laporan", href: `/reports?outlet=${currentOutletId}` }] : []),
+    ...(canInventory ? [{ label: "Stok gudang", href: `/inventory?outlet=${currentOutletId}` }] : []),
+    ...(canOperate ? [{ label: "Staff PIN", href: "/pin" }] : []),
+  ];
 
-      <p className="text-xs text-muted-foreground">{t("pos.todaysSales", { amount: todaysSalesFormatted })}</p>
-    </>
+  const linkClass = (active: boolean) =>
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
+      active ? "bg-[rgba(194,90,60,0.20)] text-white" : "text-[#C9BDAC] hover:bg-white/5 hover:text-white"
+    }`;
+
+  const isTabActive = (key: string) => pathname === "/" && currentTab === key;
+  const isPathActive = (href: string) => pathname !== "/" && pathname.startsWith(href.split("?")[0]);
+
+  const sidebar = (
+    <div className="flex h-full flex-col bg-[#1C1915] px-3 py-4 text-[#F5EEE3]">
+      <Link href="/" className="px-2" onClick={() => setMenuOpen(false)}>
+        <p className="font-heading text-xl leading-tight">Nalara</p>
+        <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.25em] text-[#8E8477]">POS · Restoran</p>
+      </Link>
+      <p className="mb-1 mt-7 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8E8477]">Operasional</p>
+      <nav className="flex flex-col gap-0.5">
+        {tabLinks.map((link, index) => (
+          <Link
+            key={link.key}
+            href={link.href}
+            onClick={() => setMenuOpen(false)}
+            className={linkClass(index === 0 && pathname === "/" && currentTab === "terminal" ? true : isTabActive(link.key))}
+          >
+            <span className="w-4 text-center text-xs opacity-80" aria-hidden>{["▦", "▤", "", "", "◷"][index] ?? "•"}</span>
+            {link.label}
+          </Link>
+        ))}
+      </nav>
+      {operationLinks.length > 0 && (
+        <>
+          <p className="mb-1 mt-5 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8E8477]">Meja &amp; kasir</p>
+          <nav className="flex flex-col gap-0.5">
+            {operationLinks.map((link) => (
+              <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)} className={linkClass(isPathActive(link.href))}>
+                <span className="w-4 text-center text-xs opacity-80" aria-hidden>›</span>
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        </>
+      )}
+      <div className="mt-auto flex items-center gap-2.5 border-t border-white/10 px-1 pt-3">
+        <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#D8C5AD] text-xs font-bold text-[#1C1915]">
+          {(userName ?? "?").slice(0, 1).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[12px] font-semibold">{userName ?? "Staff"}</p>
+          <p className="truncate text-[10px] text-[#8E8477]">{userRole}</p>
+        </div>
+      </div>
+    </div>
   );
+
+  return (
+    <div className="flex min-h-screen bg-[#F5EEE3] text-[#1C1915]">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 lg:block">{sidebar}</aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button type="button" aria-label="Tutup menu" className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
+          <div className="absolute inset-y-0 left-0 w-64 shadow-xl">{sidebar}</div>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-black/10 bg-[#F7F1E7]/95 px-4 py-3 backdrop-blur lg:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className="grid size-9 place-items-center rounded-lg border border-black/10 bg-[#FFFDF8] text-base lg:hidden"
+              aria-label="Buka menu"
+            >
+              ☰
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate font-heading text-lg leading-tight">{outletName || "Nalara POS"}</h1>
+              <p className="text-[11px] text-[#8B8272]">{outletName ? `${outletName} · IDR` : t("pos.pageSubtitle")}</p>
+            </div>
+            {showSwitcher && (
+              <Select
+                aria-label={t("pos.outlet.switcher")}
+                value={String(currentOutletId)}
+                onChange={(e) => router.push(`/?outlet=${e.target.value}`)}
+                className="hidden w-40 sm:block"
+              >
+                {outlets.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </Select>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden rounded-full border border-black/10 bg-[#FFFDF8] px-3 py-1 text-[10px] font-semibold text-[#5F5951] sm:inline">
+              Hari ini · {todaysSalesFormatted}
+            </span>
+            {canViewKitchen && (
+              <Link href="/kitchen" className="rounded-full bg-[#B24A2F] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-[#9C3F28]">
+                Layar dapur →
+              </Link>
+            )}
+          </div>
+        </header>
+        <div className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 lg:px-6">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function canManageForSetup(canInventory: boolean) {
+  return canInventory;
 }
 
 /**

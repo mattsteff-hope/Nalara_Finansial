@@ -115,5 +115,5 @@ export function PosWorkspace({
     content: <OrdersTable orders={orders} canApprove={canApprove} />,
   });
 
-  return <Tabs tabs={tabs} />;
+  return <Tabs tabs={tabs} defaultTab={initialTab} showTabBar={false} />;
 }
