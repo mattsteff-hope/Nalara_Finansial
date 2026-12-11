@@ -1855,6 +1855,8 @@ type OfflineOpInput = {
   discount?: string;
   paymentMethod?: string;
   depositAccountId?: number;
+  covers?: number;
+  newTableId?: number;
 };
 
 /**
@@ -1948,6 +1950,55 @@ export async function syncOfflineOrderActionsAction(input: {
         await db.update(posOrderLines).set({ kitchenStatus: toStatus }).where(eq(posOrderLines.id, lineId));
         revalidatePath("/kitchen");
         revalidatePath(`/floor/${row.order.id}`);
+        applied += 1;
+      } else if (op.type === "setCovers") {
+        const orderId = Number(op.orderId);
+        const covers = Number(op.covers);
+        if (!Number.isInteger(orderId) || !Number.isInteger(covers) || covers < 1 || covers > 100) throw new Error("Jumlah tamu tidak valid.");
+        const order = await loadOperableOrder(companyId, orderId);
+        if (!order || order.status !== "Open") throw new Error("Tab sudah ditutup.");
+        assertOutletAccess(session, order.warehouseId);
+        await db.update(posOrders).set({ covers }).where(and(eq(posOrders.id, orderId), eq(posOrders.companyId, companyId)));
+        revalidatePath(`/floor/${orderId}`);
+        applied += 1;
+      } else if (op.type === "removeLine") {
+        const lineId = Number(op.lineId);
+        if (!Number.isInteger(lineId)) throw new Error("Invalid remove-line action.");
+        const [row] = await db
+          .select({ line: posOrderLines, order: posOrders })
+          .from(posOrderLines)
+          .innerJoin(posOrders, eq(posOrderLines.orderId, posOrders.id))
+          .where(and(eq(posOrderLines.id, lineId), eq(posOrders.companyId, companyId)))
+          .limit(1);
+        if (!row) throw new Error("Item tidak ditemukan.");
+        if (row.line.kitchenStatus !== "New") throw new Error("Item sudah dikirim ke dapur, tidak bisa dihapus.");
+        assertOutletAccess(session, row.order.warehouseId);
+        await db.transaction(async (tx) => {
+          await tx.delete(posOrderLines).where(eq(posOrderLines.id, lineId));
+          await recomputeOpenOrderTotal(tx, row.order.id);
+        });
+        revalidatePath(`/floor/${row.order.id}`);
+        applied += 1;
+      } else if (op.type === "moveTable") {
+        const orderId = Number(op.orderId);
+        const newTableId = Number(op.newTableId);
+        if (!Number.isInteger(orderId) || !Number.isInteger(newTableId)) throw new Error("Invalid move-table action.");
+        const order = await loadOperableOrder(companyId, orderId);
+        if (!order || order.status !== "Open") throw new Error("Tab sudah ditutup.");
+        assertOutletAccess(session, order.warehouseId);
+        const [newTable] = await db.select().from(posTables).where(and(eq(posTables.id, newTableId), eq(posTables.companyId, companyId), eq(posTables.warehouseId, order.warehouseId))).limit(1);
+        if (!newTable) throw new Error("Meja tidak ditemukan.");
+        const [clash] = await db.select({ id: posOrders.id }).from(posOrders).where(and(eq(posOrders.tableId, newTableId), eq(posOrders.status, "Open"))).limit(1);
+        if (clash) throw new Error("Meja tujuan sudah dipakai.");
+        const oldTableId = order.tableId;
+        await db.transaction(async (tx) => {
+          await tx.update(posOrders).set({ tableId: newTableId }).where(eq(posOrders.id, orderId));
+          await tx.update(posTables).set({ status: "Occupied" }).where(eq(posTables.id, newTableId));
+          if (oldTableId) await recomputeTableStatus(tx, oldTableId);
+          await logAudit(tx, { companyId, userName: actorName(session), action: "POS order moved (offline sync)", detail: `${order.orderNumber} -> ${newTable.name}.` });
+        });
+        revalidatePath(`/floor/${orderId}`);
+        revalidatePath("/");
         applied += 1;
       } else if (op.type === "settleOrder") {
         const orderId = Number(op.orderId);

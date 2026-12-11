@@ -512,3 +512,16 @@ Offline Phase 1 (shell + cashier queue):
   printed, reconnect auto-synced (outbox 0, tab Completed, journal posted).
 - Test artifact: one settled sale POS-008403 (Rp 22.000) left from the verification;
   void it from Riwayat penjualan with the manager PIN, or clear it in the next DB window.
+
+
+### Offline Phase 3 continuation — remove line, pax, move table (11 Dec 2026)
+
+- Outbox now also queues `removeLine`, `setCovers` and `moveTable` from the floor
+  ticket, with server-side replay through the same validation as the online actions
+  (line still 'New', pax 1-100, target table free at the same outlet, audit on move).
+- Per-action sync results keep failed actions in the outbox while successful ones are
+  removed, so a stale action can be retried/reported without blocking the rest.
+- Still network-only (Phase 4): opening a new table/tab offline, split bill, merge
+  tabs, day close, printer-driver buffering.
+- Verified: offline remove-line queued and replayed on reconnect (outbox emptied,
+  tab returned to a cancellable state; test tab cancelled afterwards).

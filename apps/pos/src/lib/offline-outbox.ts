@@ -8,7 +8,10 @@ export type OfflineOpInput =
   | { type: "sendKitchen"; orderId: number }
   | { type: "advanceLine"; lineId: number; toStatus: "Preparing" | "Ready" }
   | { type: "ticketReady"; orderId: number }
-  | { type: "settleOrder"; orderId: number; discount: string; paymentMethod: string; depositAccountId: number };
+  | { type: "settleOrder"; orderId: number; discount: string; paymentMethod: string; depositAccountId: number }
+  | { type: "setCovers"; orderId: number; covers: number }
+  | { type: "removeLine"; lineId: number }
+  | { type: "moveTable"; orderId: number; newTableId: number };
 
 export type OfflineOp = OfflineOpInput & { id: string };
 

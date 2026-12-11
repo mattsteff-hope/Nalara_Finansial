@@ -79,11 +79,18 @@ function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOptio
   );
 }
 
-function RemoveLineButton({ lineId }: { lineId: number }) {
+function RemoveLineButton({ lineId, orderId }: { lineId: number; orderId: number }) {
   const { t } = useLanguage();
   const [, formAction, pending] = useActionState<PosFormState, FormData>(removeLineFromOrderAction, undefined);
   return (
-    <form action={formAction}>
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        pushOfflineOp({ type: "removeLine", lineId });
+      }}
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <Button type="submit" size="sm" variant="outline" disabled={pending} className="size-7 p-0">
         {pending ? "…" : "✕"}
@@ -228,7 +235,17 @@ export function FloorTicket({
             {order.orderLabel ? ` · ${order.orderLabel}` : ""}
           </h1>
           <p className="text-xs text-muted-foreground">{outletName}</p>
-          <form action={coversAction} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <form
+            action={coversAction}
+            className="mt-2 flex flex-wrap items-center gap-2 text-xs"
+            onSubmit={(event) => {
+              if (navigator.onLine) return;
+              event.preventDefault();
+              const covers = Number(new FormData(event.currentTarget).get("covers"));
+              if (!Number.isInteger(covers) || covers < 1) return;
+              pushOfflineOp({ type: "setCovers", orderId: order.id, covers });
+            }}
+          >
             <input type="hidden" name="orderId" value={order.id} />
             <Label htmlFor="covers" className="text-xs">Guests (pax)</Label>
             <Input id="covers" name="covers" type="number" min={1} max={100} defaultValue={covers ?? ""} required className="h-8 w-20" />
@@ -301,7 +318,7 @@ export function FloorTicket({
                     </span>
                   </label>
                   <span className="w-20 shrink-0 text-right font-medium">{formatCents(line.amountCents)}</span>
-                  {line.kitchenStatus === "New" && <RemoveLineButton lineId={line.id} />}
+                  {line.kitchenStatus === "New" && <RemoveLineButton lineId={line.id} orderId={order.id} />}
                   {line.kitchenStatus === "Ready" && <MarkServedButton lineId={line.id} />}
                 </div>
               ))}
@@ -334,7 +351,17 @@ export function FloorTicket({
           {splitState?.error && <p className="text-sm text-destructive">{splitState.error}</p>}
 
           {order.tableId !== null && availableTables.length > 0 && (
-            <form action={moveAction} className="flex items-center gap-2 border-t border-border pt-2">
+            <form
+              action={moveAction}
+              className="flex items-center gap-2 border-t border-border pt-2"
+              onSubmit={(event) => {
+                if (navigator.onLine) return;
+                const newTableId = Number(new FormData(event.currentTarget).get("newTableId"));
+                if (!Number.isInteger(newTableId)) return;
+                event.preventDefault();
+                pushOfflineOp({ type: "moveTable", orderId: order.id, newTableId });
+              }}
+            >
               <input type="hidden" name="orderId" value={order.id} />
               <Select name="newTableId" defaultValue="" required className="flex-1">
                 <option value="" disabled>
