@@ -34,6 +34,8 @@ export function PosChrome({
   canReports,
   userName,
   userRole,
+  pageTitle,
+  pageSubtitle,
   children,
 }: {
   todaysSalesFormatted: string;
@@ -46,6 +48,8 @@ export function PosChrome({
   canReports: boolean;
   userName: string | null;
   userRole: string;
+  pageTitle?: string;
+  pageSubtitle?: string;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -56,6 +60,7 @@ export function PosChrome({
   const currentTab = searchParams.get("tab") ?? "terminal";
   const outletName = outlets.find((outlet) => outlet.id === currentOutletId)?.name ?? "";
 
+  const dashboardLink = { key: "dashboard", label: "Dasbor pemilik", href: `/dashboard?outlet=${currentOutletId}` };
   const tabLinks = [
     { key: "terminal", label: "Kasir", href: "/" },
     { key: "floor", label: "Lantai & pesanan", href: "/?tab=floor" },
@@ -90,6 +95,12 @@ export function PosChrome({
       </Link>
       <p className="mb-1 mt-7 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#8E8477]">Operasional</p>
       <nav className="flex flex-col gap-0.5">
+        {canReports && (
+          <Link href={dashboardLink.href} onClick={() => setMenuOpen(false)} className={linkClass(isPathActive(dashboardLink.href))}>
+            <span className="w-4 text-center text-xs opacity-80" aria-hidden>▦</span>
+            {dashboardLink.label}
+          </Link>
+        )}
         {tabLinks.map((link, index) => (
           <Link
             key={link.key}
@@ -148,8 +159,8 @@ export function PosChrome({
               ☰
             </button>
             <div className="min-w-0">
-              <h1 className="truncate font-heading text-lg leading-tight">{outletName || "Nalara POS"}</h1>
-              <p className="text-[11px] text-[#8B8272] dark:text-[#C9BDAC]">{outletName ? `${outletName} · IDR` : t("pos.pageSubtitle")}</p>
+              <h1 className="truncate font-heading text-lg leading-tight">{pageTitle ?? (outletName || "Nalara POS")}</h1>
+              <p className="text-[11px] text-[#8B8272] dark:text-[#C9BDAC]">{pageSubtitle ?? (outletName ? `${outletName} · IDR` : t("pos.pageSubtitle"))}</p>
             </div>
             {showSwitcher && (
               <Select

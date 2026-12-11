@@ -1,0 +1,15 @@
+﻿import { chromium } from "@playwright/test";
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+await page.goto("https://pos.nalarafinansial.com/login", { waitUntil: "networkidle", timeout: 60000 });
+await page.fill("#email", process.env.TEST_EMAIL);
+await page.fill("#password", process.env.TEST_PASSWORD);
+await page.click("button[type=submit]");
+await page.waitForTimeout(12000);
+await page.goto("https://pos.nalarafinansial.com/", { waitUntil: "networkidle", timeout: 90000 });
+await page.waitForTimeout(3500);
+const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+console.log("categories:", ["Ayam","Bebek","Daging Sapi","Ikan Nila","Udang","Pelengkap","Snack","Chilli Pan Mee","Nasi & Mie","Nasi Liwet"].filter((c) => text.includes(c)).join(" | "));
+console.log("sample items:", ["Ayam Goreng","Nasi Goreng Jawa","Soto Lamongan","Mendoan","Chilli Pan Mee Komplit","Nasi Liwet Tampah Premium"].filter((i) => text.includes(i)).length);
+await page.screenshot({ path: "C:/Users/Matthew/Downloads/HoReCa System/docs/screenshots/cloudflare/p13-01-real-menu-terminal.png", fullPage: true });
+await browser.close();
