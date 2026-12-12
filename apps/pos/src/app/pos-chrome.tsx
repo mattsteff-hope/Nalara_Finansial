@@ -33,6 +33,7 @@ export function PosChrome({
   canOperate,
   canInventory,
   canReports,
+  canCashier,
   userName,
   userRole,
   pageTitle,
@@ -47,6 +48,7 @@ export function PosChrome({
   canOperate: boolean;
   canInventory: boolean;
   canReports: boolean;
+  canCashier?: boolean;
   userName: string | null;
   userRole: string;
   pageTitle?: string;
@@ -63,15 +65,15 @@ export function PosChrome({
 
   const dashboardLink = { key: "dashboard", label: "Dasbor pemilik", href: `/dashboard?outlet=${currentOutletId}` };
   const tabLinks = [
-    { key: "terminal", label: "Kasir", href: "/?tab=terminal" },
+    ...(canCashier !== false ? [{ key: "terminal", label: "Kasir", href: "/?tab=terminal" }] : []),
     { key: "floor", label: "Lantai & pesanan", href: "/?tab=floor" },
     ...(canOperate && canManageForSetup(canInventory) ? [{ key: "setup", label: "Pengaturan", href: "/?tab=setup" }] : []),
     ...(canOperate && canManageForSetup(canInventory) ? [{ key: "menu", label: "Menu & meja", href: "/?tab=menu" }] : []),
-    { key: "history", label: "Riwayat penjualan", href: "/?tab=history" },
+    ...(canCashier !== false ? [{ key: "history", label: "Riwayat penjualan", href: "/?tab=history" }] : []),
   ];
   const operationLinks = [
     ...(canViewKitchen ? [{ label: "Layar dapur", href: "/kitchen" }] : []),
-    ...(canOperate ? [{ label: "Shift kasir", href: `/shift?outlet=${currentOutletId}` }] : []),
+    ...(canOperate && canCashier !== false ? [{ label: "Shift kasir", href: `/shift?outlet=${currentOutletId}` }] : []),
     ...(canReports ? [{ label: "Tutup hari", href: `/closing?outlet=${currentOutletId}` }] : []),
     ...(canReports ? [{ label: "Manajer", href: `/manager?outlet=${currentOutletId}` }] : []),
     ...(canReports ? [{ label: "Laporan", href: `/reports?outlet=${currentOutletId}` }] : []),
@@ -177,9 +179,11 @@ export function PosChrome({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-black/10 bg-[#FFFDF8] px-3 py-1 text-[10px] font-semibold text-[#5F5951] dark:border-white/15 dark:bg-[#2A241D] dark:text-[#C9BDAC] sm:inline">
-              Hari ini · {todaysSalesFormatted}
-            </span>
+            {todaysSalesFormatted && (
+              <span className="hidden rounded-full border border-black/10 bg-[#FFFDF8] px-3 py-1 text-[10px] font-semibold text-[#5F5951] dark:border-white/15 dark:bg-[#2A241D] dark:text-[#C9BDAC] sm:inline">
+                Hari ini · {todaysSalesFormatted}
+              </span>
+            )}
             <ThemeToggle />
             {canViewKitchen && (
               <Link href="/kitchen" className="rounded-full bg-[#B24A2F] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-[#9C3F28]">

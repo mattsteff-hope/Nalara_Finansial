@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { db } from "@nalara/db";
 import { inventoryItems, inventoryStock, posCategories, posMenuItems, posOrderLines, posOrders, posShifts, warehouses } from "@nalara/db/schema";
-import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay } from "@nalara/auth";
+import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { getManagerOverview, getDayClose, todayInBusinessTimeZone, rangeStart } from "@/lib/pos-reports";
 import { PosChrome } from "../pos-chrome";
@@ -44,7 +44,7 @@ export default async function OwnerDashboardPage({
   const session = await requireSession();
   const companyId = session.user.companyId;
   if (!companyId) redirect("/");
-  if (!canManagePosSetup(session.user.role)) redirect("/");
+  if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
   const params = await searchParams;
   const outlets = await db

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { posOrders, posShifts, warehouses } from "@nalara/db/schema";
-import { requireSession, canOperatePos } from "@nalara/auth";
+import { requireSession, canOperatePos, isManagerRole } from "@nalara/auth";
 import { ShiftWorkspace, type ShiftRow } from "./shift-workspace";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ export default async function ShiftPage({
 }) {
   const session = await requireSession();
   if (!canOperatePos(session.user.role)) redirect("/");
+  if (isManagerRole(session.user.role)) redirect("/?tab=floor");
   const companyId = session.user.companyId;
   if (!companyId) redirect("/");
 

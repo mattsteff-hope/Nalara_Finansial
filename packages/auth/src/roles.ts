@@ -44,6 +44,7 @@ export const ROLES = {
   VIEWER: "Viewer",
   WAITER: "Waiter",
   KITCHEN: "Kitchen",
+  MANAGER: "Manager",
   NALARA_PLATFORM_ADMIN: "Nalara Platform Admin",
 } as const;
 
@@ -57,4 +58,5 @@ export const INVITABLE_ROLES: Role[] = [
   ROLES.VIEWER,
   ROLES.WAITER,
   ROLES.KITCHEN,
+  ROLES.MANAGER,
 ];

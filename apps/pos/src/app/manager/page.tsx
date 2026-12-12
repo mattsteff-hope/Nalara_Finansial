@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { warehouses } from "@nalara/db/schema";
-import { isKitchenOnlyRole, requireSession } from "@nalara/auth";
+import { isKitchenOnlyRole, requireSession, canViewOwnerDashboard } from "@nalara/auth";
 import { getManagerOverview, listRecentDayCloses } from "@/lib/pos-reports";
 import { ManagerWorkspace } from "./manager-workspace";
 
@@ -18,6 +18,7 @@ export default async function ManagerPage({ searchParams }: PageProps<"/manager"
     );
   }
   if (isKitchenOnlyRole(session.user.role)) redirect("/kitchen");
+  if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
   const allOutlets = await db
     .select({ id: warehouses.id, name: warehouses.name })

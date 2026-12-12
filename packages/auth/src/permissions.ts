@@ -49,7 +49,7 @@ export async function requireAccountingApprove() {
  * wrapping the pure predicates in pos-access.ts. See that file's header
  * comment for the four tiers.
  */
-export { canOperatePos, canManagePosSetup, canViewKitchenDisplay, canAdvanceKitchenTicket, isKitchenOnlyRole, isOutletScopedRole } from "./pos-access";
+export { canOperatePos, canManagePosSetup, canViewKitchenDisplay, canAdvanceKitchenTicket, isKitchenOnlyRole, isOutletScopedRole, canViewOwnerDashboard, canManageInventory, canManageStaffPins, isManagerRole } from "./pos-access";
 
 /** Redirects to /login if there's no session, throws if the role can't operate the Terminal/Floor (open a table, add/send lines, settle a bill). */
 export async function requirePosOperate() {

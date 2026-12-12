@@ -14,7 +14,7 @@ import {
   vendors,
   warehouses,
 } from "@nalara/db/schema";
-import { isKitchenOnlyRole } from "@nalara/auth";
+import { isKitchenOnlyRole, canManageInventory } from "@nalara/auth";
 import { requireSession } from "@nalara/auth";
 import { InventoryWorkspace } from "./inventory-workspace";
 
@@ -32,6 +32,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
   if (isKitchenOnlyRole(session.user.role)) {
     redirect("/kitchen");
   }
+  if (!canManageInventory(session.user.role)) redirect("/?tab=floor");
 
   const allOutlets = await db
     .select({ id: warehouses.id, name: warehouses.name })

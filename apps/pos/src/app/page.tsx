@@ -14,7 +14,7 @@ import {
   users,
   warehouses,
 } from "@nalara/db/schema";
-import { requireSession, canApproveAccounting, canOperatePos, canManagePosSetup, canViewKitchenDisplay, isKitchenOnlyRole, isOutletScopedRole } from "@nalara/auth";
+import { requireSession, canApproveAccounting, canOperatePos, canManagePosSetup, canViewKitchenDisplay, isKitchenOnlyRole, isOutletScopedRole, canViewOwnerDashboard, canManageInventory, isManagerRole } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { getPosSettings } from "@/lib/pos-settings";
 import { PosChrome, PosNotLinked, PosOutletUnassigned, PosNoOutlets } from "./pos-chrome";
@@ -72,7 +72,12 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   // manage the restaurant; the till is one click away via "Kasir" (?tab=terminal).
   if (canManagePosSetup(session.user.role) && params.tab === undefined) {
     const requestedOutlet = Number(params.outlet);
-    redirect(`/dashboard${Number.isInteger(requestedOutlet) && requestedOutlet > 0 ? `?outlet=${requestedOutlet}` : ""}`);
+    const requestedOutletQuery = Number.isInteger(requestedOutlet) && requestedOutlet > 0 ? `?outlet=${requestedOutlet}` : "";
+    if (canViewOwnerDashboard(session.user.role)) redirect(`/dashboard${requestedOutletQuery}`);
+    if (isManagerRole(session.user.role)) redirect(`/?tab=floor${requestedOutletQuery ? `&${requestedOutletQuery.slice(1)}` : ""}`);
+  }
+  if (isManagerRole(session.user.role) && (params.tab === "history" || params.tab === "terminal")) {
+    redirect(`/?tab=floor${params.outlet ? `&outlet=${params.outlet}` : ""}`);
   }
   const requestedOutletId = Number(params.outlet);
 
@@ -244,9 +249,10 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   return (
     <main className="flex flex-1 flex-col gap-6">
       <PosChrome
-          canInventory={canManagePosSetup(session.user.role)}
-          canReports={canManagePosSetup(session.user.role)}
-        todaysSalesFormatted={formatCents(todaysSalesCents)}
+          canInventory={canManageInventory(session.user.role)}
+          canReports={canViewOwnerDashboard(session.user.role)}
+        canCashier={canOperatePos(session.user.role) && !isManagerRole(session.user.role)}
+        todaysSalesFormatted={canViewOwnerDashboard(session.user.role) ? formatCents(todaysSalesCents) : ""}
         outlets={allOutlets}
         currentOutletId={warehouseId}
         showSwitcher={!outletScoped && allOutlets.length > 1}

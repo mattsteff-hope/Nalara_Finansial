@@ -33,10 +33,10 @@ import { ROLES, type Role } from "./roles";
  * what it's allowed to do.
  */
 
-const OPERATE_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.WAITER];
-const MANAGE_SETUP_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER];
-const VIEW_KITCHEN_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.WAITER, ROLES.KITCHEN];
-const ADVANCE_TICKET_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.KITCHEN];
+const OPERATE_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.WAITER, ROLES.MANAGER];
+const MANAGE_SETUP_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.MANAGER];
+const VIEW_KITCHEN_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.WAITER, ROLES.KITCHEN, ROLES.MANAGER];
+const ADVANCE_TICKET_ROLES: Role[] = [ROLES.CLIENT_ADMIN, ROLES.ACCOUNTANT, ROLES.BOOKKEEPER, ROLES.KITCHEN, ROLES.MANAGER];
 
 export function canOperatePos(role: string | null | undefined): boolean {
   return OPERATE_ROLES.includes(role as Role);
@@ -73,4 +73,29 @@ export function isKitchenOnlyRole(role: string | null | undefined): boolean {
  */
 export function isOutletScopedRole(role: string | null | undefined): boolean {
   return role === ROLES.WAITER || role === ROLES.KITCHEN;
+}
+
+/**
+ * Owner-only financial visibility. Total sales, margins, the owner
+ * dashboard, manager overview, reports and day close are only for the
+ * owner (Client Admin). A Manager role covers floor, kitchen and stock
+ * operations but must never see aggregate sales or margins.
+ */
+export function canViewOwnerDashboard(role: string | null | undefined): boolean {
+  return role === ROLES.CLIENT_ADMIN;
+}
+
+/** Stock/inventory screens: owner plus the operational manager. */
+export function canManageInventory(role: string | null | undefined): boolean {
+  return role === ROLES.CLIENT_ADMIN || role === ROLES.MANAGER;
+}
+
+/** Setting staff PINs: owner plus the operational manager. */
+export function canManageStaffPins(role: string | null | undefined): boolean {
+  return role === ROLES.CLIENT_ADMIN || role === ROLES.MANAGER;
+}
+
+/** Operational manager: floor, kitchen, stock — no cashier/financial screens. */
+export function isManagerRole(role: string | null | undefined): boolean {
+  return role === ROLES.MANAGER;
 }
