@@ -665,12 +665,16 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 const STORAGE_KEY = "nalara-lang";
 
+// Brand Book Vol. 02, "The Ledger Edition," Governance Sec. 06: "Bahasa
+// Indonesia first. English is always one click away." Indonesian is
+// the app-wide default; a visitor's own saved choice (via the EN/ID
+// toggle) always wins once read from localStorage below.
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en");
+  const [lang, setLangState] = useState<Lang>("id");
 
   // Read the saved preference after mount only, so the server-rendered
-  // markup (always English) matches the client's first render and React
-  // doesn't hydration-mismatch.
+  // markup (always Indonesian, the default above) matches the client's
+  // first render and React doesn't hydration-mismatch.
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "id") setLangState(stored);
