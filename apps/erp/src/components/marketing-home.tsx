@@ -808,7 +808,7 @@ function Footer() {
 }
 
 /* ── Page ── */
-export default function MarketingHome() {
+export function MarketingHome() {
   const [picker, setPicker] = useState<PickerMode | null>(null);
   const openLogin = () => setPicker("login");
   const openSignup = () => setPicker("signup");
