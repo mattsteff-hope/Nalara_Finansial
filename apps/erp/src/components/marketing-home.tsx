@@ -10,8 +10,19 @@
  * The corporate site's own "Log In" / "Sign Up" used a purely cosmetic
  * modal with a no-op submit handler ("Placeholder: will connect to auth
  * backend later") — since this app already has a real, working auth
- * backend, those buttons now navigate straight to the real /login and
- * /signup pages instead.
+ * backend, those buttons now open a lightweight product picker (this
+ * page is meant to serve the shared nalarafinansial.com apex, which
+ * fronts two separate products — ERP and POS — each with its own
+ * subdomain and its own /login, /signup) instead of the old no-op.
+ *
+ * 2026-12-15 update: added an explicit Products section (the two
+ * shipped products, ERP and POS, each routing to its own subdomain)
+ * and a Roadmap section (planned-but-unbuilt verticals, clearly
+ * labeled as not yet available — per the brand's own Integrity
+ * pillar, this page shouldn't claim more than what's actually live).
+ * Sign Up / Log In now open <ProductPicker /> instead of navigating
+ * straight into this app's own /signup — this page can be the front
+ * door for POS signups too, not just ERP ones.
  *
  * Content, layout, and animation are otherwise kept faithful to the
  * corporate site's design. Colors are intentionally literal brand hex
@@ -21,7 +32,6 @@
  * light/dark preference — the dashboard's dark mode has no bearing here.
  */
 
-import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import {
@@ -30,13 +40,16 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardList,
+  Clock,
   CreditCard,
   DollarSign,
+  LayoutGrid,
   Menu,
   PieChart,
   Shield,
   TrendingDown,
   TrendingUp,
+  UtensilsCrossed,
   X,
   Check,
 } from "lucide-react";
@@ -67,8 +80,116 @@ function FadeIn({
   );
 }
 
+/* ── Product picker ──
+ * Sign Up / Log In both land here first: this page fronts two
+ * separate products on two separate subdomains, so a bare "Sign Up"
+ * button can't know which app to send someone into. Full-page <a>
+ * links (not router.push) since erp./pos. are a different origin from
+ * wherever this page itself ends up deployed.
+ */
+type PickerMode = "signup" | "login";
+
+const PRODUCT_DESTINATIONS = [
+  {
+    key: "erp",
+    name: "Nalara ERP",
+    tagline: "Run the office — accounting, budgeting, AP/AR, tax",
+    icon: LayoutGrid,
+    host: "erp.nalarafinansial.com",
+  },
+  {
+    key: "pos",
+    name: "Nalara POS",
+    tagline: "Run the floor — tables, kitchen display, menu, loyalty",
+    icon: UtensilsCrossed,
+    host: "pos.nalarafinansial.com",
+  },
+] as const;
+
+function ProductPicker({ mode, onClose }: { mode: PickerMode; onClose: () => void }) {
+  const title = mode === "signup" ? "Which product is this for?" : "Where do you want to log in?";
+  const sub =
+    mode === "signup"
+      ? "Nalara Finansial is two products sharing one ledger. Pick the one that matches your business."
+      : "Pick the product your account lives in.";
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        key="picker-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F0F13]/60 px-5 backdrop-blur-sm"
+        onClick={onClose}
+      >
+        <motion.div
+          key="picker-panel"
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 10, scale: 0.98 }}
+          transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md rounded-2xl bg-[#F6F1E7] p-7 shadow-2xl sm:p-8"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="font-heading text-xl font-bold text-[#1C2B4A]">{title}</h3>
+              <p className="mt-1.5 text-[13.5px] leading-[1.6] text-[#0F0F13]/55">{sub}</p>
+            </div>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#1C2B4A]/50 transition-colors hover:bg-[#1C2B4A]/[0.06] hover:text-[#1C2B4A]"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-3">
+            {PRODUCT_DESTINATIONS.map((p) => (
+              <a
+                key={p.key}
+                href={`https://${p.host}/${mode}`}
+                className="group flex items-center gap-4 rounded-xl border border-[#1C2B4A]/[0.08] bg-white p-4 text-left transition-all hover:border-[#C89B3C]/40 hover:shadow-[0_2px_16px_rgba(28,43,74,0.08)]"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#1C2B4A]/[0.06] text-[#1C2B4A]">
+                  <p.icon className="h-5 w-5" strokeWidth={1.8} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-heading text-[15px] font-semibold text-[#1C2B4A]">{p.name}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-[1.5] text-[#0F0F13]/50">{p.tagline}</p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#1C2B4A]/30 transition-transform group-hover:translate-x-0.5 group-hover:text-[#C89B3C]" />
+              </a>
+            ))}
+          </div>
+
+          <p className="mt-5 text-center text-[12px] text-[#0F0F13]/40">
+            Running both? {mode === "signup" ? "Create a company in each" : "Log in to each separately"} — they
+            share one chart of accounts behind the scenes.
+          </p>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
 /* ── Navbar ── */
 const NAV_LINKS = [
+  { label: "Products", href: "#products" },
   { label: "Solutions", href: "#solutions" },
   { label: "Pillars", href: "#pillars" },
   { label: "About", href: "#about" },
@@ -184,9 +305,6 @@ function Navbar({ onLogin, onSignup }: { onLogin: () => void; onSignup: () => vo
 }
 
 /* ── Hero ── */
-// The hero only ever triggers signup — its "Login" copy (below) is plain
-// text, not a control, so `onLogin` isn't wired here (Navbar and
-// CtaSection both do wire it to a real login trigger).
 function HeroSection({ onSignup }: { onLogin: () => void; onSignup: () => void }) {
   return (
     <section className="relative flex min-h-screen items-center overflow-hidden bg-[#1C2B4A]">
@@ -251,10 +369,10 @@ function HeroSection({ onSignup }: { onLogin: () => void; onSignup: () => void }
                 <ArrowRight className="h-4 w-4" />
               </button>
               <a
-                href="#solutions"
+                href="#products"
                 className="btn-outline-light inline-flex items-center gap-2 rounded-lg px-7 py-3 text-[15px] font-medium"
               >
-                Explore Solutions
+                See Products
               </a>
             </motion.div>
           </div>
@@ -342,6 +460,151 @@ function HeroSection({ onSignup }: { onLogin: () => void; onSignup: () => void }
             <ChevronDown className="h-5 w-5 text-[#F6F1E7]/30" />
           </motion.div>
         </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/* ── Products (shipped) + Roadmap (planned) ──
+ * This is the section that actually answers "what do I sign up for":
+ * two real, live products, each on its own subdomain, plus an
+ * honestly-labeled roadmap of what's built next. Nothing here is
+ * clickable unless it's actually shipped — see the brand's own
+ * Integrity pillar below.
+ */
+const PRODUCTS = [
+  {
+    key: "erp",
+    name: "Nalara ERP",
+    tag: "For the office",
+    desc: "The core ledger: chart of accounts, journal entries, AP/AR, budgeting, fixed assets, and Indonesian tax (PPN, PPh 21/23/25/29, PP 23/2018). Every other product posts into this same ledger.",
+    bullets: ["General ledger & journal entries", "Budgeting & cash flow", "AP, AR & invoicing", "PSAK-structured chart of accounts"],
+    icon: LayoutGrid,
+    host: "erp.nalarafinansial.com",
+  },
+  {
+    key: "pos",
+    name: "Nalara POS",
+    tag: "For the floor",
+    desc: "A real point-of-sale for restaurants, cafés, and warungs — table and floor management, a live kitchen display, menu and loyalty — and every sale posts straight into the same books as the ERP.",
+    bullets: ["Floor & table management", "Kitchen display system", "Menu, loyalty & delivery sync", "One ledger shared with ERP"],
+    icon: UtensilsCrossed,
+    host: "pos.nalarafinansial.com",
+  },
+] as const;
+
+const ROADMAP = [
+  {
+    name: "Service Industry",
+    status: "Next up",
+    desc: "Milestone/progress billing, timesheets, and PPh 23 withholding-credit tracking for consultants, workshops, and field services.",
+  },
+  {
+    name: "Trading / Selling Products",
+    status: "Planned",
+    desc: "Enhanced purchasing, inventory, landed cost, and marketplace sync for businesses built around moving goods.",
+  },
+  {
+    name: "Manufacturing",
+    status: "Planned",
+    desc: "Bill of materials, work orders, and WIP valuation inside the same ERP core.",
+  },
+  {
+    name: "Company Group",
+    status: "Planned",
+    desc: "One combined view across several companies — ERP and POS alike — for owners running more than one business.",
+  },
+] as const;
+
+function ProductsSection({ onSignup }: { onSignup: () => void }) {
+  return (
+    <section id="products" className="bg-white py-24 sm:py-28 lg:py-32">
+      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+        <FadeIn className="mx-auto max-w-2xl text-center">
+          <span className="mb-4 inline-block text-[12px] font-semibold tracking-[0.12em] text-[#C89B3C] uppercase">
+            Products
+          </span>
+          <h2 className="font-heading text-[clamp(1.75rem,3.5vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#1C2B4A]">
+            Two products, one shared ledger
+          </h2>
+          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-[1.7] text-[#0F0F13]/50">
+            Run one, or run both — every sale and every entry lands in the same set of books.
+          </p>
+        </FadeIn>
+
+        <div className="mt-14 grid gap-6 lg:mt-16 lg:grid-cols-2">
+          {PRODUCTS.map((p, i) => (
+            <FadeIn key={p.key} delay={i * 0.08}>
+              <div className="flex h-full flex-col rounded-2xl border border-[#1C2B4A]/[0.08] bg-[#F6F1E7] p-7 sm:p-8">
+                <div className="flex items-center justify-between">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#1C2B4A] text-[#F6F1E7]">
+                    <p.icon className="h-6 w-6" strokeWidth={1.8} />
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/20 bg-emerald-50 px-3 py-1 text-[11px] font-semibold tracking-wide text-emerald-700 uppercase">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live
+                  </span>
+                </div>
+                <h3 className="mt-6 font-heading text-xl font-bold text-[#1C2B4A] sm:text-2xl">{p.name}</h3>
+                <p className="mt-1 text-[13px] font-medium text-[#C89B3C]">{p.tag}</p>
+                <p className="mt-4 text-[14.5px] leading-[1.7] text-[#0F0F13]/55">{p.desc}</p>
+                <ul className="mt-5 space-y-2">
+                  {p.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2.5 text-[13.5px] text-[#0F0F13]/60">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#C89B3C]" strokeWidth={2.5} />
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-7 flex flex-wrap items-center gap-4 border-t border-[#1C2B4A]/[0.06] pt-6">
+                  <button
+                    onClick={onSignup}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1C2B4A] px-5 py-2.5 text-[13.5px] font-semibold text-[#F6F1E7] transition-colors hover:bg-[#16223b]"
+                  >
+                    Sign up for {p.key === "erp" ? "ERP" : "POS"}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="text-[12px] text-[#0F0F13]/35">{p.host}</span>
+                </div>
+              </div>
+            </FadeIn>
+          ))}
+        </div>
+
+        {/* Roadmap */}
+        <FadeIn delay={0.15} className="mx-auto mt-20 max-w-2xl text-center lg:mt-24">
+          <span className="mb-4 inline-flex items-center gap-2 text-[12px] font-semibold tracking-[0.12em] text-[#1C2B4A]/50 uppercase">
+            <Clock className="h-3.5 w-3.5" />
+            Roadmap — not yet available
+          </span>
+          <h3 className="font-heading text-xl font-bold text-[#1C2B4A] sm:text-2xl">
+            Built the same way, one industry at a time
+          </h3>
+          <p className="mx-auto mt-3 max-w-md text-[14px] leading-[1.7] text-[#0F0F13]/45">
+            Every new module plugs into the same core ledger above — none of this is live yet, so
+            it isn&apos;t something you can sign up for today.
+          </p>
+        </FadeIn>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {ROADMAP.map((r, i) => (
+            <FadeIn key={r.name} delay={0.2 + i * 0.06}>
+              <div className="h-full rounded-xl border border-dashed border-[#1C2B4A]/15 bg-[#F6F1E7]/60 p-5">
+                <span
+                  className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
+                    r.status === "Next up"
+                      ? "bg-[#C89B3C]/15 text-[#8a6b24]"
+                      : "bg-[#1C2B4A]/[0.06] text-[#1C2B4A]/55"
+                  }`}
+                >
+                  {r.status}
+                </span>
+                <p className="mt-3 font-heading text-[15px] font-semibold text-[#1C2B4A]">{r.name}</p>
+                <p className="mt-2 text-[12.5px] leading-[1.6] text-[#0F0F13]/45">{r.desc}</p>
+              </div>
+            </FadeIn>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -507,8 +770,8 @@ function PillarsSection() {
 
 /* ── Stats ── */
 const STATS = [
-  { value: "64M+", label: "UMKM in Indonesia" },
-  { value: "3", label: "Core Product Pillars" },
+  { value: "60M+", label: "UMKM in Indonesia" },
+  { value: "2", label: "Products Live Today" },
   { value: "2026", label: "Year Founded" },
   { value: "100%", label: "Indonesian-Built" },
 ];
@@ -643,15 +906,8 @@ function CtaSection({ onLogin, onSignup }: { onLogin: () => void; onSignup: () =
 /* ── Footer ── */
 const FOOTER_COLS = [
   {
-    title: "Product",
-    links: [
-      "Bookkeeping",
-      "Cash Flow Forecasting",
-      "Expense Tracking",
-      "Financial Reports",
-      "Invoice Management",
-      "ERP Integration",
-    ],
+    title: "Products",
+    links: ["Nalara ERP — live", "Nalara POS — live", "Service Industry — next", "Trading — planned", "Manufacturing — planned"],
   },
   { title: "Company", links: ["About Us", "Careers", "Blog", "Press", "Partners"] },
   { title: "Resources", links: ["Help Center", "Documentation", "API Reference", "Community", "Status"] },
@@ -711,15 +967,16 @@ function Footer() {
 
 /* ── Page ── */
 export function MarketingHome() {
-  const router = useRouter();
-  const openLogin = () => router.push("/login");
-  const openSignup = () => router.push("/signup");
+  const [picker, setPicker] = useState<PickerMode | null>(null);
+  const openLogin = () => setPicker("login");
+  const openSignup = () => setPicker("signup");
 
   return (
     <div className="min-h-screen">
       <Navbar onLogin={openLogin} onSignup={openSignup} />
       <main>
         <HeroSection onLogin={openLogin} onSignup={openSignup} />
+        <ProductsSection onSignup={openSignup} />
         <SolutionsSection />
         <PillarsSection />
         <StatsSection />
@@ -727,6 +984,7 @@ export function MarketingHome() {
         <CtaSection onLogin={openLogin} onSignup={openSignup} />
       </main>
       <Footer />
+      {picker && <ProductPicker mode={picker} onClose={() => setPicker(null)} />}
     </div>
   );
 }
