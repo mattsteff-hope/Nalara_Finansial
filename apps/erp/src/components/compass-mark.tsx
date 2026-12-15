@@ -1,46 +1,83 @@
-import Image from "next/image";
-
 /**
- * Nalara Finansial's compass mark + wordmark (Phase 8, "same site,
- * different path" — ported from the corporate marketing site's
- * NalaraFinansial_ERP repo so the marketing homepage and the member
- * dashboard share one visual brand identity). Plain functional
- * components with no client-only hooks, so usable from either a Server
- * or Client Component.
+ * Nalara Finansial's Compass Mark — "A ring that holds. A needle that
+ * moves." (Brand Book Vol. 02, "The Ledger Edition," §07 The Compass
+ * Mark). A stable ring, open at the top — financial stability with
+ * somewhere to go — and a needle in Warm Amber Gold / Sunlit Ochre that
+ * passes through the gap, pointing beyond the ring. The pivot at its
+ * base is Deep Spruce (light) / Mist White (dark): sound judgment at
+ * the centre of the system.
+ *
+ * Replaces the old PNG-based mark (Brand Bible v2.0, Phase 8 port) now
+ * that Vol. 02 ratifies a real mark-in-use spec, including a proper
+ * dark-mode variant, which the old Bible never had. Drawn as inline SVG
+ * (not a raster asset) so it stays crisp from a 24px favicon to a large
+ * hero mark, and so light/dark can be pure CSS/props rather than a
+ * `filter: invert()` hack.
+ *
+ * Rules from the brand book (§07 "Mark in use"): never close the top
+ * gap, never stretch the mark (always scale proportionally), never add
+ * shadows, never alter FINANSIAL's letter-spacing in the wordmark, and
+ * never rotate or separate the mark and wordmark independently. Clear
+ * space on all sides should equal the needle's height; minimum size is
+ * 24px digital / 10mm print — below that, use the mark alone, no
+ * wordmark.
  */
 type CompassVariant = "primary" | "reversed" | "mono";
 
-const FILTER_BY_VARIANT: Record<CompassVariant, string> = {
-  primary: "none",
-  reversed: "brightness(0) invert(1)",
-  mono: "brightness(0)",
+const RING_COLOR: Record<CompassVariant, string> = {
+  primary: "#165B49", // Spruce Jade
+  reversed: "#2AA382", // Luminous Jade
+  mono: "currentColor",
 };
 
+const NEEDLE_COLOR: Record<CompassVariant, string> = {
+  primary: "#C88A2E", // Warm Amber Gold
+  reversed: "#E0A343", // Sunlit Ochre
+  mono: "currentColor",
+};
+
+const PIVOT_COLOR: Record<CompassVariant, string> = {
+  primary: "#0F4335", // Deep Spruce
+  reversed: "#EDF3F0", // Mist White
+  mono: "currentColor",
+};
+
+/** The ring is drawn as a thick, round-capped arc with a gap centered
+ * at the top (12 o'clock): never close that gap, per the brand book. */
+const RING_PATH = "M 64.08,25.98 A 32,32 0 1 1 35.92,25.98";
+/** The needle: a teardrop whose point passes up through the ring's gap
+ * and whose rounded base sits inside the ring, above the pivot. */
+const NEEDLE_PATH =
+  "M 50,16 C 59,32 67,48 67,60 C 67,71 59.5,78 50,78 C 40.5,78 33,71 33,60 C 33,48 41,32 50,16 Z";
+
 export function CompassMark({
-  size = 48,
+  size = 40,
   className = "",
   variant = "primary",
-  priority = false,
+  priority: _priority,
 }: {
   size?: number;
   className?: string;
   variant?: CompassVariant;
-  /** Set on the one instance that renders above the fold (e.g. the site header) so Next.js preloads it instead of flagging it as an unoptimized LCP image. */
+  /** No-op, kept so call sites written against the old next/image-based
+   * mark (which needed `priority` for LCP preloading) don't need an
+   * edit — inline SVG has no such loading concern. */
   priority?: boolean;
 }) {
   return (
-    <Image
-      src="/compass-mark-primary.png"
-      alt="Nalara Finansial compass mark"
+    <svg
       width={size}
       height={size}
-      priority={priority}
-      className={`object-contain ${className}`}
-      // Explicit pixel dimensions here (not just the width/height props above) so
-      // Tailwind's preflight `img { height: auto }` can't silently override just one
-      // axis — Next.js otherwise warns that the aspect ratio isn't guaranteed.
-      style={{ filter: FILTER_BY_VARIANT[variant], width: size, height: size }}
-    />
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label="Nalara Finansial"
+      className={className}
+      style={{ flexShrink: 0 }}
+    >
+      <path d={RING_PATH} fill="none" stroke={RING_COLOR[variant]} strokeWidth={11} strokeLinecap="round" />
+      <path d={NEEDLE_PATH} fill={NEEDLE_COLOR[variant]} />
+      <circle cx={50} cy={74} r={5.5} fill={PIVOT_COLOR[variant]} />
+    </svg>
   );
 }
 
@@ -48,24 +85,33 @@ export function CompassLogo({
   className = "",
   variant = "primary",
   showWordmark = true,
-  priority = false,
+  size = 36,
+  height,
+  priority: _priority,
 }: {
   className?: string;
   variant?: CompassVariant;
   showWordmark?: boolean;
+  size?: number;
+  /** Legacy alias some call sites pass instead of `size`. */
+  height?: number;
+  /** No-op, see CompassMark. */
   priority?: boolean;
 }) {
-  const textColor = variant === "reversed" ? "#F6F1E7" : "#1C2B4A";
+  const textColor = variant === "reversed" ? "#EDF3F0" : "#101C18";
 
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
-      <CompassMark size={36} variant={variant} priority={priority} />
+      <CompassMark size={height ?? size} variant={variant} />
       {showWordmark && (
-        <span
-          className="font-heading text-lg font-bold tracking-tight sm:text-xl"
-          style={{ color: textColor }}
-        >
-          Nalara Finansial
+        <span className="flex items-baseline gap-1.5 font-heading" style={{ color: textColor }}>
+          <span className="text-lg font-bold tracking-tight sm:text-xl">Nalara</span>
+          <span
+            className="text-[0.62em] font-semibold tracking-[0.22em] uppercase"
+            style={{ color: variant === "reversed" ? "#8FA39B" : "#4A5D56" }}
+          >
+            Finansial
+          </span>
         </span>
       )}
     </div>

@@ -48,7 +48,7 @@ export async function updateCompanyBrandingAction(formData: FormData): Promise<B
 
   if (typeof accentColorRaw === "string" && accentColorRaw.length > 0) {
     if (!isValidHexColor(accentColorRaw)) {
-      return { error: "Accent color must be a hex code like #1C2B4A." };
+      return { error: "Accent color must be a hex code like #165B49." };
     }
     updates.accentColor = accentColorRaw;
     changedParts.push(`accent color to ${accentColorRaw}`);

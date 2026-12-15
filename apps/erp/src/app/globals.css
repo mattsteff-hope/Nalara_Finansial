@@ -4,113 +4,144 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Nalara Finansial design tokens.
- * Colors sourced from Brand Bible v2.0 (sealed 2026-08-13, see the
- * project's brand_bible memory): Indigo #1C2B4A, Gold #C89B3C,
- * Cream #F6F1E7, Terracotta #B1543A, Ink #0F0F13.
+ * Nalara Finansial design tokens — Brand Book Vol. 02, "The Ledger
+ * Edition" (2026), §08 "Color: Light" / "Color: Dark" ("Option 24").
+ * Replaces the old Brand Bible v2.0 palette (Indigo #1C2B4A, Gold
+ * #C89B3C, Cream #F6F1E7, Terracotta #B1543A) wholesale.
  *
- * Two theme modes are defined:
- *   - `:root`      the brand's default Cream-first surface.
- *   - `.data-dense` the documented "Data-Dense Mode" exception for
- *      ledgers/reconciliation/multi-column ERP screens: white working
- *      surface, gold/terracotta restricted to status-indicator use only
- *      (never backgrounds/large fills), indigo stays the header/primary
- *      action color. Apply the `data-dense` class to the screen root for
- *      budgeting/ledger tables, NOT globally.
+ * The brand book splits the identity into two layers (§12 Governance):
+ *   - Layer 01 "System" — where the product UI lives. Option 24: Fern
+ *     Mist, Spruce Jade, Sora, IBM Plex Sans, tabular figures, quiet
+ *     motion. Everything in THIS file is that layer.
+ *   - Layer 02 "Signal" — where the story is told (covers, campaigns,
+ *     nalarafinansial.com's marketing page). Instrument Serif, Paper,
+ *     Signal Red, Cobalt, glass. The book is explicit: "Never import
+ *     them into the ERP" — so Signal Red/Cobalt/Instrument Serif
+ *     deliberately do NOT appear as tokens here; they're scoped to
+ *     marketing-home.tsx's own literal hex, same pattern the old
+ *     palette used for that page (see that file's header comment).
  *
- * `.dark` below is an INTERIM palette only, the Brand Bible has no
- * ratified dark-mode surface palette yet (flagged open in v2.0 Section
- * 14). Revisit before any wide dark-mode rollout.
+ * `.data-dense` is kept as a documented (currently unused in the
+ * codebase) exception for a screen that wants a fully white canvas
+ * rather than Fern Mist chrome — not a brand-book concept by that name,
+ * but consistent with it: Pure Ledger White is already how the book
+ * treats "active ledger rows, reconciliation grids, reports."
  */
 
 :root {
   --radius: 0.5rem;
 
-  --background: #f6f1e7; /* Nalara Cream */
-  --foreground: #0f0f13; /* Nalara Ink */
+  --background: #f3f7f4; /* Fern Mist — 60%: sidebar, top bar, dashboard framing, card backgrounds */
+  --foreground: #101c18; /* Forest Ink — 15.4:1 on Fern Mist */
 
-  --card: #ffffff;
-  --card-foreground: #0f0f13;
+  --card: #ffffff; /* Pure Ledger White — 25%: active ledger rows, reconciliation grids, reports */
+  --card-foreground: #101c18;
 
   --popover: #ffffff;
-  --popover-foreground: #0f0f13;
+  --popover-foreground: #101c18;
 
-  --primary: #1c2b4a; /* Nalara Indigo */
-  --primary-foreground: #f6f1e7;
+  --primary: #165b49; /* Spruce Jade — 10%: primary buttons, mark ring, focus rings, headers */
+  --primary-foreground: #f3f7f4;
 
-  --secondary: #c89b3c; /* Nalara Gold */
-  --secondary-foreground: #1c2b4a;
+  --secondary: #c88a2e; /* Warm Amber Gold — 5%: needle, pending approvals, subtle highlights */
+  --secondary-foreground: #101c18;
 
-  --muted: #ece5d6;
-  --muted-foreground: #4b4b55;
+  --muted: #e7efea; /* Soft Dew */
+  --muted-foreground: #4a5d56; /* Muted Pine — column labels, captions, timestamps, helper text */
 
-  --accent: #c89b3c;
-  --accent-foreground: #1c2b4a;
+  --accent: #c88a2e;
+  --accent-foreground: #101c18;
 
-  --destructive: #b1543a; /* Nalara Terracotta, status/critical use only */
-  --destructive-foreground: #f6f1e7;
+  --destructive: #9e2a2b; /* Critical/Error/Overdue semantic token, not Signal Red (System layer never uses Signal Red) */
+  --destructive-foreground: #fdf2f2;
 
-  --border: #ddd3bd;
-  --input: #ddd3bd;
-  --ring: #1c2b4a;
+  --border: #d4e0d9; /* Sage Hairline — 1px ledger borders, card dividers, input outlines */
+  --input: #d4e0d9;
+  --ring: #165b49;
+
+  /* Semantic status tokens (§08 "Light and dark pairings" — "Meaning
+     stays constant" between modes). Used for badges/pills, not large
+     fills. */
+  --status-positive-bg: #e6f4ee;
+  --status-positive-fg: #15694b;
+  --status-warning-bg: #fef5e7;
+  --status-warning-fg: #9a5b13;
+  --status-critical-bg: #fdf2f2;
+  --status-critical-fg: #9e2a2b;
 
   /*
-   * Per-company brand accent (Phase 6, "UI/UX like the prototype"). Every
-   * client's dashboard topbar/stat-cards/pills/progress-fills key off
-   * these three tokens instead of --primary directly. Defaults to Nalara
-   * Indigo; the dashboard layout overrides --brand/--brand-hover/
-   * --brand-light/--brand-foreground with inline styles computed from
-   * companies.accentColor (see src/lib/color-utils.ts), so any descendant
-   * page picks up that company's color automatically, no extra plumbing.
+   * Per-company brand accent (Phase 6, "fit the color code and brand
+   * color to the client's logo"). Every client's dashboard
+   * topbar/stat-cards/pills/progress-fills key off these three tokens
+   * instead of --primary directly. Defaults to Spruce Jade; the
+   * dashboard layout overrides --brand/--brand-hover/--brand-light/
+   * --brand-foreground with inline styles computed from
+   * companies.accentColor (see src/lib/color-utils.ts), so any
+   * descendant page picks up that company's color automatically.
    */
-  --brand: #1c2b4a;
-  --brand-hover: #16223b;
-  --brand-light: #e4e8f0;
-  --brand-foreground: #f6f1e7;
+  --brand: #165b49;
+  --brand-hover: #0f4335;
+  --brand-light: #e7efea;
+  --brand-foreground: #f3f7f4;
 }
 
 .data-dense {
   --background: #ffffff;
-  --foreground: #0f0f13;
+  --foreground: #101c18;
   --card: #ffffff;
-  --card-foreground: #0f0f13;
+  --card-foreground: #101c18;
   --border: #e5e5e5;
-  --muted: #f5f5f5;
-  --muted-foreground: #4b4b55;
-  /* Gold/terracotta stay reserved for status badges/pills in this mode,
+  --muted: #f3f7f4;
+  --muted-foreground: #4a5d56;
+  /* Amber/status colors stay reserved for badges/pills in this mode,
      never applied as a background or large fill, see file header. */
 }
 
 .dark {
-  /* Interim only, see file header. Reversed logo treatment (cream
-     ring+needle / gold dot on indigo) is the only dark-mode signal the
-     Brand Bible actually ratifies so far. */
-  --background: #1c2b4a;
-  --foreground: #f6f1e7;
-  --card: #223257;
-  --card-foreground: #f6f1e7;
-  --popover: #223257;
-  --popover-foreground: #f6f1e7;
-  --primary: #f6f1e7;
-  --primary-foreground: #1c2b4a;
-  --secondary: #c89b3c;
-  --secondary-foreground: #1c2b4a;
-  --muted: #2a3b63;
-  --muted-foreground: #c8cbd8;
-  --accent: #c89b3c;
-  --accent-foreground: #1c2b4a;
-  --destructive: #b1543a;
-  --destructive-foreground: #f6f1e7;
-  --border: #33456f;
-  --input: #33456f;
-  --ring: #c89b3c;
+  /* Brand Book Vol. 02 §08 "Color: Dark" — "Low glare. High clarity."
+     Unlike the old Brand Bible, this IS a ratified dark-mode palette,
+     not an interim placeholder. */
+  --background: #0b1411; /* Abyssal Pine — canvas */
+  --foreground: #edf3f0; /* Mist White — 14.8:1, no pure black/white */
+
+  --card: #121f1b; /* Deep Forest Slate — surface */
+  --card-foreground: #edf3f0;
+
+  --popover: #192b25; /* Canopy Charcoal — elevated */
+  --popover-foreground: #edf3f0;
+
+  --primary: #2aa382; /* Luminous Jade — action */
+  --primary-foreground: #0b1411;
+
+  --secondary: #e0a343; /* Sunlit Ochre — accent */
+  --secondary-foreground: #0b1411;
+
+  --muted: #192b25;
+  --muted-foreground: #8fa39b; /* Silver Sage */
+
+  --accent: #38bd98; /* Bright Mint Jade — hover */
+  --accent-foreground: #0b1411;
+
+  --destructive: #f87171;
+  --destructive-foreground: #2d1416;
+
+  --border: #22362f; /* Shadow Moss */
+  --input: #22362f;
+  --ring: #2aa382;
+
+  --status-positive-bg: #112a20;
+  --status-positive-fg: #4ade80;
+  --status-warning-bg: #2b2111;
+  --status-warning-fg: #fbbf24;
+  --status-critical-bg: #2d1416;
+  --status-critical-fg: #f87171;
 
   /* Dark-mode fallback brand tokens, see the :root brand block above.
      Overridden per-company the same way in either mode. */
-  --brand: #c89b3c;
-  --brand-hover: #e0b458;
-  --brand-light: #3a3120;
-  --brand-foreground: #1c2b4a;
+  --brand: #2aa382;
+  --brand-hover: #38bd98;
+  --brand-light: #192b25;
+  --brand-foreground: #0b1411;
 }
 
 @theme inline {
@@ -134,6 +165,13 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-status-positive-bg: var(--status-positive-bg);
+  --color-status-positive-fg: var(--status-positive-fg);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-fg: var(--status-warning-fg);
+  --color-status-critical-bg: var(--status-critical-bg);
+  --color-status-critical-fg: var(--status-critical-fg);
+
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-light: var(--brand-light);
@@ -146,12 +184,17 @@
 
   --font-sans: var(--font-plex-sans);
   --font-heading: var(--font-sora);
+  /* Editorial display only (§09 Typography: "Literature, not interface
+     ... Never in product UI"). Not used anywhere under /dashboard or
+     /login — only by the marketing page's own display headlines. */
+  --font-serif-display: var(--font-instrument-serif);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+  font-variant-numeric: tabular-nums;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
@@ -178,14 +221,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /*
- * Marketing homepage utility classes (Phase 8, "same site, different
- * path" — ported from the corporate site's NalaraFinansial_ERP repo
- * along with src/components/marketing-home.tsx). Deliberately literal
- * hex, matching that component's own inline colors, rather than the
+ * Marketing homepage utility classes (Signal layer — Brand Book Vol. 02
+ * §12 Governance: Instrument Serif, Paper, Signal Red, Cobalt, glass.
+ * "Never import them into the ERP"). Deliberately literal hex, matching
+ * marketing-home.tsx's own inline colors, rather than the System-layer
  * --primary/--secondary/--brand tokens above: the marketing page is a
  * fixed brand surface that should look identical regardless of the
- * dashboard's .dark mode or any per-company --brand override, see the
- * comment header of marketing-home.tsx.
+ * dashboard's .dark mode or any per-company --brand override.
  */
 html {
   scroll-behavior: smooth;
@@ -204,7 +246,7 @@ html {
   left: 0;
   width: 0;
   height: 2px;
-  background: #c89b3c;
+  background: #de3126;
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .nav-link:hover::after {
@@ -218,22 +260,17 @@ html {
 }
 .solution-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 40px -8px rgba(28, 43, 74, 0.12);
+  box-shadow: 0 12px 40px -8px rgba(10, 88, 165, 0.14);
 }
 
 .pillar-card {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
   transition:
     transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    background 0.3s ease,
-    border-color 0.3s ease;
+    box-shadow 0.3s ease;
 }
 .pillar-card:hover {
   transform: translateY(-4px);
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 16px 40px -12px rgba(16, 28, 24, 0.25);
 }
 
 .stat-item {
@@ -246,26 +283,26 @@ html {
   top: 10%;
   height: 80%;
   width: 1px;
-  background: linear-gradient(to bottom, transparent, #1c2b4a, transparent);
+  background: linear-gradient(to bottom, transparent, #101c18, transparent);
   opacity: 0.15;
 }
 
-.btn-gold {
-  background: #c89b3c;
-  color: #1c2b4a;
+.btn-red {
+  background: #de3126;
+  color: #eae6dc;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.btn-gold:hover {
-  background: #d4a943;
-  box-shadow: 0 4px 20px -4px rgba(200, 155, 60, 0.5);
+.btn-red:hover {
+  background: #c62a20;
+  box-shadow: 0 4px 20px -4px rgba(222, 49, 38, 0.45);
 }
 
 .btn-outline-light {
-  border: 1px solid rgba(246, 241, 231, 0.3);
-  color: #f6f1e7;
+  border: 1px solid rgba(234, 230, 220, 0.3);
+  color: #eae6dc;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .btn-outline-light:hover {
-  background: rgba(246, 241, 231, 0.1);
-  border-color: rgba(246, 241, 231, 0.5);
+  background: rgba(234, 230, 220, 0.1);
+  border-color: rgba(234, 230, 220, 0.5);
 }

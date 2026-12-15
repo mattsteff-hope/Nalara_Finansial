@@ -12,8 +12,8 @@ export function isValidHexColor(value: string): boolean {
   return HEX_RE.test(value.trim());
 }
 
-/** Nalara Indigo, the Brand Bible default, used whenever a company has no (valid) accentColor set. */
-export const DEFAULT_ACCENT_COLOR = "#1C2B4A";
+/** Spruce Jade, the Brand Book Vol. 02 ("The Ledger Edition") default, used whenever a company has no (valid) accentColor set. */
+export const DEFAULT_ACCENT_COLOR = "#165B49";
 
 function toRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace("#", ""), 16);
@@ -47,9 +47,9 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** White text on a dark/saturated brand color, dark Ink text on a light/pale one. */
+/** Forest Ink text on a light/pale brand color, Mist White text on a dark/saturated one. */
 export function pickForeground(hex: string): string {
-  return relativeLuminance(hex) > 0.5 ? "#0f0f13" : "#f6f1e7";
+  return relativeLuminance(hex) > 0.5 ? "#101C18" : "#EDF3F0";
 }
 
 export type BrandTokens = {
