@@ -1,16 +1,15 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { db } from "@nalara/db";
-import { inventoryItems, inventoryStock, posCategories, posMenuItems, posOrderLines, posOrders, posShifts, warehouses } from "@nalara/db/schema";
+import { warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
-import { getManagerOverview, getDayClose, todayInBusinessTimeZone, rangeStart } from "@/lib/pos-reports";
+import { getDashboardData } from "@/lib/dashboard-data";
 import { PosChrome } from "../pos-chrome";
 
 export const dynamic = "force-dynamic";
 
-const BUSINESS_TIME_ZONE = "Asia/Jakarta";
 
 function pct(part: number, total: number) {
   if (total <= 0) return 0;
@@ -57,133 +56,33 @@ export default async function OwnerDashboardPage({
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
   const requestedDays = Number(params.days);
   const days = requestedDays === 1 || requestedDays === 7 || requestedDays === 30 ? requestedDays : 7;
-  const start = rangeStart(days);
-
-  const nativeInRange = and(
-    eq(posOrders.companyId, companyId),
-    eq(posOrders.warehouseId, outlet.id),
-    eq(posOrders.status, "Completed"),
-    eq(posOrders.isImported, false),
-    gte(posOrders.closedAt, start),
-  );
-  const hourExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'HH24')`;
-
-  // Everything on the dashboard is independent — one parallel batch instead of
-  // 9 sequential Supabase round trips (the old page took ~5s to open).
-  const [overview, todayClose, coversRows, hourlyRows, categoryRows, shiftRows, shiftCountRows, importedRows, stockRows] = await Promise.all([
-    getManagerOverview(companyId, outlet.id, days),
-    getDayClose(companyId, outlet.id, todayInBusinessTimeZone()),
-    db
-      .select({ covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`, withCovers: sql<number>`count(${posOrders.covers})` })
-      .from(posOrders)
-      .where(nativeInRange),
-    db
-      .select({ hour: hourExpr, totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`, orderCount: sql<number>`count(*)` })
-      .from(posOrders)
-      .where(nativeInRange)
-      .groupBy(hourExpr)
-      .orderBy(hourExpr),
-    db
-      .select({
-        name: sql<string>`coalesce(${posCategories.name}, 'Tanpa kategori')`,
-        totalCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-        quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-      })
-      .from(posOrderLines)
-      .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-      .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
-      .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
-      .where(nativeInRange)
-      .groupBy(sql`coalesce(${posCategories.name}, 'Tanpa kategori')`)
-      .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
-      .limit(7),
-    db
-      .select()
-      .from(posShifts)
-      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
-      .limit(1),
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(posShifts)
-      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id))),
-    db
-      .select({
-        count: sql<number>`count(*)`,
-        totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-        lastDate: sql<string>`max(${posOrders.closedAt})`,
-      })
-      .from(posOrders)
-      .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true))),
-    db
-      .select({ items: sql<number>`count(*)`, qty: sql<number>`coalesce(sum(${inventoryStock.quantityOnHand}), 0)` })
-      .from(inventoryItems)
-      .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, outlet.id)))
-      .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true))),
-  ]);
-
-  const coversRow = coversRows[0];
-  const shift = shiftRows[0];
-  const shiftCount = shiftCountRows[0];
-  const importedRow = importedRows[0];
-  const stockRow = stockRows[0];
-  const totalCovers = Number(coversRow?.covers ?? 0);
-  const avgPerCoverCents = totalCovers > 0 ? Math.round(overview.revenueCents / totalCovers) : 0;
-
-  const hourly = Array.from({ length: 24 }, (_, hour) => {
-    const key = String(hour).padStart(2, "0");
-    const row = hourlyRows.find((item) => item.hour === key);
-    return { hour, totalCents: Number(row?.totalCents ?? 0), orderCount: Number(row?.orderCount ?? 0) };
-  });
-  const peakHour = hourly.reduce((best, current) => (current.totalCents > best.totalCents ? current : best), hourly[0]);
-
-  const lowStockCount = overview.lowStock.length;
-  const marginPct = overview.revenueCents > 0 ? Math.round((overview.grossProfitCents / overview.revenueCents) * 100) : 0;
-  const maxDaily = Math.max(1, ...overview.daily.map((row) => row.salesCents));
-  const maxHour = Math.max(1, ...hourly.map((row) => row.totalCents));
-  const maxCategory = Math.max(1, ...categoryRows.map((row) => Number(row.totalCents)));
-
-  // ---------- historical (imported) performance, shown separately ----------
-  const importedMonthExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM')`;
-  const importedMonthlyRows = await db
-    .select({
-      month: importedMonthExpr,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      orderCount: sql<number>`count(*)`,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
-    .groupBy(importedMonthExpr)
-    .orderBy(sql`${importedMonthExpr} desc`)
-    .limit(6);
-  const importedMonthly = importedMonthlyRows.reverse().map((row) => ({ month: row.month, totalCents: Number(row.totalCents), orderCount: Number(row.orderCount) }));
-  const maxImportedMonth = Math.max(1, ...importedMonthly.map((row) => row.totalCents));
-
-  const importedTopRows = await db
-    .select({
-      name: posOrderLines.description,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-      revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
-    .groupBy(posOrderLines.description)
-    .orderBy(sql`coalesce(sum(${posOrderLines.quantity}), 0) desc`)
-    .limit(5);
-
-  // today vs the same weekday last week (native only)
-  const weekdayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-  const [todayY, todayM, todayD] = todayInBusinessTimeZone().split("-").map(Number);
-  const todayDate = new Date(Date.UTC(todayY, todayM - 1, todayD));
-  const lastWeekDate = new Date(todayDate.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const lastWeekKey = lastWeekDate.toISOString().slice(0, 10);
-  const lastWeekRevenue = overview.daily.find((row) => row.day === lastWeekKey)?.salesCents ?? 0;
-  const todayRevenue = overview.daily.find((row) => row.day === todayInBusinessTimeZone())?.salesCents ?? 0;
-  const wowDelta = lastWeekRevenue > 0 ? Math.round(((todayRevenue - lastWeekRevenue) / lastWeekRevenue) * 100) : null;
+  const {
+    todayStr,
+    overview,
+    todayClose,
+    shift,
+    shiftCount,
+    hourly,
+    peakHour,
+    categoryRows,
+    importedRow,
+    stockRow,
+    importedMonthly,
+    maxImportedMonth,
+    importedTopRows,
+    totalCovers,
+    avgPerCoverCents,
+    lowStockCount,
+    marginPct,
+    maxDaily,
+    maxHour,
+    maxCategory,
+    todaySalesCents,
+    wowDelta,
+    weekdayLabel,
+  } = await getDashboardData(companyId, outlet.id, days);
 
   const rangeLabel = days === 1 ? "Hari ini" : days === 7 ? "7 hari terakhir" : "30 hari terakhir";
-  const todayStr = todayInBusinessTimeZone();
-  const todaySalesCents = overview.daily.find((row) => row.day === todayStr)?.salesCents ?? 0;
 
   return (
     <PosChrome
@@ -224,7 +123,7 @@ export default async function OwnerDashboardPage({
         </div>
 
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayNames[todayDate.getDay()]} lalu` : ""}`} tone="brand" />
+          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayLabel} lalu` : ""}`} tone="brand" />
           <Kpi label="Rata-rata / transaksi" value={formatCents(overview.avgTicketCents)} hint={rangeLabel} />
           <Kpi label="Tamu (pax)" value={String(totalCovers)} hint={`Rp ${Math.round(avgPerCoverCents / 100).toLocaleString("id-ID")} / tamu`} />
           <Kpi label="HPP" value={formatCents(overview.cogsCents)} hint={`${overview.revenueCents > 0 ? 100 - marginPct : 0}% dari omzet`} tone="warn" />

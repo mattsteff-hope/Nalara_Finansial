@@ -644,3 +644,32 @@ Measured (live, warm):
   `x-sync-token` -> 403. `RECOPOS_SYNC_TOKEN` stored as Worker secret.
 - Dashboard "Riwayat impor (Recopos)" now shows 7.338 transaksi / Rp 1.226.680.200 /
   terakhir 16/12/2026; Reports 90-day / historical includes the new data.
+
+
+### Dashboard cache — 17 Dec 2026
+
+- Dashboard data moved to `apps/pos/src/lib/dashboard-data.ts` with a **20-second
+  in-process TTL cache** (keyed by company:outlet:days:business-date, max 60 entries).
+  All queries for the page still run in two parallel batches on a cache miss; a cache
+  hit skips DB work entirely.
+- Measured live: first load ~2.2-2.4s TTFB; repeat loads within the TTL land on the same
+  Worker isolate ~0.8-1.3s TTFB (vs 2.5-3.5s before); some requests hit another isolate
+  and take the full first-load time.
+- Numbers can be at most 20s stale on the owner dashboard; native POS/floor/KDS pages
+  are unaffected (no cache there).
+- `getManagerOverview`/`getDayClose` behaviour unchanged for Manager/Reports.
+
+### Recopos auto-sync status — 17 Dec 2026
+
+- **No automatic schedule is running right now.** The old `HoReCa Recopos Sync`
+  Windows task is Disabled and the old bot is logged out; Nalara's new
+  `recopos-nalara-backfill.mjs` is manual-only (last run 17 Dec 00:41, data through
+  16 Dec, 500 new receipts).
+- Recommended schedule if Recopos stays the till during the parallel run:
+  daily 00:15 (after close, imports the full previous day) — optionally a 15:00
+  midday pull or every 30-60 min for near-live historical reporting. The sync is
+  idempotent, so more frequent runs are safe; the only failure mode is an expired
+  Recopos session (401), which needs `node scripts/recopos-bot.mjs --login` again.
+- A scheduled run would use the saved cookie token in `data/qa/token.json`
+  (or re-read from the bot profile); status is written to
+  `data/recopos-nalara-sync.json`.
