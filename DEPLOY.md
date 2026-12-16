@@ -578,3 +578,47 @@ Measured (live, warm):
 - Add item on ticket: 4.5s -> 59ms perceived, persisted correctly.
 - Verified: waiter PIN flow, optimistic add persistence, tab switches (Kasir/Floor/Riwayat),
   owner/manager restrictions still intact, no test tabs left open.
+
+
+## Recopos -> Nalara sync (scoped to Apiykemang@gmail.com) — 16 Dec 2026
+
+- New protected route `apps/pos/src/app/api/recopos/sync/route.ts`:
+  - `GET` status (target account, last imported date/counts), `POST` import one day chunk
+    (`day`, `offset`, `limit`, `dryRun`).
+  - Protected by `x-sync-token` = Worker secret `RECOPOS_SYNC_TOKEN`; `x-recopos-token`
+    carries the Recopos session token per request (never stored/logged).
+  - **Scoped to one account**: resolves the Nalara user by `RECOPOS_SYNC_EMAIL`
+    (default `Apiykemang@gmail.com`) and only ever writes to that user's company
+    (currently company 3 / Main Outlet). No account parameter is accepted.
+  - Imported rows: `is_imported = true`, `external_ref = recopos:<orderUuid>`,
+    `order_number = HIS-R-<receipt>`, `status = Completed`, payment mapped
+    Cash/Card/QRIS/Other, dates Asia/Bangkok, `created_at/closed_at` = Recopos order time.
+    No journal entries; excluded from native sales/margin, included in Laporan history.
+  - Idempotent per receipt (`external_ref` or `order_number` already present -> duplicate).
+  - Lines map to imported menu items by name; unknown products create a hidden
+    `is_imported` menu item under the `Impor Recopos` category (inactive, not orderable).
+  - Splits repeat the basket in Recopos (`isSplitSettlement`), skipped like the old importer.
+- Backfill/sync runner: `HoReCa System/scripts/recopos-nalara-backfill.mjs`
+  - reads Recopos session token from `data/qa/token.json` or the bot Chrome profile
+    (`localStorage Admin-Token`), calls the route in chunks, prints per-day counts.
+  - `--from 2026-11-24 --to 2026-12-16`, or `--day YYYY-MM-DD --dry-run`.
+  - Token file: `C:\Users\Matthew\Downloads\recopos-sync-token.txt` (outside the repo);
+    pass as `RECOPOS_SYNC_TOKEN` or env. Sync state: `data/recopos-nalara-sync.json`.
+- Verified: GET returns target `apiykemang@gmail.com` / company 3 / outlet 2, 6,838
+  imported orders through 2026-11-23; requests without the sync token get 403.
+- Status 16 Dec: Recopos browser session expired (401 from order/list); backfill needs a
+  fresh owner login (`node scripts/recopos-bot.mjs --login`).
+
+## Dashboard speed — 16 Dec 2026
+
+- `getManagerOverview` accepts `{ includeRecentCloses: false }` and now returns `covers`
+  (sum of pax) in its totals query, so the dashboard no longer runs a separate covers
+  query, and can skip the unused recent-closes query.
+- Dashboard query batch consolidated: open shift + total shifts are one aggregate, and
+  imported monthly/top queries run in the same Promise.all (were sequential).
+- Verified live: dashboard renders all sections (Omzet, pax, tren, jam sibuk, pembayaran,
+  top menu, kategori, performa historis, operasional, stok) at ~2.6-3.5s TTFB
+  (was ~5.2-6.7s before the DB pool + parallel work), with the instant loading skeleton.
+- Note: a 20s in-process TTL cache was prototyped and reverted after editing the page
+  in place corrupted it; page restored from the pushed commit. Caching remains a
+  possible follow-up if repeat-load instant response is wanted.

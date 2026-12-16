@@ -1,0 +1,438 @@
+import { NextResponse } from "next/server";
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "@nalara/db";
+import { chartOfAccounts, posCategories, posMenuItems, posOrderLines, posOrders, users, warehouses } from "@nalara/db/schema";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/**
+ * Recopos -> Nalara historical sync (scoped to ONE account).
+ *
+ * Only the account resolved from RECOPOS_SYNC_EMAIL (default
+ * Apiykemang@gmail.com) is ever written to. Orders are imported as
+ * analytics history: is_imported = true, external_ref = recopos:<uuid>,
+ * order number HIS-R-<receipt>, no journal entries, never counted in the
+ * native sales/margin KPIs. Idempotent per receipt, so re-running a day is
+ * safe.
+ *
+ * Protected by x-sync-token (RECOPOS_SYNC_TOKEN). The Recopos session token
+ * is passed per request in x-recopos-token and never stored or logged.
+ */
+
+const RECOPOS_BASE = "https://s.recopos.com";
+const SHOP_ID = process.env.RECOPOS_SHOP_ID ?? "100017448";
+const TZ_OFFSET = "+07:00";
+
+type Json = Record<string, unknown>;
+type RecoposOrder = {
+  orderUuid?: string;
+  orderNumber?: string;
+  actualSum?: number | string;
+  settlementSum?: number | string;
+  totalSum?: number | string;
+  paymentName?: string;
+  orderCreateTime?: string;
+  orderType?: string;
+  type?: string;
+};
+type RecoposProduct = {
+  count?: number | string;
+  productName?: string;
+  specsName?: string;
+  finalPrice?: number | string;
+  productPrice?: number | string;
+  totalAmount?: number | string;
+};
+type RecoposDetail = {
+  tableNumberOfPeople?: number | string;
+  orderTable?: string | number | null;
+  howToEat?: number | string;
+  cashRegisterList?: { payments?: { name?: string }[] }[];
+  orderInfoList?: { isSplitSettlement?: boolean; products?: RecoposProduct[] }[];
+};
+
+function digitsOnly(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+async function recoposFetch(path: string, token: string, init?: RequestInit): Promise<Json> {
+  const response = await fetch(RECOPOS_BASE + path, {
+    ...init,
+    headers: {
+      Accept: "application/json, text/plain, */*",
+      Authorization: `Bearer ${token}`,
+      Referer: RECOPOS_BASE + "/",
+      Origin: RECOPOS_BASE,
+      ...(init?.method === "POST" ? { "content-type": "application/json;charset=utf-8" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  let json: Json | null = null;
+  try {
+    json = JSON.parse(text) as Json;
+  } catch {
+    json = null;
+  }
+  const code = json?.code;
+  if (!json || (code !== undefined && Number(code) !== 200)) {
+    const message = typeof json?.msg === "string" ? json.msg : `${response.status}`;
+    throw new Error(`Recopos ${path.split("/").pop()} failed: ${message}`);
+  }
+  return json;
+}
+
+function dmy(day: string) {
+  const [y, m, d] = day.split("-");
+  return `${d}-${m}-${y}`;
+}
+
+async function listOrders(day: string, token: string): Promise<RecoposOrder[]> {
+  const rows: RecoposOrder[] = [];
+  for (let pageNum = 1; pageNum <= 20; pageNum += 1) {
+    const json = await recoposFetch("/admin/baigong/order/list", token, {
+      method: "POST",
+      body: JSON.stringify({
+        pageNum,
+        pageSize: 100,
+        beginTime: `${dmy(day)} 00:00:00`,
+        endTime: `${dmy(day)} 23:59:59`,
+        shopId: SHOP_ID,
+        chainType: 1,
+        shopIds: [],
+        orderNumberOrId: [],
+      }),
+    });
+    const data = (json.data && typeof json.data === "object" ? json.data : json) as { rows?: RecoposOrder[]; total?: number };
+    const pageRows = data.rows ?? [];
+    rows.push(...pageRows);
+    const total = Number(data.total ?? rows.length);
+    if (!pageRows.length || rows.length >= total || pageRows.length < 100) break;
+  }
+  return rows;
+}
+
+async function orderDetail(orderUuid: string, token: string): Promise<RecoposDetail | null> {
+  const json = await recoposFetch(`/admin/baigong/order/info/v2/${orderUuid}`, token);
+  return (json.data as RecoposDetail | undefined) ?? null;
+}
+
+function recoposDateToIso(value: unknown, day: string): string {
+  const text = String(value ?? "").trim();
+  const dmyMatch = text.match(/^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2}):(\d{2})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}T${dmyMatch[4]}:${dmyMatch[5]}:${dmyMatch[6]}${TZ_OFFSET}`;
+  const ymdMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  if (ymdMatch) return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}T${ymdMatch[4]}:${ymdMatch[5]}:${ymdMatch[6]}${TZ_OFFSET}`;
+  return `${day}T12:00:00${TZ_OFFSET}`;
+}
+
+function mapPayment(raw: unknown): "Cash" | "Card" | "QRIS" | "Other" {
+  const value = String(raw ?? "").toLowerCase();
+  if (/qris|qr\b|qrcode/.test(value)) return "QRIS";
+  if (/cash|tunai|kontan/.test(value)) return "Cash";
+  if (/card|debit|credit|kredit|visa|master|edc/.test(value)) return "Card";
+  return "Other";
+}
+
+function cents(rupiah: number) {
+  return Math.round(rupiah * 100);
+}
+
+async function resolveTarget() {
+  const email = (process.env.RECOPOS_SYNC_EMAIL ?? "Apiykemang@gmail.com").trim();
+  const [owner] = await db
+    .select({ id: users.id, name: users.name, email: users.email, role: users.role, companyId: users.companyId })
+    .from(users)
+    .where(sql`lower(${users.email}) = lower(${email})`)
+    .limit(1);
+  if (!owner?.companyId) return null;
+  const [outlet] = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, owner.companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.id)
+    .limit(1);
+  if (!outlet) return null;
+  return { owner, companyId: owner.companyId, outlet };
+}
+
+async function resolveAccounts(companyId: number) {
+  const [revenue] = await db
+    .select({ id: chartOfAccounts.id })
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, "4101"), eq(chartOfAccounts.isActive, true)))
+    .limit(1);
+  if (revenue) return { revenueAccountId: revenue.id };
+  const [fallback] = await db
+    .select({ id: chartOfAccounts.id })
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Revenue"), eq(chartOfAccounts.isActive, true)))
+    .orderBy(chartOfAccounts.code)
+    .limit(1);
+  return fallback ? { revenueAccountId: fallback.id } : null;
+}
+
+async function resolveImportCategory(companyId: number): Promise<number> {
+  const [existing] = await db
+    .select({ id: posCategories.id })
+    .from(posCategories)
+    .where(and(eq(posCategories.companyId, companyId), eq(posCategories.name, "Impor Recopos")))
+    .limit(1);
+  if (existing) return existing.id;
+  const [created] = await db
+    .insert(posCategories)
+    .values({ companyId, name: "Impor Recopos", station: "Kitchen", course: "Main", sortOrder: 999, isActive: false })
+    .returning({ id: posCategories.id });
+  return created.id;
+}
+
+function authorized(request: Request) {
+  const expected = process.env.RECOPOS_SYNC_TOKEN;
+  if (!expected) return false;
+  return request.headers.get("x-sync-token") === expected;
+}
+
+export async function GET(request: Request) {
+  if (!authorized(request)) return new NextResponse("forbidden", { status: 403 });
+  const target = await resolveTarget();
+  if (!target) return NextResponse.json({ ok: false, error: "Target account not found." }, { status: 404 });
+  const [stats] = await db
+    .select({
+      orders: sql<number>`count(*)::int`,
+      totalCents: sql<string>`coalesce(sum(${posOrders.totalCents}), 0)`,
+      lastClosedAt: sql<string | null>`max(${posOrders.closedAt})::text`,
+      lastImportedAt: sql<string | null>`max(${posOrders.createdAt})::text`,
+    })
+    .from(posOrders)
+    .where(and(eq(posOrders.companyId, target.companyId), eq(posOrders.isImported, true)));
+  const lastDate = stats?.lastClosedAt ? new Date(stats.lastClosedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" }) : null;
+  return NextResponse.json({
+    ok: true,
+    target: { email: target.owner.email, name: target.owner.name, companyId: target.companyId, role: target.owner.role },
+    outlet: target.outlet,
+    importedOrders: Number(stats?.orders ?? 0),
+    importedTotalCents: Number(stats?.totalCents ?? 0),
+    lastImportedDate: lastDate,
+    lastImportedAt: stats?.lastImportedAt ?? null,
+  });
+}
+
+export async function POST(request: Request) {
+  if (!authorized(request)) return new NextResponse("forbidden", { status: 403 });
+  const recoposToken = request.headers.get("x-recopos-token") ?? "";
+  if (!recoposToken) return NextResponse.json({ ok: false, error: "Missing Recopos session token." }, { status: 400 });
+
+  const target = await resolveTarget();
+  if (!target) return NextResponse.json({ ok: false, error: "Target account not found." }, { status: 404 });
+  const accounts = await resolveAccounts(target.companyId);
+  if (!accounts) return NextResponse.json({ ok: false, error: "No revenue account for the target account." }, { status: 500 });
+
+  const body = (await request.json().catch(() => ({}))) as {
+    day?: string;
+    offset?: number;
+    limit?: number;
+    dryRun?: boolean;
+  };
+  const day = String(body.day ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return NextResponse.json({ ok: false, error: "day must be YYYY-MM-DD." }, { status: 400 });
+  const offset = Math.max(0, Number(body.offset) || 0);
+  const limit = Math.min(25, Math.max(1, Number(body.limit) || 12));
+  const dryRun = Boolean(body.dryRun);
+
+  let orders: RecoposOrder[];
+  try {
+    orders = await listOrders(day, recoposToken);
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Recopos order list failed." }, { status: 502 });
+  }
+
+  const payable = orders.filter((order) => {
+    const total = Number(order.actualSum ?? order.settlementSum ?? order.totalSum ?? 0);
+    const type = String(order.orderType ?? order.type ?? "").toLowerCase();
+    return total >= 0 && !/refund/.test(type);
+  });
+  const slice = payable.slice(offset, offset + limit);
+
+  // Menu mapping: imported history items first, then any menu item with the
+  // same name, otherwise create a hidden imported item under "Impor Recopos".
+  const menuItemIdByName = new Map<string, number>();
+  if (!dryRun) {
+    const allItems = await db
+      .select({ id: posMenuItems.id, name: posMenuItems.name, isImported: posMenuItems.isImported })
+      .from(posMenuItems)
+      .where(eq(posMenuItems.companyId, target.companyId));
+    for (const item of allItems.filter((entry) => !entry.isImported)) {
+      const key = item.name.trim().toLowerCase();
+      if (!menuItemIdByName.has(key)) menuItemIdByName.set(key, item.id);
+    }
+    for (const item of allItems.filter((entry) => entry.isImported)) {
+      menuItemIdByName.set(item.name.trim().toLowerCase(), item.id);
+    }
+  }
+  let importCategoryId: number | null = null;
+  if (!dryRun) importCategoryId = await resolveImportCategory(target.companyId);
+
+  let imported = 0;
+  let duplicates = 0;
+  let skipped = 0;
+  let lines = 0;
+  let revenueCents = 0;
+  let menuItemsCreated = 0;
+  const errors: string[] = [];
+
+  for (const order of slice) {
+    const orderUuid = String(order.orderUuid ?? "").trim();
+    const receipt = String(order.orderNumber ?? "").trim();
+    if (!orderUuid || !receipt) {
+      skipped += 1;
+      continue;
+    }
+    const externalRef = `recopos:${orderUuid}`;
+    const orderNumber = `HIS-R-${receipt}`;
+    try {
+      const [existing] = await db
+        .select({ id: posOrders.id })
+        .from(posOrders)
+        .where(and(eq(posOrders.companyId, target.companyId), sql`(${posOrders.externalRef} = ${externalRef} OR ${posOrders.orderNumber} = ${orderNumber})`))
+        .limit(1);
+      if (existing) {
+        duplicates += 1;
+        continue;
+      }
+
+      const detail = await orderDetail(orderUuid, recoposToken);
+      if (!detail) {
+        skipped += 1;
+        continue;
+      }
+
+      const totalRupiah = Number(order.actualSum ?? order.settlementSum ?? order.totalSum ?? 0);
+      const totalCents = cents(totalRupiah);
+      const covers = Number(detail.tableNumberOfPeople) || 1;
+      const table = detail.orderTable == null ? null : String(detail.orderTable).trim() || null;
+      const payment = mapPayment(order.paymentName ?? detail.cashRegisterList?.[0]?.payments?.[0]?.name);
+      const closedAt = new Date(recoposDateToIso(order.orderCreateTime, day));
+
+      type Mapped = { name: string; unitCents: number; amountCents: number; quantity: number };
+      const mapped: Mapped[] = [];
+      const groups = Array.isArray(detail.orderInfoList) ? detail.orderInfoList : [];
+      for (const group of groups) {
+        if (!Array.isArray(group.products)) continue;
+        if (group.isSplitSettlement && mapped.length > 0) continue;
+        for (const product of group.products) {
+          const quantity = Number(product.count) || 0;
+          if (quantity <= 0) continue;
+          const baseName = String(product.productName ?? "").trim();
+          if (!baseName) continue;
+          const specs = product.specsName ? ` (${String(product.specsName).trim()})` : "";
+          const unitRupiah = Number(product.finalPrice ?? product.productPrice ?? 0) || 0;
+          const lineRupiah = Number(product.totalAmount ?? unitRupiah * quantity) || 0;
+          mapped.push({ name: `${baseName}${specs}`, unitCents: cents(unitRupiah), amountCents: cents(lineRupiah), quantity });
+        }
+      }
+      if (mapped.length === 0) {
+        skipped += 1;
+        continue;
+      }
+      if (dryRun) {
+        imported += 1;
+        lines += mapped.length;
+        revenueCents += totalCents;
+        continue;
+      }
+
+      await db.transaction(async (tx) => {
+        const [createdOrder] = await tx
+          .insert(posOrders)
+          .values({
+            companyId: target.companyId,
+            warehouseId: target.outlet.id,
+            tableId: null,
+            covers,
+            orderNumber,
+            orderLabel: table,
+            source: "Terminal",
+            isImported: true,
+            externalRef,
+            subtotalCents: totalCents,
+            discountCents: 0,
+            ppnCents: 0,
+            totalCents,
+            paymentMethod: payment,
+            status: "Completed",
+            closedAt,
+            createdAt: closedAt,
+          })
+          .returning({ id: posOrders.id });
+
+        const lineRows: { orderId: number; menuItemId: number; description: string; quantity: number; unitPriceCents: number; amountCents: number; revenueAccountId: number; warehouseId: number; sortOrder: number; kitchenStatus: string; course: string }[] = [];
+        let sortOrder = 0;
+        for (const line of mapped) {
+          const key = line.name.trim().toLowerCase();
+          let menuItemId = menuItemIdByName.get(key);
+          if (!menuItemId) {
+            const [createdItem] = await tx
+              .insert(posMenuItems)
+              .values({
+                companyId: target.companyId,
+                categoryId: importCategoryId,
+                name: line.name.slice(0, 120),
+                priceCents: line.unitCents,
+                revenueAccountId: accounts.revenueAccountId,
+                isTaxable: true,
+                isImported: true,
+                isActive: false,
+                sortOrder: 0,
+              })
+              .returning({ id: posMenuItems.id });
+            menuItemId = createdItem.id;
+            menuItemIdByName.set(key, menuItemId);
+            menuItemsCreated += 1;
+          }
+          lineRows.push({
+            orderId: createdOrder.id,
+            menuItemId,
+            description: line.name,
+            quantity: Math.round(line.quantity),
+            unitPriceCents: line.unitCents,
+            amountCents: line.amountCents,
+            revenueAccountId: accounts.revenueAccountId,
+            warehouseId: target.outlet.id,
+            sortOrder: sortOrder++,
+            kitchenStatus: "Served",
+            course: "Main",
+          });
+        }
+        if (lineRows.length > 0) await tx.insert(posOrderLines).values(lineRows);
+      });
+
+      imported += 1;
+      lines += mapped.length;
+      revenueCents += totalCents;
+    } catch (error) {
+      errors.push(`${receipt}: ${error instanceof Error ? error.message : "import failed"}`);
+      if (errors.length >= 5) break;
+    }
+  }
+
+  const nextOffset = offset + slice.length;
+  return NextResponse.json({
+    ok: errors.length === 0,
+    target: { email: target.owner.email, companyId: target.companyId },
+    day,
+    dryRun,
+    total: payable.length,
+    offset,
+    processed: slice.length,
+    imported,
+    duplicates,
+    skipped,
+    lines,
+    revenueCents,
+    menuItemsCreated,
+    nextOffset,
+    done: nextOffset >= payable.length,
+    errors,
+  });
+}

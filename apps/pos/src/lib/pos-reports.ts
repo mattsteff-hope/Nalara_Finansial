@@ -167,6 +167,7 @@ export type ManagerOverview = {
   grossProfitCents: number;
   discountCents: number;
   ppnCents: number;
+  covers: number;
   daily: { day: string; salesCents: number; cogsCents: number; orderCount: number }[];
   paymentMix: { method: string; totalCents: number; orderCount: number }[];
   topItems: { name: string; quantity: number; revenueCents: number }[];
@@ -175,7 +176,12 @@ export type ManagerOverview = {
   recentCloses: (typeof posDayCloses.$inferSelect)[];
 };
 
-export async function getManagerOverview(companyId: number, warehouseId: number, days: number): Promise<ManagerOverview> {
+export async function getManagerOverview(
+  companyId: number,
+  warehouseId: number,
+  days: number,
+  options?: { includeRecentCloses?: boolean },
+): Promise<ManagerOverview> {
   const start = rangeStart(days);
   const dayExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM-DD')`;
 
@@ -242,6 +248,7 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
         orderCount: sql<number>`count(*)`,
         discountCents: sql<number>`coalesce(sum(${posOrders.discountCents}), 0)`,
         ppnCents: sql<number>`coalesce(sum(${posOrders.ppnCents}), 0)`,
+        covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`,
       })
       .from(posOrders)
       .where(ordersInRange),
@@ -266,7 +273,7 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
       })
       .from(posOrders)
       .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open"))),
-    listRecentDayCloses(companyId, warehouseId, 5),
+    options?.includeRecentCloses === false ? Promise.resolve([]) : listRecentDayCloses(companyId, warehouseId, 5),
   ]);
 
   const cogsByDay = new Map(cogsRows.map((row) => [row.day, number(row.cogsCents)]));
@@ -277,7 +284,7 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
     cogsCents: cogsByDay.get(row.day) ?? 0,
   }));
 
-  const totals = totalsRow[0] ?? { revenueCents: 0, orderCount: 0, discountCents: 0, ppnCents: 0 };
+  const totals = totalsRow[0] ?? { revenueCents: 0, orderCount: 0, discountCents: 0, ppnCents: 0, covers: 0 };
   const revenueCents = number(totals.revenueCents);
   const orderCount = number(totals.orderCount);
   const cogsCents = daily.reduce((sum, row) => sum + row.cogsCents, 0);
@@ -296,6 +303,7 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
     grossProfitCents: revenueCents - cogsCents,
     discountCents: number(totals.discountCents),
     ppnCents: number(totals.ppnCents),
+    covers: number(totals.covers),
     daily,
     paymentMix: paymentRows.map((row) => ({ method: row.method, totalCents: number(row.totalCents), orderCount: number(row.orderCount) })),
     topItems: topRows.map((row) => ({ name: row.name, quantity: number(row.quantity), revenueCents: number(row.revenueCents) })),
