@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -13,6 +13,7 @@ import { CompassMark } from "@/components/compass-mark";
 import { ThemeToggle } from "./theme-toggle";
 import { OfflineBanner } from "./offline-support";
 import { OfflineSync } from "./offline-sync";
+import { switchPosTab } from "@/lib/pos-tab-events";
 import { createOutletAction, type PosFormState } from "./pos-actions";
 
 /**
@@ -60,7 +61,15 @@ export function PosChrome({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
-  const currentTab = searchParams.get("tab") ?? "terminal";
+  // Client-side tab switch: when already on the POS page, sidebar tab links must
+  // not trigger a server round trip. `clientTab` overrides the URL query until the
+  // next real navigation.
+  const queryTab = searchParams.get("tab") ?? "terminal";
+  const [clientTab, setClientTab] = useState<string | null>(null);
+  useEffect(() => {
+    setClientTab(null);
+  }, [pathname, searchParams]);
+  const currentTab = clientTab ?? queryTab;
   const outletName = outlets.find((outlet) => outlet.id === currentOutletId)?.name ?? "";
 
   const dashboardLink = { key: "dashboard", label: "Dasbor pemilik", href: `/dashboard?outlet=${currentOutletId}` };
@@ -80,6 +89,30 @@ export function PosChrome({
     ...(canInventory ? [{ label: "Stok gudang", href: `/inventory?outlet=${currentOutletId}` }] : []),
     ...(canOperate ? [{ label: "Staff PIN", href: "/pin" }] : []),
   ];
+
+  // Warm the RSC payload for every visible sidebar target shortly after the
+  // shell mounts, so tab clicks switch instantly instead of waiting for a
+  // server round trip (the loader is already tab-aware + parallelised).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const hrefs = [dashboardLink.href, ...tabLinks.map((link) => link.href), ...operationLinks.map((link) => link.href)];
+      for (const href of hrefs) router.prefetch(href);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router, pathname, currentOutletId, canReports, canCashier, canInventory, canViewKitchen, canOperate]);
+
+  const handleTabNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string, key: string) => {
+    if (pathname !== "/") return;
+    const url = new URL(href, window.location.origin);
+    const targetKey = url.searchParams.get("tab");
+    if (!targetKey) return;
+    event.preventDefault();
+    window.history.replaceState(null, "", href);
+    setClientTab(targetKey);
+    switchPosTab(targetKey);
+    setMenuOpen(false);
+  };
 
   const linkClass = (active: boolean) =>
     `flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${
@@ -108,7 +141,7 @@ export function PosChrome({
           <Link
             key={link.key}
             href={link.href}
-            onClick={() => setMenuOpen(false)}
+            onClick={(event) => handleTabNavigation(event, link.href, link.key)}
             className={linkClass(isTabActive(link.key))}
           >
             <span className="w-4 text-center text-xs opacity-80" aria-hidden>{["▦", "▤", "", "", "◷"][index] ?? "•"}</span>

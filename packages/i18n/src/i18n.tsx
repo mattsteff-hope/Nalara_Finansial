@@ -621,17 +621,6 @@ const DICT: Dict = {
   "posSignup.useStandardSetup": { en: "Use the standard setup", id: "Gunakan pengaturan standar" },
 
   // ---------- POS login (apps/pos) ----------
-  "erpLogin.eyebrow": { en: "Nalara ERP", id: "Nalara ERP" },
-  "erpLogin.headline": { en: "Welcome back.", id: "Selamat datang kembali." },
-  "erpLogin.subtitle": { en: "Sign in to see where your business actually stands.", id: "Masuk untuk melihat posisi bisnis Anda yang sebenarnya." },
-  "erpLogin.email": { en: "Email", id: "Email" },
-  "erpLogin.password": { en: "Password", id: "Kata sandi" },
-  "erpLogin.forgotPassword": { en: "Forgot password?", id: "Lupa kata sandi?" },
-  "erpLogin.submit": { en: "Sign in", id: "Masuk" },
-  "erpLogin.submitting": { en: "Signing in…", id: "Sedang masuk…" },
-  "erpLogin.newHere": { en: "New company?", id: "Perusahaan baru?" },
-  "erpLogin.createAccount": { en: "Create an account", id: "Buat akun" },
-
   "posLogin.eyebrow": { en: "The hospitality operating system", id: "Sistem operasi hospitality" },
   "posLogin.tagline": {
     en: "Your house, in rhythm.",
@@ -665,16 +654,12 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 const STORAGE_KEY = "nalara-lang";
 
-// Brand Book Vol. 02, "The Ledger Edition," Governance Sec. 06: "Bahasa
-// Indonesia first. English is always one click away." Indonesian is
-// the app-wide default; a visitor's own saved choice (via the EN/ID
-// toggle) always wins once read from localStorage below.
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("id");
+  const [lang, setLangState] = useState<Lang>("en");
 
   // Read the saved preference after mount only, so the server-rendered
-  // markup (always Indonesian, the default above) matches the client's
-  // first render and React doesn't hydration-mismatch.
+  // markup (always English) matches the client's first render and React
+  // doesn't hydration-mismatch.
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "id") setLangState(stored);

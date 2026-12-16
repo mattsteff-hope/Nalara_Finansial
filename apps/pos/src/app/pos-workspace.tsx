@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Tabs } from "@nalara/ui/components/ui/tabs";
+import { POS_TAB_EVENT } from "@/lib/pos-tab-events";
 import { useLanguage } from "@nalara/i18n";
 import { PosTerminal, type MenuItemForSale, type PosCategoryOption, type DepositAccountOption } from "./pos-terminal";
 import type { LoyaltySettings } from "./loyalty-customer-field";
@@ -67,6 +69,17 @@ export function PosWorkspace({
   defaultCogsAccountId: number | null;
 }) {
   const { t } = useLanguage();
+  const [currentTab, setCurrentTab] = useState(initialTab);
+
+  // Sidebar tab links switch client-side (see PosChrome) — no RSC round trip.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const key = (event as CustomEvent<string>).detail;
+      if (key) setCurrentTab(key);
+    };
+    window.addEventListener(POS_TAB_EVENT, handler);
+    return () => window.removeEventListener(POS_TAB_EVENT, handler);
+  }, []);
 
   const tabs = [];
   if (canOperate) {
@@ -119,5 +132,5 @@ export function PosWorkspace({
     content: <OrdersTable orders={orders} canApprove={canApprove} />,
   });
 
-  return <Tabs tabs={tabs} defaultTab={initialTab} showTabBar={false} />;
+  return <Tabs tabs={tabs} defaultTab={currentTab} showTabBar={false} />;
 }

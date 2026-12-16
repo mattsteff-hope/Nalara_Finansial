@@ -36,12 +36,12 @@ export async function sendInviteEmail(params: {
     subject: `You're invited to join ${params.companyName} on Nalara Finansial`,
     html: `
       <div style="font-family: 'IBM Plex Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-        <h1 style="color: #165B49; font-family: Sora, Arial, sans-serif; font-size: 20px;">Nalara Finansial</h1>
+        <h1 style="color: #1C2B4A; font-family: Sora, Arial, sans-serif; font-size: 20px;">Nalara Finansial</h1>
         <p style="color: #0F0F13; font-size: 14px; line-height: 1.6;">
           ${invitedBy} has invited you to join <strong>${params.companyName}</strong> on Nalara Finansial, reasoned finance for the businesses that run Indonesia.
         </p>
         <p style="margin: 24px 0;">
-          <a href="${params.inviteUrl}" style="background: #165B49; color: #EDF3F0; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px;">Accept invite</a>
+          <a href="${params.inviteUrl}" style="background: #1C2B4A; color: #F6F1E7; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px;">Accept invite</a>
         </p>
         <p style="color: #4B4B55; font-size: 12px;">This link expires in 7 days. If you weren't expecting this, you can ignore this email.</p>
       </div>
@@ -62,12 +62,12 @@ export async function sendPasswordResetEmail(params: { to: string; resetUrl: str
     subject: "Reset your Nalara Finansial password",
     html: `
       <div style="font-family: 'IBM Plex Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-        <h1 style="color: #165B49; font-family: Sora, Arial, sans-serif; font-size: 20px;">Nalara Finansial</h1>
+        <h1 style="color: #1C2B4A; font-family: Sora, Arial, sans-serif; font-size: 20px;">Nalara Finansial</h1>
         <p style="color: #0F0F13; font-size: 14px; line-height: 1.6;">
           We received a request to reset the password on this account. If this was you, choose a new password below.
         </p>
         <p style="margin: 24px 0;">
-          <a href="${params.resetUrl}" style="background: #165B49; color: #EDF3F0; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px;">Reset password</a>
+          <a href="${params.resetUrl}" style="background: #1C2B4A; color: #F6F1E7; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px;">Reset password</a>
         </p>
         <p style="color: #4B4B55; font-size: 12px;">This link expires in 1 hour. If you didn't request a password reset, you can safely ignore this email — your password won't be changed.</p>
       </div>
@@ -102,7 +102,7 @@ export async function sendDocumentPdfEmail(params: {
     subject: `${params.docLabel} ${params.docNumber} from ${params.companyName}`,
     html: `
       <div style="font-family: 'IBM Plex Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto;">
-        <h1 style="color: #165B49; font-family: Sora, Arial, sans-serif; font-size: 20px;">${escapeHtml(params.companyName)}</h1>
+        <h1 style="color: #1C2B4A; font-family: Sora, Arial, sans-serif; font-size: 20px;">${escapeHtml(params.companyName)}</h1>
         <p style="color: #0F0F13; font-size: 14px; line-height: 1.6;">
           Please find ${escapeHtml(params.docLabel.toLowerCase())} <strong>${escapeHtml(params.docNumber)}</strong> attached as a PDF.
         </p>

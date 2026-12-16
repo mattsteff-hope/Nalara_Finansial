@@ -33,15 +33,12 @@ export const BUDGET_HEALTH_LABELS = {
 /**
  * Line-item workflow status colors (Approved/Pending/Review/Rejected).
  * Distinct from budget-health above, this is UI chrome (a status badge),
- * so it uses the Brand Book Vol. 02 ("The Ledger Edition") semantic
- * status tokens — §08 Color: Light/Dark's "Reconciled/Paid/Positive",
- * "Warning/Due Soon/Low Stock" and "Critical/Error/Overdue/Deficit"
- * pairings — not the chart palette, and not Signal Red (that's reserved
- * for the marketing/campaign layer, never the product UI).
+ * so it correctly uses brand Gold/Terracotta/Indigo per the Brand Bible's
+ * "status-indicator use only" carve-out, not the chart palette.
  */
 export const LINE_STATUS_STYLES: Record<string, { bg: string; fg: string }> = {
-  Approved: { bg: "#E6F4EE", fg: "#15694B" }, // Positive
-  Pending: { bg: "#E7EFEA", fg: "#4A5D56" }, // Soft Dew / Muted Pine, neutral
-  Review: { bg: "#FEF5E7", fg: "#9A5B13" }, // Warning
-  Rejected: { bg: "#FDF2F2", fg: "#9E2A2B" }, // Critical
+  Approved: { bg: "#1C2B4A", fg: "#F6F1E7" }, // Nalara Indigo
+  Pending: { bg: "#ECE5D6", fg: "#4B4B55" }, // neutral
+  Review: { bg: "#C89B3C", fg: "#1C2B4A" }, // Nalara Gold
+  Rejected: { bg: "#B1543A", fg: "#F6F1E7" }, // Nalara Terracotta
 };

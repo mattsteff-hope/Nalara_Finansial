@@ -74,7 +74,7 @@ export function LogoUploader({
 
   function handleAccentCommit() {
     if (!isValidHexColor(accentColor)) {
-      setStatus({ kind: "error", text: "Accent color must be a hex code like #165B49." });
+      setStatus({ kind: "error", text: "Accent color must be a hex code like #1C2B4A." });
       return;
     }
     void save(undefined, accentColor);
@@ -152,7 +152,7 @@ export function LogoUploader({
             Brand accent color
             <input
               type="color"
-              value={isValidHexColor(accentColor) ? accentColor : "#165b49"}
+              value={isValidHexColor(accentColor) ? accentColor : "#1c2b4a"}
               onChange={(e) => handleAccentInput(e.target.value)}
               onBlur={handleAccentCommit}
               className="size-8 cursor-pointer rounded-full border border-border p-0.5"

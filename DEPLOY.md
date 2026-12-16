@@ -545,3 +545,36 @@ Offline Phase 1 (shell + cashier queue):
   with the same tooling). Needs a real-device offline test in the dry run.
 - Still not offline (Phase 5): day close, printer-driver buffering, split/merge
   conflict resolution when both tabs changed, offline receipt for split/merge.
+
+
+## Performance pass — 16 Dec 2026
+
+Root cause: the per-request DB client was capped at `max: 1` (packages/db/src/client.ts),
+so every query on a page — even inside `Promise.all` — serialized on one Supabase
+connection (~250-350ms per round trip). The POS page ran ~15 queries per navigation.
+
+Changes:
+- DB pool per request raised `max: 1` -> `max: 5` (still under Supabase pooler limits),
+  so parallel query batches actually run concurrently.
+- POS page (`apps/pos/src/app/page.tsx`): loads all tabs the role can open in one
+  parallel batch (+ one dependent line-stats batch), adds only what each role needs.
+- Client-side tab switching: sidebar tab links on `/` update the URL (history.replaceState)
+  and switch the Tabs state via a `nalara-pos-switch-tab` event instead of a server
+  round trip; the shell prefetches all visible sidebar targets after mount.
+- `apps/pos/src/app/loading.tsx`: branded skeleton for instant navigation feedback.
+- `getManagerOverview` and the dashboard page: independent queries run in one
+  `Promise.all` instead of 8-9 sequential round trips.
+- Floor ticket page: all queries in one parallel batch.
+- Floor ticket add-line: React `useOptimistic` — the line appears immediately
+  ("Menyimpan…"), Send/Cancel/Settle are disabled until it settles; offline adds also
+  render optimistically. Optimistic entry is replaced by the real server line.
+- Root `loading.tsx` applies to POS routes; kitchen already loads in ~1.1s.
+
+Measured (live, warm):
+- Sidebar tab switch: ~2,000ms -> 60-80ms.
+- Direct POS load: 5.0-6.5s -> 2.4-2.6s (TTFB terminal 4.6s -> 3.3s; floor 4.1 -> 2.4;
+  dashboard 4.9 -> 2.6; inventory 3.0 -> 1.9; kitchen ~1.1s unchanged).
+- Open table ticket: ~2.4s.
+- Add item on ticket: 4.5s -> 59ms perceived, persisted correctly.
+- Verified: waiter PIN flow, optimistic add persistence, tab switches (Kasir/Floor/Riwayat),
+  owner/manager restrictions still intact, no test tabs left open.

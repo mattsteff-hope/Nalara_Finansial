@@ -59,11 +59,6 @@ export default async function OwnerDashboardPage({
   const days = requestedDays === 1 || requestedDays === 7 || requestedDays === 30 ? requestedDays : 7;
   const start = rangeStart(days);
 
-  const [overview, todayClose] = await Promise.all([
-    getManagerOverview(companyId, outlet.id, days),
-    getDayClose(companyId, outlet.id, todayInBusinessTimeZone()),
-  ]);
-
   const nativeInRange = and(
     eq(posOrders.companyId, companyId),
     eq(posOrders.warehouseId, outlet.id),
@@ -71,67 +66,75 @@ export default async function OwnerDashboardPage({
     eq(posOrders.isImported, false),
     gte(posOrders.closedAt, start),
   );
+  const hourExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'HH24')`;
 
-  const [coversRow] = await db
-    .select({ covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`, withCovers: sql<number>`count(${posOrders.covers})` })
-    .from(posOrders)
-    .where(nativeInRange);
+  // Everything on the dashboard is independent — one parallel batch instead of
+  // 9 sequential Supabase round trips (the old page took ~5s to open).
+  const [overview, todayClose, coversRows, hourlyRows, categoryRows, shiftRows, shiftCountRows, importedRows, stockRows] = await Promise.all([
+    getManagerOverview(companyId, outlet.id, days),
+    getDayClose(companyId, outlet.id, todayInBusinessTimeZone()),
+    db
+      .select({ covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`, withCovers: sql<number>`count(${posOrders.covers})` })
+      .from(posOrders)
+      .where(nativeInRange),
+    db
+      .select({ hour: hourExpr, totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`, orderCount: sql<number>`count(*)` })
+      .from(posOrders)
+      .where(nativeInRange)
+      .groupBy(hourExpr)
+      .orderBy(hourExpr),
+    db
+      .select({
+        name: sql<string>`coalesce(${posCategories.name}, 'Tanpa kategori')`,
+        totalCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
+        quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
+      })
+      .from(posOrderLines)
+      .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
+      .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
+      .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
+      .where(nativeInRange)
+      .groupBy(sql`coalesce(${posCategories.name}, 'Tanpa kategori')`)
+      .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
+      .limit(7),
+    db
+      .select()
+      .from(posShifts)
+      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
+      .limit(1),
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(posShifts)
+      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id))),
+    db
+      .select({
+        count: sql<number>`count(*)`,
+        totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+        lastDate: sql<string>`max(${posOrders.closedAt})`,
+      })
+      .from(posOrders)
+      .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true))),
+    db
+      .select({ items: sql<number>`count(*)`, qty: sql<number>`coalesce(sum(${inventoryStock.quantityOnHand}), 0)` })
+      .from(inventoryItems)
+      .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, outlet.id)))
+      .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true))),
+  ]);
+
+  const coversRow = coversRows[0];
+  const shift = shiftRows[0];
+  const shiftCount = shiftCountRows[0];
+  const importedRow = importedRows[0];
+  const stockRow = stockRows[0];
   const totalCovers = Number(coversRow?.covers ?? 0);
   const avgPerCoverCents = totalCovers > 0 ? Math.round(overview.revenueCents / totalCovers) : 0;
 
-  const hourExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'HH24')`;
-  const hourlyRows = await db
-    .select({ hour: hourExpr, totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`, orderCount: sql<number>`count(*)` })
-    .from(posOrders)
-    .where(nativeInRange)
-    .groupBy(hourExpr)
-    .orderBy(hourExpr);
   const hourly = Array.from({ length: 24 }, (_, hour) => {
     const key = String(hour).padStart(2, "0");
     const row = hourlyRows.find((item) => item.hour === key);
     return { hour, totalCents: Number(row?.totalCents ?? 0), orderCount: Number(row?.orderCount ?? 0) };
   });
   const peakHour = hourly.reduce((best, current) => (current.totalCents > best.totalCents ? current : best), hourly[0]);
-
-  const categoryRows = await db
-    .select({
-      name: sql<string>`coalesce(${posCategories.name}, 'Tanpa kategori')`,
-      totalCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
-    .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
-    .where(nativeInRange)
-    .groupBy(sql`coalesce(${posCategories.name}, 'Tanpa kategori')`)
-    .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
-    .limit(7);
-
-  const [shift] = await db
-    .select()
-    .from(posShifts)
-    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
-    .limit(1);
-  const [shiftCount] = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(posShifts)
-    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id)));
-
-  const [importedRow] = await db
-    .select({
-      count: sql<number>`count(*)`,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      lastDate: sql<string>`max(${posOrders.closedAt})`,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)));
-
-  const [stockRow] = await db
-    .select({ items: sql<number>`count(*)`, qty: sql<number>`coalesce(sum(${inventoryStock.quantityOnHand}), 0)` })
-    .from(inventoryItems)
-    .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, outlet.id)))
-    .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true)));
 
   const lowStockCount = overview.lowStock.length;
   const marginPct = overview.revenueCents > 0 ? Math.round((overview.grossProfitCents / overview.revenueCents) * 100) : 0;

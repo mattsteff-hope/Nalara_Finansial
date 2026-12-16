@@ -21,8 +21,8 @@ const TRAVEL = TRACK_WIDTH - THUMB_SIZE - INSET * 2;
  * the old side-by-side emoji + plain switch with one sun/moon icon that
  * lives inside the sliding thumb itself and crossfades/rotates between
  * the two icons, a spring-driven slide instead of a linear CSS one, a
- * track that fades between a warm gold/cream "sky" and a deep spruce
- * "night" (Nalara's own Brand Book Vol. 02 colors, not arbitrary blue/amber),
+ * track that fades between a warm gold/cream "sky" and a deep indigo
+ * "night" (Nalara's own Brand Bible colors, not arbitrary blue/amber),
  * and a couple of small stars that fade in once it's dark. Same
  * mechanism underneath: flips `.dark` on <html> and persists the choice
  * — see the anti-FOUC init script in the root layout for how that class
@@ -81,14 +81,14 @@ export function ThemeToggle() {
       <motion.span
         aria-hidden
         className="absolute inset-0"
-        style={{ background: "linear-gradient(135deg, #ffe3a3 0%, #e0a343 45%, #f3f7f4 100%)" }}
+        style={{ background: "linear-gradient(135deg, #ffe3a3 0%, #eeb75a 45%, #f6f1e7 100%)" }}
         animate={{ opacity: isDark ? 0 : 1 }}
         transition={fadeTransition}
       />
       <motion.span
         aria-hidden
         className="absolute inset-0"
-        style={{ background: "linear-gradient(135deg, #0b1411 0%, #121f1b 55%, #192b25 100%)" }}
+        style={{ background: "linear-gradient(135deg, #10182c 0%, #1c2b4a 55%, #24365c 100%)" }}
         animate={{ opacity: isDark ? 1 : 0 }}
         transition={fadeTransition}
       />
@@ -113,7 +113,7 @@ export function ThemeToggle() {
       <motion.span
         aria-hidden
         className="absolute flex items-center justify-center rounded-full shadow-md"
-        style={{ top: INSET, left: INSET, width: THUMB_SIZE, height: THUMB_SIZE, background: isDark ? "#192b25" : "#ffffff" }}
+        style={{ top: INSET, left: INSET, width: THUMB_SIZE, height: THUMB_SIZE, background: isDark ? "#1c2b4a" : "#ffffff" }}
         animate={{ x: isDark ? TRAVEL : 0 }}
         transition={springTransition}
       >
@@ -127,7 +127,7 @@ export function ThemeToggle() {
               transition={{ duration: 0.25, ease: "easeOut" }}
               className="flex items-center justify-center"
             >
-              <Moon className="size-[14px] text-[#e0a343]" fill="#e0a343" strokeWidth={0} />
+              <Moon className="size-[14px] text-[#c89b3c]" fill="#c89b3c" strokeWidth={0} />
             </motion.span>
           ) : (
             <motion.span
@@ -138,7 +138,7 @@ export function ThemeToggle() {
               transition={{ duration: 0.25, ease: "easeOut" }}
               className="flex items-center justify-center"
             >
-              <Sun className="size-[14px] text-[#c88a2e]" strokeWidth={2.5} />
+              <Sun className="size-[14px] text-[#c89b3c]" strokeWidth={2.5} />
             </motion.span>
           )}
         </AnimatePresence>
