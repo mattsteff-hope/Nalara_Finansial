@@ -622,3 +622,25 @@ Measured (live, warm):
 - Note: a 20s in-process TTL cache was prototyped and reverted after editing the page
   in place corrupted it; page restored from the pushed commit. Caching remains a
   possible follow-up if repeat-load instant response is wanted.
+
+
+### Recopos backfill completed — 17 Dec 2026
+
+- Window **24 Nov -> 16 Dec 2026** (23 days) imported into company 3 (Apiykemang@gmail.com /
+  Main Outlet) only.
+- Result: **500 receipts, 2,017 lines, Rp 82.815.500** added as `is_imported` history
+  (no journals, excluded from native KPIs, included in Laporan history).
+- Nalara historical totals now **7,338 orders / Rp 1.226.680.200**, last imported date
+  **16 Dec 2026** (was 6,838 / Rp 1.143.864.700 through 23 Nov).
+- Reconciliation: per-day Recopos counts/sums matched; two transient Worker HTTP 503s
+  (29 Nov, 6 Dec) left partial imports which the retry completed (18/18 and 30/30
+  receipts; 8 already-imported orders reported as duplicates, Rp 1.203.000 counted once).
+- Recopos auth note: the working credential is the **`Admin-Token` cookie** from the
+  logged-in bot Chrome window; localStorage `Admin-Token` can be stale (use the cookie
+  value, see `scripts/recopos-extract-token.mjs` in HoReCa System). Token saved in
+  `data/qa/token.json` (local, not committed).
+- Scope guard verified again: target resolved only from `RECOPOS_SYNC_EMAIL`
+  (Apiykemang@gmail.com), no account parameter accepted; requests without
+  `x-sync-token` -> 403. `RECOPOS_SYNC_TOKEN` stored as Worker secret.
+- Dashboard "Riwayat impor (Recopos)" now shows 7.338 transaksi / Rp 1.226.680.200 /
+  terakhir 16/12/2026; Reports 90-day / historical includes the new data.
