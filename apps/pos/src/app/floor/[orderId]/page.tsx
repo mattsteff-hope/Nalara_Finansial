@@ -42,7 +42,7 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
     );
   }
 
-  const [lines, activeMenuItems, activeCategories, assetAccountRows, outlet, otherTables, companyLoyaltyRows] = await Promise.all([
+  const [lines, activeMenuItems, activeCategories, assetAccountRows, outlet, otherTables, companyLoyaltyRows, otherOpenOrders, posSettings, companyRows] = await Promise.all([
     db.select().from(posOrderLines).where(eq(posOrderLines.orderId, orderId)).orderBy(posOrderLines.sortOrder, posOrderLines.id),
     db.select().from(posMenuItems).where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false))).orderBy(posMenuItems.sortOrder, posMenuItems.name),
     db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name),
@@ -57,22 +57,21 @@ export default async function FloorTicketPage({ params }: PageProps<"/floor/[ord
       .from(companies)
       .where(eq(companies.id, companyId))
       .limit(1),
+    // P4: the other open tabs at this outlet, for the merge-tables control.
+    db
+      .select({ id: posOrders.id, orderNumber: posOrders.orderNumber, orderLabel: posOrders.orderLabel, tableId: posOrders.tableId })
+      .from(posOrders)
+      .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, order.warehouseId), eq(posOrders.status, "Open"), ne(posOrders.id, order.id)))
+      .orderBy(posOrders.id),
+    getPosSettings(companyId, order.warehouseId),
+    db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1),
   ]);
-  // P4: the other open tabs at this outlet, for the merge-tables control.
-  const otherOpenOrders = await db
-    .select({ id: posOrders.id, orderNumber: posOrders.orderNumber, orderLabel: posOrders.orderLabel, tableId: posOrders.tableId })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, order.warehouseId), eq(posOrders.status, "Open"), ne(posOrders.id, order.id)))
-    .orderBy(posOrders.id);
   const tableNameById = new Map(otherTables.map((table) => [table.id, table.name]));
   const mergeTargets = otherOpenOrders.map((target) => ({
     id: target.id,
     label: target.orderLabel ?? (target.tableId !== null ? tableNameById.get(target.tableId) ?? null : null) ?? target.orderNumber,
   }));
-
-  const posSettings = await getPosSettings(companyId, order.warehouseId);
-
-  const [companyRow] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1);
+  const companyRow = companyRows[0];
 
   const companyLoyaltyRow = companyLoyaltyRows[0];
   // Loyalty program (Phase 27). Off by default, most companies get null

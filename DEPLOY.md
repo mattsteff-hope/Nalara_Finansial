@@ -545,3 +545,218 @@ Offline Phase 1 (shell + cashier queue):
   with the same tooling). Needs a real-device offline test in the dry run.
 - Still not offline (Phase 5): day close, printer-driver buffering, split/merge
   conflict resolution when both tabs changed, offline receipt for split/merge.
+
+
+## Performance pass — 16 Dec 2026
+
+Root cause: the per-request DB client was capped at `max: 1` (packages/db/src/client.ts),
+so every query on a page — even inside `Promise.all` — serialized on one Supabase
+connection (~250-350ms per round trip). The POS page ran ~15 queries per navigation.
+
+Changes:
+- DB pool per request raised `max: 1` -> `max: 5` (still under Supabase pooler limits),
+  so parallel query batches actually run concurrently.
+- POS page (`apps/pos/src/app/page.tsx`): loads all tabs the role can open in one
+  parallel batch (+ one dependent line-stats batch), adds only what each role needs.
+- Client-side tab switching: sidebar tab links on `/` update the URL (history.replaceState)
+  and switch the Tabs state via a `nalara-pos-switch-tab` event instead of a server
+  round trip; the shell prefetches all visible sidebar targets after mount.
+- `apps/pos/src/app/loading.tsx`: branded skeleton for instant navigation feedback.
+- `getManagerOverview` and the dashboard page: independent queries run in one
+  `Promise.all` instead of 8-9 sequential round trips.
+- Floor ticket page: all queries in one parallel batch.
+- Floor ticket add-line: React `useOptimistic` — the line appears immediately
+  ("Menyimpan…"), Send/Cancel/Settle are disabled until it settles; offline adds also
+  render optimistically. Optimistic entry is replaced by the real server line.
+- Root `loading.tsx` applies to POS routes; kitchen already loads in ~1.1s.
+
+Measured (live, warm):
+- Sidebar tab switch: ~2,000ms -> 60-80ms.
+- Direct POS load: 5.0-6.5s -> 2.4-2.6s (TTFB terminal 4.6s -> 3.3s; floor 4.1 -> 2.4;
+  dashboard 4.9 -> 2.6; inventory 3.0 -> 1.9; kitchen ~1.1s unchanged).
+- Open table ticket: ~2.4s.
+- Add item on ticket: 4.5s -> 59ms perceived, persisted correctly.
+- Verified: waiter PIN flow, optimistic add persistence, tab switches (Kasir/Floor/Riwayat),
+  owner/manager restrictions still intact, no test tabs left open.
+
+
+## Recopos -> Nalara sync (scoped to Apiykemang@gmail.com) — 16 Dec 2026
+
+- New protected route `apps/pos/src/app/api/recopos/sync/route.ts`:
+  - `GET` status (target account, last imported date/counts), `POST` import one day chunk
+    (`day`, `offset`, `limit`, `dryRun`).
+  - Protected by `x-sync-token` = Worker secret `RECOPOS_SYNC_TOKEN`; `x-recopos-token`
+    carries the Recopos session token per request (never stored/logged).
+  - **Scoped to one account**: resolves the Nalara user by `RECOPOS_SYNC_EMAIL`
+    (default `Apiykemang@gmail.com`) and only ever writes to that user's company
+    (currently company 3 / Main Outlet). No account parameter is accepted.
+  - Imported rows: `is_imported = true`, `external_ref = recopos:<orderUuid>`,
+    `order_number = HIS-R-<receipt>`, `status = Completed`, payment mapped
+    Cash/Card/QRIS/Other, dates Asia/Bangkok, `created_at/closed_at` = Recopos order time.
+    No journal entries; excluded from native sales/margin, included in Laporan history.
+  - Idempotent per receipt (`external_ref` or `order_number` already present -> duplicate).
+  - Lines map to imported menu items by name; unknown products create a hidden
+    `is_imported` menu item under the `Impor Recopos` category (inactive, not orderable).
+  - Splits repeat the basket in Recopos (`isSplitSettlement`), skipped like the old importer.
+- Backfill/sync runner: `HoReCa System/scripts/recopos-nalara-backfill.mjs`
+  - reads Recopos session token from `data/qa/token.json` or the bot Chrome profile
+    (`localStorage Admin-Token`), calls the route in chunks, prints per-day counts.
+  - `--from 2026-11-24 --to 2026-12-16`, or `--day YYYY-MM-DD --dry-run`.
+  - Token file: `C:\Users\Matthew\Downloads\recopos-sync-token.txt` (outside the repo);
+    pass as `RECOPOS_SYNC_TOKEN` or env. Sync state: `data/recopos-nalara-sync.json`.
+- Verified: GET returns target `apiykemang@gmail.com` / company 3 / outlet 2, 6,838
+  imported orders through 2026-11-23; requests without the sync token get 403.
+- Status 16 Dec: Recopos browser session expired (401 from order/list); backfill needs a
+  fresh owner login (`node scripts/recopos-bot.mjs --login`).
+
+## Dashboard speed — 16 Dec 2026
+
+- `getManagerOverview` accepts `{ includeRecentCloses: false }` and now returns `covers`
+  (sum of pax) in its totals query, so the dashboard no longer runs a separate covers
+  query, and can skip the unused recent-closes query.
+- Dashboard query batch consolidated: open shift + total shifts are one aggregate, and
+  imported monthly/top queries run in the same Promise.all (were sequential).
+- Verified live: dashboard renders all sections (Omzet, pax, tren, jam sibuk, pembayaran,
+  top menu, kategori, performa historis, operasional, stok) at ~2.6-3.5s TTFB
+  (was ~5.2-6.7s before the DB pool + parallel work), with the instant loading skeleton.
+- Note: a 20s in-process TTL cache was prototyped and reverted after editing the page
+  in place corrupted it; page restored from the pushed commit. Caching remains a
+  possible follow-up if repeat-load instant response is wanted.
+
+
+### Recopos backfill completed — 17 Dec 2026
+
+- Window **24 Nov -> 16 Dec 2026** (23 days) imported into company 3 (Apiykemang@gmail.com /
+  Main Outlet) only.
+- Result: **500 receipts, 2,017 lines, Rp 82.815.500** added as `is_imported` history
+  (no journals, excluded from native KPIs, included in Laporan history).
+- Nalara historical totals now **7,338 orders / Rp 1.226.680.200**, last imported date
+  **16 Dec 2026** (was 6,838 / Rp 1.143.864.700 through 23 Nov).
+- Reconciliation: per-day Recopos counts/sums matched; two transient Worker HTTP 503s
+  (29 Nov, 6 Dec) left partial imports which the retry completed (18/18 and 30/30
+  receipts; 8 already-imported orders reported as duplicates, Rp 1.203.000 counted once).
+- Recopos auth note: the working credential is the **`Admin-Token` cookie** from the
+  logged-in bot Chrome window; localStorage `Admin-Token` can be stale (use the cookie
+  value, see `scripts/recopos-extract-token.mjs` in HoReCa System). Token saved in
+  `data/qa/token.json` (local, not committed).
+- Scope guard verified again: target resolved only from `RECOPOS_SYNC_EMAIL`
+  (Apiykemang@gmail.com), no account parameter accepted; requests without
+  `x-sync-token` -> 403. `RECOPOS_SYNC_TOKEN` stored as Worker secret.
+- Dashboard "Riwayat impor (Recopos)" now shows 7.338 transaksi / Rp 1.226.680.200 /
+  terakhir 16/12/2026; Reports 90-day / historical includes the new data.
+
+
+### Dashboard cache — 17 Dec 2026
+
+- Dashboard data moved to `apps/pos/src/lib/dashboard-data.ts` with a **20-second
+  in-process TTL cache** (keyed by company:outlet:days:business-date, max 60 entries).
+  All queries for the page still run in two parallel batches on a cache miss; a cache
+  hit skips DB work entirely.
+- Measured live: first load ~2.2-2.4s TTFB; repeat loads within the TTL land on the same
+  Worker isolate ~0.8-1.3s TTFB (vs 2.5-3.5s before); some requests hit another isolate
+  and take the full first-load time.
+- Numbers can be at most 20s stale on the owner dashboard; native POS/floor/KDS pages
+  are unaffected (no cache there).
+- `getManagerOverview`/`getDayClose` behaviour unchanged for Manager/Reports.
+
+### Recopos auto-sync status — 17 Dec 2026
+
+- **No automatic schedule is running right now.** The old `HoReCa Recopos Sync`
+  Windows task is Disabled and the old bot is logged out; Nalara's new
+  `recopos-nalara-backfill.mjs` is manual-only (last run 17 Dec 00:41, data through
+  16 Dec, 500 new receipts).
+- Recommended schedule if Recopos stays the till during the parallel run:
+  daily 00:15 (after close, imports the full previous day) — optionally a 15:00
+  midday pull or every 30-60 min for near-live historical reporting. The sync is
+  idempotent, so more frequent runs are safe; the only failure mode is an expired
+  Recopos session (401), which needs `node scripts/recopos-bot.mjs --login` again.
+- A scheduled run would use the saved cookie token in `data/qa/token.json`
+  (or re-read from the bot profile); status is written to
+  `data/recopos-nalara-sync.json`.
+
+
+## Dashboard data sources + Recopos visibility — 17 Dec 2026
+
+Problem reported: owner dashboard KPIs/charts looked empty on Apiykemang@gmail.com.
+Cause: the cards intentionally counted **native Nalara POS** orders only (`is_imported=false`);
+all Recopos history lived in the separate "Riwayat impor" card + Reports. The backfill had
+succeeded (7,338 orders / Rp 1.226.680.200 through 16 Dec).
+
+Changes:
+- Dashboard now has a **Sumber data** selector: **Semua (Recopos + POS)** (default),
+  **Recopos**, **Nalara POS**. Omzet, rata-rata, tamu, tren, jam sibuk, metode pembayaran,
+  top menu and kategori are computed for the selected source (imported history included in
+  "Semua"/"Recopos"). `src` query param; cached key includes the source.
+- HPP / Laba kotor / Pajak & diskon stay honest: imported Recopos history has no COGS or
+  tax/discount split, so those cards show "—" unless there are native Nalara POS orders
+  (then HPP = native COGS; hint says "Hanya transaksi Nalara POS"). Selecting
+  "Nalara POS" shows exact native HPP/margin.
+- Fixed bar chart wrappers (`h-full justify-end`) so Tren omzet and Jam sibuk bars render.
+- Reclassified 140 new Recopos-only menu items out of the catch-all "Impor Recopos"
+  category into real categories (Ayam, Minuman, Nasi Liwet, Daging Sapi, Ikan Nila,
+  IKAN BANDENG, Snack, Pelengkap, ...) via keyword rules; the sync route now classifies
+  newly-seen products the same way. Category mix now shows a useful breakdown.
+- CSV export (`/dashboard/export`) now honours `src`, with a source line and blank
+  HPP/laba/pajak cells when unavailable.
+- Verified live (7 days, source Semua): Omzet Rp 24.466.000 · 126 transaksi ·
+  Rp 194.175 avg · 146 pax; 30 days: Rp 100.084.700; top menu, payment mix, hourly and
+  category charts all populated; HPP/laba/pajak "—".
+- Today (17 Dec) is not synced yet: the Recopos session expired again around 12:47
+  (order/list 401); re-login via `node scripts/recopos-bot.mjs --login` then run the
+  backfill for `--day 2026-12-17`.
+
+
+## Recopos sync button + server-side session — 17 Dec 2026
+
+- Owner dashboard header now has **"Sinkronkan Recopos"** (owner session only; the API route
+  also requires the session email to match RECOPOS_SYNC_EMAIL = Apiykemang@gmail.com).
+- The Recopos session token is stored server-side in `recopos_sync_state` (created on first
+  use): the script/backfill (which carries `x-recopos-token`) saves the latest token; the
+  button reuses it so **no Recopos token ever reaches the browser**.
+- Button flow (client loops, manual only): GET `/api/recopos/sync` status (lastImportedDate,
+  today, hasSessionToken) -> for each missing day (last+1..today, capped at 10 days) POST
+  chunks `{day, offset, limit:10}` -> refresh dashboard. If Recopos rejects the session
+  (401), the button shows "Sesi Recopos berakhir — login ulang lalu tekan Sinkronkan lagi."
+- Also allowed owner-session access to GET/POST `/api/recopos/sync`; script access with
+  `x-sync-token` unchanged. Sync state row records lastSyncAt/lastSyncMessage.
+- Verified: clicked button -> 10.7s -> "Data sudah lengkap (8 transaksi sudah ada)";
+  17 Dec partial imported earlier (8 receipts, 23 lines, Rp 2.247.000); imported totals now
+  7,346 orders / Rp 1.228.927.200, last date 17 Dec; 7-day dashboard omzet Rp 26.713.000.
+- Frequency: **manual button only** (user chose no auto schedule). After a Recopos session
+  expiry, run the local login helper/backfill once to refresh the stored token; the button
+  then works again.
+
+## Edge cache / <1s loading — 17 Dec 2026
+
+- `lib/edge-cache.ts`: Cloudflare Cache API (shared per colo) + isolate memory fallback.
+  Diagnostics confirmed `caches.default` available and round-trip works in the Worker.
+- Dashboard: 60s edge cache + 20s memory. Measured **~0.8-1.0s** (was 2.2-3.5s first,
+  5-6.7s originally) across requests/isolates.
+- POS: static master data cached via `cachedRows` (categories/menu 20s, accounts 120s,
+  inventory 60s, settings 15s, floor layout 30s, staff 30s, loyalty 120s) + today's stat
+  10s; live tables/open orders/open-tab lines and sales history stay uncached so floor
+  and actions stay correct. POS page still **~2.0-2.2s** (auth + live floor/history
+  queries + DB region); tab switches remain ~70ms and add-item ~60ms.
+  (Tried caching history rows too; cached dates arrive as strings and broke
+  createdAt.toISOString, so it was reverted.)
+- Getting POS *first load* under 1s needs a DB closer to the Worker (Supabase Singapore /
+  read replica) or lazy client-side floor fetching — not done yet.
+
+
+## Recopos sync button — fast refresh + auto-login note — 17 Dec 2026
+
+- Fast "nothing new" path: `POST /api/recopos/sync` accepts `{checkOnly:true, day}`; it fetches
+  only the Recopos order list for the day, checks the `HIS-R-<receipt>` numbers against Nalara
+  in one `IN (...)` query, and returns `{upToDate:true,newCount:0}` without touching order
+  details/menu mapping. Import path now prefetches existing receipt numbers for the slice
+  (one query) instead of one DB check per order, and fetches details only for new receipts.
+- Button: uses cached status (30s), does the fast check first, skips days already complete;
+  a "nothing new" result is cached client-side for 12s so repeat clicks skip the network.
+  Measured: click 1 (check) ~2.7s, clicks 2/3 within 12s ~0.4s (was ~10.7s every click).
+- Recopos login: requires phone + PIN + image captcha (`/admin/captchaImage` + `/admin/typeLogin`,
+  `rememberMe:true`); no OTP/SMS step, no refresh token in the response, token has no JWT
+  `exp` and was observed to last ~12h. Full server auto-login would need captcha solving;
+  not implemented (credentials must not be shared in chat; recommend asking Recopos for API
+  credentials/long-lived token). Current flow: token saved server-side after a manual login;
+  when it expires the button reports "Sesi Recopos berakhir — login ulang…" and one local
+  login refreshes it.

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@nalara/db";
 import {
@@ -19,6 +19,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { getPosSettings } from "@/lib/pos-settings";
 import { PosChrome, PosNotLinked, PosOutletUnassigned, PosNoOutlets } from "./pos-chrome";
 import { PosWorkspace } from "./pos-workspace";
+import { cachedRows } from "@/lib/edge-cache";
 import type { OutletRow } from "./store-setup-panel";
 
 /**
@@ -97,48 +98,164 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     return <PosNoOutlets canCreate={canManagePosSetup(session.user.role)} />;
   }
 
-  const [allCategories, allMenuItems, revenueAccountRows, assetAccountRows, allInventoryItems, tables, allAccountRows] = await Promise.all([
-    db.select().from(posCategories).where(eq(posCategories.companyId, companyId)).orderBy(posCategories.sortOrder, posCategories.name),
-    db.select().from(posMenuItems).where(eq(posMenuItems.companyId, companyId)).orderBy(posMenuItems.sortOrder, posMenuItems.name),
-    db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Revenue"), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code),
-    db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Asset"), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code),
-    db.select().from(inventoryItems).where(eq(inventoryItems.companyId, companyId)).orderBy(inventoryItems.sku),
-    db.select().from(posTables).where(and(eq(posTables.companyId, companyId), eq(posTables.warehouseId, warehouseId))).orderBy(posTables.sortOrder, posTables.name),
-    // Inventory & Purchasing (Phase 30) — the full chart, not just one
-    // accountType, since "paid from" on a purchase can legitimately be
-    // any account (Cash, Bank, or Accounts Payable on credit), matching
-    // apps/erp's own StockAdjustmentForm which doesn't restrict it either.
-    db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code),
+  // ---------- tab-aware loading & parallel queries ----------
+  // Every tab click used to run ~8 sequential DB round trips (menu, accounts,
+  // inventory, tables, layout, staff, settings, open orders, history, today's
+  // sales, loyalty) — 5-6s on the Supabase pooler. Now only the active tab's
+  // data is fetched, all in one parallel batch, with a second batch only for
+  // line rows that depend on order ids.
+  const rawTab = typeof params.tab === "string" ? params.tab : undefined;
+  const canSetup = canManagePosSetup(session.user.role);
+  const allowedTabs = new Set<string>(["terminal", "floor", "history"]);
+  if (canSetup) {
+    allowedTabs.add("setup");
+    allowedTabs.add("menu");
+  }
+  if (isManagerRole(session.user.role)) {
+    allowedTabs.delete("terminal");
+    allowedTabs.delete("history");
+    allowedTabs.add("floor");
+    allowedTabs.add("menu");
+    allowedTabs.add("setup");
+  }
+  const fallbackTab = isManagerRole(session.user.role) ? "floor" : "terminal";
+  const activeTab = rawTab && allowedTabs.has(rawTab) ? rawTab : fallbackTab;
+
+  const isOwnerRole = canViewOwnerDashboard(session.user.role);
+  // Load every tab this role can open in one parallel batch so switching tabs
+  // in the sidebar is instant (client-side, no server round trip).
+  const needMenuTab = allowedTabs.has("menu");
+  const needTerminalTab = allowedTabs.has("terminal");
+  const needFloorTab = allowedTabs.has("floor");
+  const needHistoryTab = allowedTabs.has("history");
+  const needSetupTab = allowedTabs.has("setup");
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const [
+    allCategories,
+    allMenuItems,
+    saleMenuItems,
+    assetAccountRows,
+    allAccountRows,
+    allInventoryItems,
+    tables,
+    floorLayoutRows,
+    staffUsers,
+    posSettings,
+    openOrdersAtOutlet,
+    recentOrders,
+    companyLoyaltyRows,
+    todaySalesRows,
+  ] = await Promise.all([
+    // Categories: terminal only needs active ones, Menu tab needs all.
+    needMenuTab
+      ? cachedRows(`pos:categories:${companyId}:all`, 20, () => db.select().from(posCategories).where(eq(posCategories.companyId, companyId)).orderBy(posCategories.sortOrder, posCategories.name))
+      : needTerminalTab
+        ? cachedRows(`pos:categories:${companyId}:active`, 20, () => db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name))
+        : Promise.resolve([]),
+    // Full menu is only rendered in the Menu tab.
+    needMenuTab
+      ? cachedRows(`pos:menu-all:${companyId}`, 20, () => db.select().from(posMenuItems).where(eq(posMenuItems.companyId, companyId)).orderBy(posMenuItems.sortOrder, posMenuItems.name))
+      : Promise.resolve([]),
+    // Terminal only needs the sellable menu, not historical/imported rows.
+    needTerminalTab
+      ? cachedRows(`pos:menu-sale:${companyId}`, 20, () =>
+          db
+            .select({
+              id: posMenuItems.id,
+              name: posMenuItems.name,
+              priceCents: posMenuItems.priceCents,
+              categoryId: posMenuItems.categoryId,
+              isTaxable: posMenuItems.isTaxable,
+              itemId: posMenuItems.itemId,
+              isActive: posMenuItems.isActive,
+              isImported: posMenuItems.isImported,
+            })
+            .from(posMenuItems)
+            .where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false)))
+            .orderBy(posMenuItems.sortOrder, posMenuItems.name),
+        )
+      : Promise.resolve([]),
+    // Deposit accounts for the terminal (asset accounts only).
+    needTerminalTab
+      ? cachedRows(`pos:accounts-asset:${companyId}`, 120, () =>
+          db
+            .select({ id: chartOfAccounts.id, code: chartOfAccounts.code, nameEn: chartOfAccounts.nameEn })
+            .from(chartOfAccounts)
+            .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Asset"), eq(chartOfAccounts.isActive, true)))
+            .orderBy(chartOfAccounts.code),
+        )
+      : Promise.resolve([]),
+    // Menu manager needs Revenue accounts + all accounts (purchasing/accounts).
+    needMenuTab
+      ? cachedRows(`pos:accounts-all:${companyId}`, 120, () => db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code))
+      : Promise.resolve([]),
+    needMenuTab
+      ? cachedRows(`pos:inventory:${companyId}`, 60, () => db.select().from(inventoryItems).where(eq(inventoryItems.companyId, companyId)).orderBy(inventoryItems.sku))
+      : Promise.resolve([]),
+    needMenuTab || needFloorTab
+      ? db.select().from(posTables).where(and(eq(posTables.companyId, companyId), eq(posTables.warehouseId, warehouseId))).orderBy(posTables.sortOrder, posTables.name)
+      : Promise.resolve([]),
+    needFloorTab
+      ? cachedRows(`pos:layout:${companyId}:${warehouseId}`, 30, () => db.select().from(posFloorLayouts).where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId))).limit(1))
+      : Promise.resolve([]),
+    needSetupTab
+      ? cachedRows(`pos:staff:${companyId}`, 30, () =>
+          db
+            .select({ id: users.id, name: users.name, role: users.role, posPinHash: users.posPinHash })
+            .from(users)
+            .where(eq(users.companyId, companyId))
+            .orderBy(users.name),
+        )
+      : Promise.resolve([]),
+    cachedRows(`pos:settings:${companyId}:${warehouseId}`, 15, () => getPosSettings(companyId, warehouseId)),
+    needFloorTab
+      ? db
+          .select({
+            id: posOrders.id,
+            orderNumber: posOrders.orderNumber,
+            orderLabel: posOrders.orderLabel,
+            tableId: posOrders.tableId,
+            totalCents: posOrders.totalCents,
+            covers: posOrders.covers,
+            createdAt: posOrders.createdAt,
+          })
+          .from(posOrders)
+          .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")))
+      : Promise.resolve([]),
+    needHistoryTab
+      ? db
+          .select()
+          .from(posOrders)
+          .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId)))
+          .orderBy(desc(posOrders.createdAt))
+          .limit(50)
+      : Promise.resolve([]),
+    needTerminalTab
+      ? cachedRows(`pos:loyalty:${companyId}`, 120, () =>
+          db
+            .select({ loyaltyEnabled: companies.loyaltyEnabled, loyaltyEarnRateCents: companies.loyaltyEarnRateCents, loyaltyRedeemValueCents: companies.loyaltyRedeemValueCents })
+            .from(companies)
+            .where(eq(companies.id, companyId))
+            .limit(1),
+        )
+      : Promise.resolve([]),
+    // Today's sales only for the owner's header stat — aggregate in SQL
+    // instead of loading every order of the day.
+    isOwnerRole
+      ? cachedRows(`pos:today-sales:${companyId}:${warehouseId}:${todayStart.toISOString().slice(0, 10)}`, 10, () =>
+          db
+            .select({ total: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)` })
+            .from(posOrders)
+            .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Completed"), gte(posOrders.createdAt, todayStart))),
+        )
+      : Promise.resolve([{ total: 0 }]),
   ]);
 
-  const [floorLayoutRow] = await db
-    .select()
-    .from(posFloorLayouts)
-    .where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId)))
-    .limit(1);
-
-  const staffUsers = await db
-    .select({ id: users.id, name: users.name, role: users.role, posPinHash: users.posPinHash })
-    .from(users)
-    .where(eq(users.companyId, companyId))
-    .orderBy(users.name);
-
-  const posSettings = await getPosSettings(companyId, warehouseId);
-
-  // Smart defaults (Phase 30) — every seeded Chart of Accounts template
-  // (see packages/accounting-core/src/coa.ts) places its primary sales
-  // account at 4101, primary inventory asset at 1105, and primary COGS
-  // expense at 5101 (the one exception is the Manufaktur template, where
-  // 5101 is "Raw Materials Used" rather than final COGS — a company on
-  // that template can still just pick a different account, these are
-  // pre-selected defaults on an otherwise-unchanged dropdown, not a
-  // hidden/forced choice). A company on a template with no such account
-  // (e.g. Jasa/services, no 1105) simply gets no default and picks
-  // manually, same as before this phase.
-  const defaultRevenueAccountId = allAccountRows.find((a) => a.code === "4101" && a.accountType === "Revenue")?.id ?? null;
-  const defaultInventoryAccountId = allAccountRows.find((a) => a.code === "1105" && a.accountType === "Asset")?.id ?? null;
-  const defaultCogsAccountId = allAccountRows.find((a) => a.code === "5101" && a.accountType === "Expense")?.id ?? null;
-
+  const floorLayoutRow = floorLayoutRows[0];
+  const companyLoyaltyRow = companyLoyaltyRows[0];
   const categoryNameById = new Map(allCategories.map((c) => [c.id, c.name]));
   const itemById = new Map(allInventoryItems.map((i) => [i.id, i]));
   // Menu items' own `warehouseId` is which outlet's stock a tracked item
@@ -146,30 +263,31 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   // page is scoped to, keep the name lookup company-wide.
   const stockWarehouseNameById = new Map(allOutlets.map((w) => [w.id, w.name]));
 
-  const activeMenuItems = allMenuItems.filter((m) => m.isActive && !m.isImported);
+  const activeMenuItems = needTerminalTab
+    ? saleMenuItems.filter((m) => m.isActive && !m.isImported)
+    : needMenuTab
+      ? allMenuItems.filter((m) => m.isActive && !m.isImported)
+      : [];
 
-  const openOrdersAtOutlet = await db
-    .select({
-      id: posOrders.id,
-      orderNumber: posOrders.orderNumber,
-      orderLabel: posOrders.orderLabel,
-      tableId: posOrders.tableId,
-      totalCents: posOrders.totalCents,
-      covers: posOrders.covers,
-      createdAt: posOrders.createdAt,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")));
+  // ---------- Floor: open tabs + their line stats + takeaway tickets ----------
   const openOrderIdByTableId = new Map(
     openOrdersAtOutlet.filter((o): o is typeof o & { tableId: number } => o.tableId !== null).map((o) => [o.tableId, o.id]),
   );
   const openOrderIds = openOrdersAtOutlet.map((order) => order.id);
-  const openOrderLines = openOrderIds.length
-    ? await db
-        .select({ orderId: posOrderLines.orderId, kitchenStatus: posOrderLines.kitchenStatus })
-        .from(posOrderLines)
-        .where(inArray(posOrderLines.orderId, openOrderIds))
-    : [];
+  const openOrderByTableId = new Map(openOrdersAtOutlet.filter((order) => order.tableId !== null).map((order) => [order.tableId as number, order]));
+  const recentOrderIds = recentOrders.map((o) => o.id);
+
+  // Second parallel batch: only the dependent line rows (open tabs or history).
+  const [openOrderLines, linesRows] = await Promise.all([
+    openOrderIds.length
+      ? db
+          .select({ orderId: posOrderLines.orderId, kitchenStatus: posOrderLines.kitchenStatus })
+          .from(posOrderLines)
+          .where(inArray(posOrderLines.orderId, openOrderIds))
+      : Promise.resolve([]),
+    recentOrderIds.length ? db.select().from(posOrderLines).where(inArray(posOrderLines.orderId, recentOrderIds)) : Promise.resolve([]),
+  ]);
+
   const openLineStats = new Map<number, { items: number; ready: number }>();
   for (const line of openOrderLines) {
     const stats = openLineStats.get(line.orderId) ?? { items: 0, ready: 0 };
@@ -177,7 +295,6 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     if (line.kitchenStatus === "Ready" || line.kitchenStatus === "Served") stats.ready += 1;
     openLineStats.set(line.orderId, stats);
   }
-  const openOrderByTableId = new Map(openOrdersAtOutlet.filter((order) => order.tableId !== null).map((order) => [order.tableId as number, order]));
   const takeawayTickets = openOrdersAtOutlet
     .filter((order) => order.tableId === null)
     .map((order) => ({
@@ -192,21 +309,12 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     }));
 
   // ---------- Sales History (last 50 orders at this outlet, with their line snapshots) ----------
-  const recentOrders = await db
-    .select()
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId)))
-    .orderBy(desc(posOrders.createdAt))
-    .limit(50);
-  const orderIds = recentOrders.map((o) => o.id);
-  const linesRows = orderIds.length ? await db.select().from(posOrderLines).where(inArray(posOrderLines.orderId, orderIds)) : [];
   const linesByOrderId = new Map<number, typeof linesRows>();
   for (const line of linesRows) {
     const list = linesByOrderId.get(line.orderId) ?? [];
     list.push(line);
     linesByOrderId.set(line.orderId, list);
   }
-
   const orders = recentOrders.map((o) => ({
     id: o.id,
     orderNumber: o.orderNumber,
@@ -225,26 +333,21 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
       .map((l) => ({ description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, amountCents: l.amountCents })),
   }));
 
-  // ---------- Today's stat, for the hub tile ----------
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const todaysOrders = await db
-    .select()
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Completed"), gte(posOrders.createdAt, startOfToday)));
-  const todaysSalesCents = todaysOrders.reduce((sum, o) => sum + o.totalCents, 0);
+  // ---------- Today's stat, for the owner-only header pill ----------
+  const todaysSalesCents = Number(todaySalesRows[0]?.total ?? 0);
 
   // Loyalty program (Phase 27). Off by default, a company opts in from
   // ERP Settings, so most companies get null here and the checkout
   // forms render no loyalty UI at all.
-  const [companyLoyaltyRow] = await db
-    .select({ loyaltyEnabled: companies.loyaltyEnabled, loyaltyEarnRateCents: companies.loyaltyEarnRateCents, loyaltyRedeemValueCents: companies.loyaltyRedeemValueCents })
-    .from(companies)
-    .where(eq(companies.id, companyId))
-    .limit(1);
   const loyaltySettings = companyLoyaltyRow
     ? { enabled: companyLoyaltyRow.loyaltyEnabled, earnRateCents: companyLoyaltyRow.loyaltyEarnRateCents, redeemValueCents: companyLoyaltyRow.loyaltyRedeemValueCents }
     : null;
+
+  // ---------- Menu tab derived values ----------
+  const revenueAccountRows = allAccountRows.filter((a) => a.accountType === "Revenue");
+  const defaultRevenueAccountId = allAccountRows.find((a) => a.code === "4101" && a.accountType === "Revenue")?.id ?? null;
+  const defaultInventoryAccountId = allAccountRows.find((a) => a.code === "1105" && a.accountType === "Asset")?.id ?? null;
+  const defaultCogsAccountId = allAccountRows.find((a) => a.code === "5101" && a.accountType === "Expense")?.id ?? null;
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -290,7 +393,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           outlets={outletSetupRows}
           warehouseId={warehouseId}
           posSettings={posSettings}
-          initialTab={typeof params.tab === "string" ? params.tab : undefined}
+          initialTab={activeTab}
           staff={staffUsers.map((user) => ({ id: user.id, name: user.name ?? user.id, role: user.role, hasPin: Boolean(user.posPinHash) }))}
           floorLayout={
             floorLayoutRow

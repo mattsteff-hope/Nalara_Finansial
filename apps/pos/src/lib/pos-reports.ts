@@ -167,6 +167,7 @@ export type ManagerOverview = {
   grossProfitCents: number;
   discountCents: number;
   ppnCents: number;
+  covers: number;
   daily: { day: string; salesCents: number; cogsCents: number; orderCount: number }[];
   paymentMix: { method: string; totalCents: number; orderCount: number }[];
   topItems: { name: string; quantity: number; revenueCents: number }[];
@@ -175,7 +176,12 @@ export type ManagerOverview = {
   recentCloses: (typeof posDayCloses.$inferSelect)[];
 };
 
-export async function getManagerOverview(companyId: number, warehouseId: number, days: number): Promise<ManagerOverview> {
+export async function getManagerOverview(
+  companyId: number,
+  warehouseId: number,
+  days: number,
+  options?: { includeRecentCloses?: boolean },
+): Promise<ManagerOverview> {
   const start = rangeStart(days);
   const dayExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM-DD')`;
 
@@ -187,31 +193,88 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
     gte(posOrders.closedAt, start),
   );
 
-  const dailyRows = await db
-    .select({
-      day: dayExpr,
-      salesCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      orderCount: sql<number>`count(*)`,
-    })
-    .from(posOrders)
-    .where(ordersInRange)
-    .groupBy(dayExpr)
-    .orderBy(dayExpr);
-
   const cogsDayExpr = sql<string>`to_char(${inventoryMovements.createdAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM-DD')`;
-  const cogsRows = await db
-    .select({ day: cogsDayExpr, cogsCents: sql<number>`coalesce(sum(${inventoryMovements.totalCostCents}), 0)` })
-    .from(inventoryMovements)
-    .where(
-      and(
-        eq(inventoryMovements.companyId, companyId),
-        eq(inventoryMovements.warehouseId, warehouseId),
-        eq(inventoryMovements.movementType, "Issue"),
-        eq(inventoryMovements.referenceType, "invoice"),
-        gte(inventoryMovements.createdAt, start),
-      ),
-    )
-    .groupBy(cogsDayExpr);
+
+  // All report queries are independent — run them in one parallel batch so the
+  // dashboard does not pay 8 sequential Supabase round trips.
+  const [dailyRows, cogsRows, paymentRows, topRows, totalsRow, lowStockRows, openRows, recentCloses] = await Promise.all([
+    db
+      .select({
+        day: dayExpr,
+        salesCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+        orderCount: sql<number>`count(*)`,
+      })
+      .from(posOrders)
+      .where(ordersInRange)
+      .groupBy(dayExpr)
+      .orderBy(dayExpr),
+    db
+      .select({ day: cogsDayExpr, cogsCents: sql<number>`coalesce(sum(${inventoryMovements.totalCostCents}), 0)` })
+      .from(inventoryMovements)
+      .where(
+        and(
+          eq(inventoryMovements.companyId, companyId),
+          eq(inventoryMovements.warehouseId, warehouseId),
+          eq(inventoryMovements.movementType, "Issue"),
+          eq(inventoryMovements.referenceType, "invoice"),
+          gte(inventoryMovements.createdAt, start),
+        ),
+      )
+      .groupBy(cogsDayExpr),
+    db
+      .select({
+        method: sql<string>`coalesce(${posOrders.paymentMethod}, 'Other')`,
+        totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+        orderCount: sql<number>`count(*)`,
+      })
+      .from(posOrders)
+      .where(ordersInRange)
+      .groupBy(sql`coalesce(${posOrders.paymentMethod}, 'Other')`),
+    db
+      .select({
+        name: posOrderLines.description,
+        quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
+        revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
+      })
+      .from(posOrderLines)
+      .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
+      .where(ordersInRange)
+      .groupBy(posOrderLines.description)
+      .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
+      .limit(8),
+    db
+      .select({
+        revenueCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+        orderCount: sql<number>`count(*)`,
+        discountCents: sql<number>`coalesce(sum(${posOrders.discountCents}), 0)`,
+        ppnCents: sql<number>`coalesce(sum(${posOrders.ppnCents}), 0)`,
+        covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`,
+      })
+      .from(posOrders)
+      .where(ordersInRange),
+    db
+      .select({
+        id: inventoryItems.id,
+        sku: inventoryItems.sku,
+        name: inventoryItems.name,
+        unit: inventoryItems.unit,
+        quantityOnHand: sql<number>`coalesce(${inventoryStock.quantityOnHand}, 0)`,
+        parLevel: inventoryItems.parLevel,
+      })
+      .from(inventoryItems)
+      .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, warehouseId)))
+      .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true), sql`${inventoryItems.parLevel} > 0`))
+      .orderBy(sql`(coalesce(${inventoryStock.quantityOnHand}, 0) - ${inventoryItems.parLevel}) asc`)
+      .limit(10),
+    db
+      .select({
+        count: sql<number>`count(*)`,
+        totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+      })
+      .from(posOrders)
+      .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open"))),
+    options?.includeRecentCloses === false ? Promise.resolve([]) : listRecentDayCloses(companyId, warehouseId, 5),
+  ]);
 
   const cogsByDay = new Map(cogsRows.map((row) => [row.day, number(row.cogsCents)]));
   const daily = dailyRows.map((row) => ({
@@ -221,68 +284,15 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
     cogsCents: cogsByDay.get(row.day) ?? 0,
   }));
 
-  const paymentRows = await db
-    .select({
-      method: sql<string>`coalesce(${posOrders.paymentMethod}, 'Other')`,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      orderCount: sql<number>`count(*)`,
-    })
-    .from(posOrders)
-    .where(ordersInRange)
-    .groupBy(sql`coalesce(${posOrders.paymentMethod}, 'Other')`);
-
-  const topRows = await db
-    .select({
-      name: posOrderLines.description,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-      revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .where(ordersInRange)
-    .groupBy(posOrderLines.description)
-    .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
-    .limit(8);
-
-  const totalsRow = await db
-    .select({
-      revenueCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      orderCount: sql<number>`count(*)`,
-      discountCents: sql<number>`coalesce(sum(${posOrders.discountCents}), 0)`,
-      ppnCents: sql<number>`coalesce(sum(${posOrders.ppnCents}), 0)`,
-    })
-    .from(posOrders)
-    .where(ordersInRange);
-  const totals = totalsRow[0] ?? { revenueCents: 0, orderCount: 0, discountCents: 0, ppnCents: 0 };
+  const totals = totalsRow[0] ?? { revenueCents: 0, orderCount: 0, discountCents: 0, ppnCents: 0, covers: 0 };
   const revenueCents = number(totals.revenueCents);
   const orderCount = number(totals.orderCount);
   const cogsCents = daily.reduce((sum, row) => sum + row.cogsCents, 0);
 
-  const lowStockRows = await db
-    .select({
-      id: inventoryItems.id,
-      sku: inventoryItems.sku,
-      name: inventoryItems.name,
-      unit: inventoryItems.unit,
-      quantityOnHand: sql<number>`coalesce(${inventoryStock.quantityOnHand}, 0)`,
-      parLevel: inventoryItems.parLevel,
-    })
-    .from(inventoryItems)
-    .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, warehouseId)))
-    .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true), sql`${inventoryItems.parLevel} > 0`))
-    .orderBy(sql`(coalesce(${inventoryStock.quantityOnHand}, 0) - ${inventoryItems.parLevel}) asc`)
-    .limit(10);
   const lowStock = lowStockRows
     .map((row) => ({ ...row, quantityOnHand: number(row.quantityOnHand), parLevel: number(row.parLevel) }))
     .filter((row) => row.quantityOnHand < row.parLevel);
-
-  const [openRow] = await db
-    .select({
-      count: sql<number>`count(*)`,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")));
+  const openRow = openRows[0];
 
   return {
     days,
@@ -293,12 +303,13 @@ export async function getManagerOverview(companyId: number, warehouseId: number,
     grossProfitCents: revenueCents - cogsCents,
     discountCents: number(totals.discountCents),
     ppnCents: number(totals.ppnCents),
+    covers: number(totals.covers),
     daily,
     paymentMix: paymentRows.map((row) => ({ method: row.method, totalCents: number(row.totalCents), orderCount: number(row.orderCount) })),
     topItems: topRows.map((row) => ({ name: row.name, quantity: number(row.quantity), revenueCents: number(row.revenueCents) })),
     lowStock,
     openTabs: { count: number(openRow?.count), totalCents: number(openRow?.totalCents) },
-    recentCloses: await listRecentDayCloses(companyId, warehouseId, 5),
+    recentCloses,
   };
 }
 

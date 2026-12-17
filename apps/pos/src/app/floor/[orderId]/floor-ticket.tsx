@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useMemo, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
@@ -48,8 +48,13 @@ const KITCHEN_BADGE: Record<TicketLine["kitchenStatus"], string> = {
 
 const PAYMENT_METHODS = ["Cash", "Card", "QRIS", "Other"] as const;
 
-function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOption }) {
-  const [state, formAction, pending] = useActionState<PosFormState, FormData>(addLineToOrderAction, undefined);
+function AddItemButton({ orderId, item, onAdd }: { orderId: number; item: MenuItemOption; onAdd: (item: MenuItemOption) => void }) {
+  // Optimistic: the line renders immediately; the server action refreshes the
+  // real lines and the optimistic entry is dropped once the action settles.
+  const [state, formAction, pending] = useActionState<PosFormState, FormData>(async (prev, formData) => {
+    onAdd(item);
+    return addLineToOrderAction(prev, formData);
+  }, undefined);
   const [queued, setQueued] = useState(false);
   return (
     <form
@@ -58,6 +63,7 @@ function AddItemButton({ orderId, item }: { orderId: number; item: MenuItemOptio
       onSubmit={(event) => {
         if (navigator.onLine) return;
         event.preventDefault();
+        onAdd(item);
         pushOfflineOp({ type: "addLine", orderId, menuItemId: item.id, quantity: 1 });
         setQueued(true);
         window.setTimeout(() => setQueued(false), 2500);
@@ -160,6 +166,10 @@ export function FloorTicket({
   const [settleState, settleAction, settlePending] = useActionState<PosFormState, FormData>(settlePosOrderAction, undefined);
   const [coversState, coversAction, coversPending] = useActionState<PosFormState, FormData>(setOrderCoversAction, undefined);
   const [settledOffline, setSettledOffline] = useState(false);
+  const [optimisticLines, addOptimisticLine] = useOptimistic<TicketLine[], TicketLine>(lines, (state, line) => [...state, line]);
+  const pendingOptimisticCents = optimisticLines.filter((line) => line.id < 0).reduce((sum, line) => sum + line.amountCents, 0);
+  const baseSubtotalCents = subtotalCents + pendingOptimisticCents;
+  const hasPendingOptimistic = optimisticLines.some((line) => line.id < 0);
 
   function printOfflineReceipt(paymentMethod: string) {
     const receiptLines = lines
@@ -192,16 +202,16 @@ export function FloorTicket({
   }
 
   const visibleMenuItems = activeCategory === "all" ? menuItems : menuItems.filter((m) => m.categoryId === activeCategory);
-  const hasNewLines = lines.some((l) => l.kitchenStatus === "New");
+  const hasNewLines = optimisticLines.some((l) => l.kitchenStatus === "New");
   // An empty tab has nothing sent to the kitchen, so it must be cancellable too
   // (lines.every on an empty array is true); otherwise a newly opened tab can
   // never be closed. The server action still rejects orders with sent lines.
-  const allLinesNew = lines.every((l) => l.kitchenStatus === "New");
+  const allLinesNew = optimisticLines.every((l) => l.kitchenStatus === "New");
 
-  const discountCents = Math.min(parseAmountToCents(discountInput || "0") ?? 0, subtotalCents);
+  const discountCents = Math.min(parseAmountToCents(discountInput || "0") ?? 0, baseSubtotalCents);
   // Manual discount only — the ceiling passed to LoyaltyCustomerField, which
   // computes its own redemption on top of this, never past it.
-  const preRedemptionSubtotal = Math.max(0, subtotalCents - discountCents);
+  const preRedemptionSubtotal = Math.max(0, baseSubtotalCents - discountCents);
   const discountedSubtotal = Math.max(0, preRedemptionSubtotal - redemptionCents);
   const estimatedPpn = taxMode === "NONE" ? 0 : Math.round(discountedSubtotal * (taxRateBps / 10000));
   const estimatedTotal = discountedSubtotal + estimatedPpn;
@@ -268,7 +278,7 @@ export function FloorTicket({
         </a>
         <form action={cancelAction}>
           <input type="hidden" name="orderId" value={order.id} />
-          <Button type="submit" size="sm" variant="outline" disabled={cancelPending || !allLinesNew}>
+          <Button type="submit" size="sm" variant="outline" disabled={cancelPending || hasPendingOptimistic || !allLinesNew}>
             {cancelPending ? "…" : t("pos.ticket.cancelTab")}
           </Button>
         </form>
@@ -290,36 +300,41 @@ export function FloorTicket({
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {visibleMenuItems.map((item) => (
-              <AddItemButton key={item.id} orderId={order.id} item={item} />
+              <AddItemButton key={item.id} orderId={order.id} item={item} onAdd={(picked) => addOptimisticLine({ id: -Date.now() - Math.floor(Math.random() * 1000), description: picked.name, quantity: 1, unitPriceCents: picked.priceCents, amountCents: picked.priceCents, kitchenStatus: "New" })} />
             ))}
           </div>
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
           <h3 className="font-heading font-semibold">{t("pos.terminal.currentOrder")}</h3>
-          {lines.length === 0 ? (
+          {optimisticLines.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("pos.terminal.emptyCart")}</p>
           ) : (
             <div className="flex flex-col gap-2">
-              {lines.map((line) => (
+              {optimisticLines.map((line) => (
                 <div key={line.id} className="flex items-center justify-between gap-2 text-sm">
                   <label className="flex min-w-0 flex-1 items-start gap-2">
                     <input
                       type="checkbox"
                       className="mt-1 size-4"
-                      checked={selectedLineIds.includes(line.id)}
+                      checked={line.id > 0 && selectedLineIds.includes(line.id)}
+                      disabled={line.id < 0}
                       onChange={() => toggleLineSelected(line.id)}
                     />
                     <span className="min-w-0 flex-1">
                       <p className="truncate font-medium">
                         {line.quantity} × {line.description}
                       </p>
-                      <Badge className={`mt-0.5 ${KITCHEN_BADGE[line.kitchenStatus]}`}>{t(`pos.kitchen.status.${line.kitchenStatus}`)}</Badge>
+                      {line.id < 0 ? (
+                        <Badge className="mt-0.5 bg-muted text-muted-foreground">Menyimpan…</Badge>
+                      ) : (
+                        <Badge className={`mt-0.5 ${KITCHEN_BADGE[line.kitchenStatus]}`}>{t(`pos.kitchen.status.${line.kitchenStatus}`)}</Badge>
+                      )}
                     </span>
                   </label>
                   <span className="w-20 shrink-0 text-right font-medium">{formatCents(line.amountCents)}</span>
-                  {line.kitchenStatus === "New" && <RemoveLineButton lineId={line.id} orderId={order.id} />}
-                  {line.kitchenStatus === "Ready" && <MarkServedButton lineId={line.id} />}
+                  {line.id > 0 && line.kitchenStatus === "New" && <RemoveLineButton lineId={line.id} orderId={order.id} />}
+                  {line.id > 0 && line.kitchenStatus === "Ready" && <MarkServedButton lineId={line.id} />}
                 </div>
               ))}
             </div>
@@ -335,7 +350,7 @@ export function FloorTicket({
               }}
             >
               <input type="hidden" name="orderId" value={order.id} />
-              <Button type="submit" size="sm" disabled={sendPending || !hasNewLines || (paxRequired && order.tableId !== null && (!covers || covers < 1))}>
+              <Button type="submit" size="sm" disabled={sendPending || hasPendingOptimistic || !hasNewLines || (paxRequired && order.tableId !== null && (!covers || covers < 1))}>
                 {sendPending ? "…" : t("pos.ticket.sendToKitchen")}
               </Button>
             </form>
@@ -478,7 +493,7 @@ export function FloorTicket({
             <div className="mt-1 flex flex-col gap-1 border-t border-border pt-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{t("pos.terminal.subtotal")}</span>
-                <span>{formatCents(subtotalCents)}</span>
+                <span>{formatCents(baseSubtotalCents)}</span>
               </div>
               {discountCents > 0 && (
                 <div className="flex justify-between">

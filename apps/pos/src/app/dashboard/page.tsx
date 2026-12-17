@@ -1,16 +1,16 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { db } from "@nalara/db";
-import { inventoryItems, inventoryStock, posCategories, posMenuItems, posOrderLines, posOrders, posShifts, warehouses } from "@nalara/db/schema";
+import { warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
-import { getManagerOverview, getDayClose, todayInBusinessTimeZone, rangeStart } from "@/lib/pos-reports";
+import { getDashboardData, type DashboardSource } from "@/lib/dashboard-data";
 import { PosChrome } from "../pos-chrome";
+import { RecoposSyncButton } from "./recopos-sync-button";
 
 export const dynamic = "force-dynamic";
 
-const BUSINESS_TIME_ZONE = "Asia/Jakarta";
 
 function pct(part: number, total: number) {
   if (total <= 0) return 0;
@@ -57,130 +57,37 @@ export default async function OwnerDashboardPage({
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
   const requestedDays = Number(params.days);
   const days = requestedDays === 1 || requestedDays === 7 || requestedDays === 30 ? requestedDays : 7;
-  const start = rangeStart(days);
-
-  const [overview, todayClose] = await Promise.all([
-    getManagerOverview(companyId, outlet.id, days),
-    getDayClose(companyId, outlet.id, todayInBusinessTimeZone()),
-  ]);
-
-  const nativeInRange = and(
-    eq(posOrders.companyId, companyId),
-    eq(posOrders.warehouseId, outlet.id),
-    eq(posOrders.status, "Completed"),
-    eq(posOrders.isImported, false),
-    gte(posOrders.closedAt, start),
-  );
-
-  const [coversRow] = await db
-    .select({ covers: sql<number>`coalesce(sum(${posOrders.covers}), 0)`, withCovers: sql<number>`count(${posOrders.covers})` })
-    .from(posOrders)
-    .where(nativeInRange);
-  const totalCovers = Number(coversRow?.covers ?? 0);
-  const avgPerCoverCents = totalCovers > 0 ? Math.round(overview.revenueCents / totalCovers) : 0;
-
-  const hourExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'HH24')`;
-  const hourlyRows = await db
-    .select({ hour: hourExpr, totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`, orderCount: sql<number>`count(*)` })
-    .from(posOrders)
-    .where(nativeInRange)
-    .groupBy(hourExpr)
-    .orderBy(hourExpr);
-  const hourly = Array.from({ length: 24 }, (_, hour) => {
-    const key = String(hour).padStart(2, "0");
-    const row = hourlyRows.find((item) => item.hour === key);
-    return { hour, totalCents: Number(row?.totalCents ?? 0), orderCount: Number(row?.orderCount ?? 0) };
-  });
-  const peakHour = hourly.reduce((best, current) => (current.totalCents > best.totalCents ? current : best), hourly[0]);
-
-  const categoryRows = await db
-    .select({
-      name: sql<string>`coalesce(${posCategories.name}, 'Tanpa kategori')`,
-      totalCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
-    .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
-    .where(nativeInRange)
-    .groupBy(sql`coalesce(${posCategories.name}, 'Tanpa kategori')`)
-    .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`)
-    .limit(7);
-
-  const [shift] = await db
-    .select()
-    .from(posShifts)
-    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
-    .limit(1);
-  const [shiftCount] = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(posShifts)
-    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id)));
-
-  const [importedRow] = await db
-    .select({
-      count: sql<number>`count(*)`,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      lastDate: sql<string>`max(${posOrders.closedAt})`,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)));
-
-  const [stockRow] = await db
-    .select({ items: sql<number>`count(*)`, qty: sql<number>`coalesce(sum(${inventoryStock.quantityOnHand}), 0)` })
-    .from(inventoryItems)
-    .leftJoin(inventoryStock, and(eq(inventoryStock.itemId, inventoryItems.id), eq(inventoryStock.warehouseId, outlet.id)))
-    .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isActive, true)));
-
-  const lowStockCount = overview.lowStock.length;
-  const marginPct = overview.revenueCents > 0 ? Math.round((overview.grossProfitCents / overview.revenueCents) * 100) : 0;
-  const maxDaily = Math.max(1, ...overview.daily.map((row) => row.salesCents));
-  const maxHour = Math.max(1, ...hourly.map((row) => row.totalCents));
-  const maxCategory = Math.max(1, ...categoryRows.map((row) => Number(row.totalCents)));
-
-  // ---------- historical (imported) performance, shown separately ----------
-  const importedMonthExpr = sql<string>`to_char(${posOrders.closedAt} AT TIME ZONE '${sql.raw(BUSINESS_TIME_ZONE)}', 'YYYY-MM')`;
-  const importedMonthlyRows = await db
-    .select({
-      month: importedMonthExpr,
-      totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-      orderCount: sql<number>`count(*)`,
-    })
-    .from(posOrders)
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
-    .groupBy(importedMonthExpr)
-    .orderBy(sql`${importedMonthExpr} desc`)
-    .limit(6);
-  const importedMonthly = importedMonthlyRows.reverse().map((row) => ({ month: row.month, totalCents: Number(row.totalCents), orderCount: Number(row.orderCount) }));
-  const maxImportedMonth = Math.max(1, ...importedMonthly.map((row) => row.totalCents));
-
-  const importedTopRows = await db
-    .select({
-      name: posOrderLines.description,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-      revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outlet.id), eq(posOrders.isImported, true)))
-    .groupBy(posOrderLines.description)
-    .orderBy(sql`coalesce(sum(${posOrderLines.quantity}), 0) desc`)
-    .limit(5);
-
-  // today vs the same weekday last week (native only)
-  const weekdayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-  const [todayY, todayM, todayD] = todayInBusinessTimeZone().split("-").map(Number);
-  const todayDate = new Date(Date.UTC(todayY, todayM - 1, todayD));
-  const lastWeekDate = new Date(todayDate.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const lastWeekKey = lastWeekDate.toISOString().slice(0, 10);
-  const lastWeekRevenue = overview.daily.find((row) => row.day === lastWeekKey)?.salesCents ?? 0;
-  const todayRevenue = overview.daily.find((row) => row.day === todayInBusinessTimeZone())?.salesCents ?? 0;
-  const wowDelta = lastWeekRevenue > 0 ? Math.round(((todayRevenue - lastWeekRevenue) / lastWeekRevenue) * 100) : null;
+  const requestedSource = params.src;
+  const source: DashboardSource = requestedSource === "native" || requestedSource === "imported" ? requestedSource : "all";
+  const {
+    todayStr,
+    overview,
+    todayClose,
+    shift,
+    shiftCount,
+    hourly,
+    peakHour,
+    categoryRows,
+    importedRow,
+    stockRow,
+    importedMonthly,
+    maxImportedMonth,
+    importedTopRows,
+    totalCovers,
+    avgPerCoverCents,
+    lowStockCount,
+    marginPct,
+    maxDaily,
+    maxHour,
+    maxCategory,
+    todaySalesCents,
+    wowDelta,
+    weekdayLabel,
+    sourceLabel,
+    financialsAvailable,
+  } = await getDashboardData(companyId, outlet.id, days, source);
 
   const rangeLabel = days === 1 ? "Hari ini" : days === 7 ? "7 hari terakhir" : "30 hari terakhir";
-  const todayStr = todayInBusinessTimeZone();
-  const todaySalesCents = overview.daily.find((row) => row.day === todayStr)?.salesCents ?? 0;
 
   return (
     <PosChrome
@@ -212,33 +119,63 @@ export default async function OwnerDashboardPage({
               </Link>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="mr-1 text-muted-foreground">Sumber data:</span>
+            {([["all", "Semua (Recopos + POS)"], ["imported", "Recopos"], ["native", "Nalara POS"]] as [DashboardSource, string][]).map(([key, label]) => (
+              <Link
+                key={key}
+                href={`/dashboard?outlet=${outlet.id}&days=${days}&src=${key}`}
+                className={`rounded-full border px-2.5 py-1 font-semibold ${
+                  source === key ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:bg-accent"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
           <div className="flex gap-2 text-[11px]">
             <Link href={`/?tab=terminal&outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Buka kasir</Link>
             <Link href={`/manager?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Manajer</Link>
             <Link href={`/reports?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Laporan</Link>
-            <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
+            <RecoposSyncButton />
+            <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}&src=${source}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayNames[todayDate.getDay()]} lalu` : ""}`} tone="brand" />
+          <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayLabel} lalu` : ""}`} tone="brand" />
           <Kpi label="Rata-rata / transaksi" value={formatCents(overview.avgTicketCents)} hint={rangeLabel} />
           <Kpi label="Tamu (pax)" value={String(totalCovers)} hint={`Rp ${Math.round(avgPerCoverCents / 100).toLocaleString("id-ID")} / tamu`} />
-          <Kpi label="HPP" value={formatCents(overview.cogsCents)} hint={`${overview.revenueCents > 0 ? 100 - marginPct : 0}% dari omzet`} tone="warn" />
-          <Kpi label="Laba kotor" value={formatCents(overview.grossProfitCents)} hint={`Margin ${marginPct}%`} tone="ok" />
-          <Kpi label="Pajak & diskon" value={formatCents(overview.ppnCents + overview.discountCents)} hint={`PB1 ${formatCents(overview.ppnCents)} · diskon ${formatCents(overview.discountCents)}`} tone="muted" />
+          <Kpi
+            label="HPP"
+            value={financialsAvailable ? formatCents(overview.cogsCents) : "—"}
+            hint={financialsAvailable ? (source === "all" ? "Hanya transaksi Nalara POS" : "Dari transaksi Nalara POS") : "Tidak tersedia untuk data Recopos"}
+            tone="warn"
+          />
+          <Kpi
+            label="Laba kotor"
+            value={financialsAvailable ? formatCents(overview.grossProfitCents) : "—"}
+            hint={financialsAvailable ? `Margin ${marginPct}% (Nalara POS)` : "Butuh HPP dari transaksi Nalara POS"}
+            tone="ok"
+          />
+          <Kpi
+            label="Pajak & diskon"
+            value={source === "native" || financialsAvailable ? formatCents(overview.ppnCents + overview.discountCents) : "—"}
+            hint={source === "native" || financialsAvailable ? `PB1 ${formatCents(overview.ppnCents)} · diskon ${formatCents(overview.discountCents)}` : "Tidak dipisahkan di data Recopos"}
+            tone="muted"
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">
           <section className="rounded-xl border border-border bg-card p-3.5">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-extrabold">Tren omzet</p>
-              <p className="text-[10px] text-muted-foreground">{rangeLabel}</p>
+              <p className="text-[10px] text-muted-foreground">{rangeLabel} · {sourceLabel}</p>
             </div>
             <div className="mt-3 flex h-36 items-end gap-1">
-              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada penjualan native pada rentang ini — data Recopos ada di kartu Riwayat impor.</p>}
+              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada data penjualan untuk sumber &amp; rentang ini.</p>}
               {overview.daily.map((row) => (
-                <div key={row.day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.day}: ${formatCents(row.salesCents)}`}>
+                <div key={row.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${row.day}: ${formatCents(row.salesCents)}`}>
                   <div className="w-full rounded-t bg-brand/80" style={{ height: `${Math.max(3, (row.salesCents / maxDaily) * 100)}%` }} />
                   <span className="truncate text-[8.5px] text-muted-foreground">{row.day.slice(5)}</span>
                 </div>
@@ -251,7 +188,7 @@ export default async function OwnerDashboardPage({
             <p className="text-[10px] text-muted-foreground">Puncak: {peakHour.totalCents > 0 ? `${String(peakHour.hour).padStart(2, "0")}:00` : "—"}</p>
             <div className="mt-3 flex h-36 items-end gap-[2px]">
               {hourly.map((row) => (
-                <div key={row.hour} className="flex min-w-0 flex-1 flex-col items-center" title={`${String(row.hour).padStart(2, "0")}:00 · ${formatCents(row.totalCents)}`}>
+                <div key={row.hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${String(row.hour).padStart(2, "0")}:00 · ${formatCents(row.totalCents)}`}>
                   <div className={`w-full rounded-t ${row.totalCents === maxHour && maxHour > 0 ? "bg-brand" : "bg-brand/40"}`} style={{ height: `${Math.max(2, (row.totalCents / maxHour) * 100)}%` }} />
                   {row.hour % 3 === 0 && <span className="text-[8px] text-muted-foreground">{String(row.hour).padStart(2, "0")}</span>}
                 </div>

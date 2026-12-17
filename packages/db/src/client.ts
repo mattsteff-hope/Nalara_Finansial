@@ -56,7 +56,12 @@ export function getDb(): Database {
     return fallbackClient;
   }
 
-  const client = postgres(connectionString, { max: 1, idle_timeout: 20, connect_timeout: 10 });
+  // Each request gets its own pool (see the WeakMap above). A single
+  // connection serialised every query — the POS page runs ~15 independent
+  // queries and each Supabase round trip is ~250-350ms, so max: 1 alone cost
+  // 4-6s per navigation. 5 connections lets Promise.all batches actually run
+  // in parallel while staying well under the Supabase pooler's limit (15).
+  const client = postgres(connectionString, { max: 5, idle_timeout: 20, connect_timeout: 10 });
   const instance = drizzle(client, { schema });
 
   if (key) {
