@@ -704,3 +704,40 @@ Changes:
 - Today (17 Dec) is not synced yet: the Recopos session expired again around 12:47
   (order/list 401); re-login via `node scripts/recopos-bot.mjs --login` then run the
   backfill for `--day 2026-12-17`.
+
+
+## Recopos sync button + server-side session — 17 Dec 2026
+
+- Owner dashboard header now has **"Sinkronkan Recopos"** (owner session only; the API route
+  also requires the session email to match RECOPOS_SYNC_EMAIL = Apiykemang@gmail.com).
+- The Recopos session token is stored server-side in `recopos_sync_state` (created on first
+  use): the script/backfill (which carries `x-recopos-token`) saves the latest token; the
+  button reuses it so **no Recopos token ever reaches the browser**.
+- Button flow (client loops, manual only): GET `/api/recopos/sync` status (lastImportedDate,
+  today, hasSessionToken) -> for each missing day (last+1..today, capped at 10 days) POST
+  chunks `{day, offset, limit:10}` -> refresh dashboard. If Recopos rejects the session
+  (401), the button shows "Sesi Recopos berakhir — login ulang lalu tekan Sinkronkan lagi."
+- Also allowed owner-session access to GET/POST `/api/recopos/sync`; script access with
+  `x-sync-token` unchanged. Sync state row records lastSyncAt/lastSyncMessage.
+- Verified: clicked button -> 10.7s -> "Data sudah lengkap (8 transaksi sudah ada)";
+  17 Dec partial imported earlier (8 receipts, 23 lines, Rp 2.247.000); imported totals now
+  7,346 orders / Rp 1.228.927.200, last date 17 Dec; 7-day dashboard omzet Rp 26.713.000.
+- Frequency: **manual button only** (user chose no auto schedule). After a Recopos session
+  expiry, run the local login helper/backfill once to refresh the stored token; the button
+  then works again.
+
+## Edge cache / <1s loading — 17 Dec 2026
+
+- `lib/edge-cache.ts`: Cloudflare Cache API (shared per colo) + isolate memory fallback.
+  Diagnostics confirmed `caches.default` available and round-trip works in the Worker.
+- Dashboard: 60s edge cache + 20s memory. Measured **~0.8-1.0s** (was 2.2-3.5s first,
+  5-6.7s originally) across requests/isolates.
+- POS: static master data cached via `cachedRows` (categories/menu 20s, accounts 120s,
+  inventory 60s, settings 15s, floor layout 30s, staff 30s, loyalty 120s) + today's stat
+  10s; live tables/open orders/open-tab lines and sales history stay uncached so floor
+  and actions stay correct. POS page still **~2.0-2.2s** (auth + live floor/history
+  queries + DB region); tab switches remain ~70ms and add-item ~60ms.
+  (Tried caching history rows too; cached dates arrive as strings and broke
+  createdAt.toISOString, so it was reverted.)
+- Getting POS *first load* under 1s needs a DB closer to the Worker (Supabase Singapore /
+  read replica) or lazy client-side floor fetching — not done yet.

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { chartOfAccounts, posCategories, posMenuItems, posOrderLines, posOrders, users, warehouses } from "@nalara/db/schema";
+import { auth } from "@nalara/auth";
+import { edgeGet, edgeSet } from "@/lib/edge-cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -223,8 +225,58 @@ function authorized(request: Request) {
   return request.headers.get("x-sync-token") === expected;
 }
 
+/** Server-side Recopos session token + last-sync bookkeeping (one row per company). */
+async function ensureSyncState() {
+  await db.execute(sql`create table if not exists recopos_sync_state (company_id integer primary key, session_token text, session_updated_at timestamptz, last_sync_at timestamptz, last_sync_message text)`);
+}
+
+type SyncStateRow = {
+  session_token?: string | null;
+  session_updated_at?: string | null;
+  last_sync_at?: string | null;
+  last_sync_message?: string | null;
+};
+
+async function readSyncState(companyId: number): Promise<SyncStateRow | null> {
+  await ensureSyncState();
+  const rows = await db.execute(sql`select session_token, session_updated_at::text as session_updated_at, last_sync_at::text as last_sync_at, last_sync_message from recopos_sync_state where company_id = ${companyId} limit 1`);
+  const list = rows as unknown as SyncStateRow[];
+  return list[0] ?? null;
+}
+
+async function saveSessionToken(companyId: number, token: string) {
+  await ensureSyncState();
+  await db.execute(sql`insert into recopos_sync_state (company_id, session_token, session_updated_at) values (${companyId}, ${token}, now()) on conflict (company_id) do update set session_token = excluded.session_token, session_updated_at = now()`);
+}
+
+async function touchSync(companyId: number, message: string) {
+  try {
+    await ensureSyncState();
+    await db.execute(sql`update recopos_sync_state set last_sync_at = now(), last_sync_message = ${message} where company_id = ${companyId}`);
+  } catch {
+    // bookkeeping only — never fail the import because of it
+  }
+}
+
+/** Owner-session auth for the dashboard "Sinkronkan Recopos" button (same scoped account only). */
+async function isTargetOwner(request: Request): Promise<boolean> {
+  try {
+    const session = await auth();
+    const email = session?.user?.email?.toLowerCase();
+    const expected = (process.env.RECOPOS_SYNC_EMAIL ?? "Apiykemang@gmail.com").trim().toLowerCase();
+    return Boolean(email && email === expected && session?.user?.companyId);
+  } catch {
+    return false;
+  }
+}
+
+function businessToday() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+}
+
 export async function GET(request: Request) {
-  if (!authorized(request)) return new NextResponse("forbidden", { status: 403 });
+  const script = authorized(request);
+  if (!script && !(await isTargetOwner(request))) return new NextResponse("forbidden", { status: 403 });
   const target = await resolveTarget();
   if (!target) return NextResponse.json({ ok: false, error: "Target account not found." }, { status: 404 });
   const [stats] = await db
@@ -237,7 +289,19 @@ export async function GET(request: Request) {
     .from(posOrders)
     .where(and(eq(posOrders.companyId, target.companyId), eq(posOrders.isImported, true)));
   const lastDate = stats?.lastClosedAt ? new Date(stats.lastClosedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" }) : null;
+  const state = await readSyncState(target.companyId);
+  let edgeDiag: Record<string, unknown> = {};
+  try {
+    const cachesAny = (globalThis as unknown as { caches?: { default?: unknown } }).caches;
+    edgeDiag = { cachesGlobal: typeof cachesAny !== "undefined", defaultCache: Boolean(cachesAny?.default) };
+    const probe = `diag:${Date.now()}`;
+    await edgeSet(probe, { ok: true }, 30);
+    edgeDiag.roundTrip = (await edgeGet(probe)) !== null;
+  } catch (e) {
+    edgeDiag.error = e instanceof Error ? e.message : "unknown";
+  }
   return NextResponse.json({
+    edge: edgeDiag,
     ok: true,
     target: { email: target.owner.email, name: target.owner.name, companyId: target.companyId, role: target.owner.role },
     outlet: target.outlet,
@@ -245,18 +309,35 @@ export async function GET(request: Request) {
     importedTotalCents: Number(stats?.totalCents ?? 0),
     lastImportedDate: lastDate,
     lastImportedAt: stats?.lastImportedAt ?? null,
+    hasSessionToken: Boolean(state?.session_token),
+    sessionUpdatedAt: state?.session_updated_at ?? null,
+    lastSyncAt: state?.last_sync_at ?? null,
+    lastSyncMessage: state?.last_sync_message ?? null,
+    today: businessToday(),
   });
 }
 
 export async function POST(request: Request) {
-  if (!authorized(request)) return new NextResponse("forbidden", { status: 403 });
-  const recoposToken = request.headers.get("x-recopos-token") ?? "";
-  if (!recoposToken) return NextResponse.json({ ok: false, error: "Missing Recopos session token." }, { status: 400 });
+  const script = authorized(request);
+  if (!script && !(await isTargetOwner(request))) return new NextResponse("forbidden", { status: 403 });
+  const headerToken = (request.headers.get("x-recopos-token") ?? "").trim();
 
   const target = await resolveTarget();
   if (!target) return NextResponse.json({ ok: false, error: "Target account not found." }, { status: 404 });
   const accounts = await resolveAccounts(target.companyId);
   if (!accounts) return NextResponse.json({ ok: false, error: "No revenue account for the target account." }, { status: 500 });
+
+  // Script runs hand in the current session token (saved server-side so the
+  // dashboard button can sync without exposing Recopos tokens to the browser).
+  if (script && headerToken) await saveSessionToken(target.companyId, headerToken);
+  let recoposToken = headerToken;
+  if (!recoposToken) {
+    const state = await readSyncState(target.companyId);
+    recoposToken = state?.session_token ?? "";
+  }
+  if (!recoposToken) {
+    return NextResponse.json({ ok: false, error: "Sesi Recopos belum tersimpan — login ulang lalu sinkronkan lagi." }, { status: 400 });
+  }
 
   const body = (await request.json().catch(() => ({}))) as {
     day?: string;
@@ -451,6 +532,7 @@ export async function POST(request: Request) {
   }
 
   const nextOffset = offset + slice.length;
+  await touchSync(target.companyId, `${day}: ${imported} imported, ${duplicates} duplicates${errors.length ? `, ${errors.length} errors` : ""}`);
   return NextResponse.json({
     ok: errors.length === 0,
     target: { email: target.owner.email, companyId: target.companyId },

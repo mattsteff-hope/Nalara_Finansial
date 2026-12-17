@@ -19,6 +19,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { getPosSettings } from "@/lib/pos-settings";
 import { PosChrome, PosNotLinked, PosOutletUnassigned, PosNoOutlets } from "./pos-chrome";
 import { PosWorkspace } from "./pos-workspace";
+import { cachedRows } from "@/lib/edge-cache";
 import type { OutletRow } from "./store-setup-panel";
 
 /**
@@ -150,60 +151,66 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
   ] = await Promise.all([
     // Categories: terminal only needs active ones, Menu tab needs all.
     needMenuTab
-      ? db.select().from(posCategories).where(eq(posCategories.companyId, companyId)).orderBy(posCategories.sortOrder, posCategories.name)
+      ? cachedRows(`pos:categories:${companyId}:all`, 20, () => db.select().from(posCategories).where(eq(posCategories.companyId, companyId)).orderBy(posCategories.sortOrder, posCategories.name))
       : needTerminalTab
-        ? db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name)
+        ? cachedRows(`pos:categories:${companyId}:active`, 20, () => db.select().from(posCategories).where(and(eq(posCategories.companyId, companyId), eq(posCategories.isActive, true))).orderBy(posCategories.sortOrder, posCategories.name))
         : Promise.resolve([]),
     // Full menu is only rendered in the Menu tab.
     needMenuTab
-      ? db.select().from(posMenuItems).where(eq(posMenuItems.companyId, companyId)).orderBy(posMenuItems.sortOrder, posMenuItems.name)
+      ? cachedRows(`pos:menu-all:${companyId}`, 20, () => db.select().from(posMenuItems).where(eq(posMenuItems.companyId, companyId)).orderBy(posMenuItems.sortOrder, posMenuItems.name))
       : Promise.resolve([]),
     // Terminal only needs the sellable menu, not historical/imported rows.
     needTerminalTab
-      ? db
-          .select({
-            id: posMenuItems.id,
-            name: posMenuItems.name,
-            priceCents: posMenuItems.priceCents,
-            categoryId: posMenuItems.categoryId,
-            isTaxable: posMenuItems.isTaxable,
-            itemId: posMenuItems.itemId,
-            isActive: posMenuItems.isActive,
-            isImported: posMenuItems.isImported,
-          })
-          .from(posMenuItems)
-          .where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false)))
-          .orderBy(posMenuItems.sortOrder, posMenuItems.name)
+      ? cachedRows(`pos:menu-sale:${companyId}`, 20, () =>
+          db
+            .select({
+              id: posMenuItems.id,
+              name: posMenuItems.name,
+              priceCents: posMenuItems.priceCents,
+              categoryId: posMenuItems.categoryId,
+              isTaxable: posMenuItems.isTaxable,
+              itemId: posMenuItems.itemId,
+              isActive: posMenuItems.isActive,
+              isImported: posMenuItems.isImported,
+            })
+            .from(posMenuItems)
+            .where(and(eq(posMenuItems.companyId, companyId), eq(posMenuItems.isActive, true), eq(posMenuItems.isImported, false)))
+            .orderBy(posMenuItems.sortOrder, posMenuItems.name),
+        )
       : Promise.resolve([]),
     // Deposit accounts for the terminal (asset accounts only).
     needTerminalTab
-      ? db
-          .select({ id: chartOfAccounts.id, code: chartOfAccounts.code, nameEn: chartOfAccounts.nameEn })
-          .from(chartOfAccounts)
-          .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Asset"), eq(chartOfAccounts.isActive, true)))
-          .orderBy(chartOfAccounts.code)
+      ? cachedRows(`pos:accounts-asset:${companyId}`, 120, () =>
+          db
+            .select({ id: chartOfAccounts.id, code: chartOfAccounts.code, nameEn: chartOfAccounts.nameEn })
+            .from(chartOfAccounts)
+            .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.accountType, "Asset"), eq(chartOfAccounts.isActive, true)))
+            .orderBy(chartOfAccounts.code),
+        )
       : Promise.resolve([]),
     // Menu manager needs Revenue accounts + all accounts (purchasing/accounts).
     needMenuTab
-      ? db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code)
+      ? cachedRows(`pos:accounts-all:${companyId}`, 120, () => db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.isActive, true))).orderBy(chartOfAccounts.code))
       : Promise.resolve([]),
     needMenuTab
-      ? db.select().from(inventoryItems).where(eq(inventoryItems.companyId, companyId)).orderBy(inventoryItems.sku)
+      ? cachedRows(`pos:inventory:${companyId}`, 60, () => db.select().from(inventoryItems).where(eq(inventoryItems.companyId, companyId)).orderBy(inventoryItems.sku))
       : Promise.resolve([]),
     needMenuTab || needFloorTab
       ? db.select().from(posTables).where(and(eq(posTables.companyId, companyId), eq(posTables.warehouseId, warehouseId))).orderBy(posTables.sortOrder, posTables.name)
       : Promise.resolve([]),
     needFloorTab
-      ? db.select().from(posFloorLayouts).where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId))).limit(1)
+      ? cachedRows(`pos:layout:${companyId}:${warehouseId}`, 30, () => db.select().from(posFloorLayouts).where(and(eq(posFloorLayouts.companyId, companyId), eq(posFloorLayouts.warehouseId, warehouseId))).limit(1))
       : Promise.resolve([]),
     needSetupTab
-      ? db
-          .select({ id: users.id, name: users.name, role: users.role, posPinHash: users.posPinHash })
-          .from(users)
-          .where(eq(users.companyId, companyId))
-          .orderBy(users.name)
+      ? cachedRows(`pos:staff:${companyId}`, 30, () =>
+          db
+            .select({ id: users.id, name: users.name, role: users.role, posPinHash: users.posPinHash })
+            .from(users)
+            .where(eq(users.companyId, companyId))
+            .orderBy(users.name),
+        )
       : Promise.resolve([]),
-    getPosSettings(companyId, warehouseId),
+    cachedRows(`pos:settings:${companyId}:${warehouseId}`, 15, () => getPosSettings(companyId, warehouseId)),
     needFloorTab
       ? db
           .select({
@@ -227,19 +234,23 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
           .limit(50)
       : Promise.resolve([]),
     needTerminalTab
-      ? db
-          .select({ loyaltyEnabled: companies.loyaltyEnabled, loyaltyEarnRateCents: companies.loyaltyEarnRateCents, loyaltyRedeemValueCents: companies.loyaltyRedeemValueCents })
-          .from(companies)
-          .where(eq(companies.id, companyId))
-          .limit(1)
+      ? cachedRows(`pos:loyalty:${companyId}`, 120, () =>
+          db
+            .select({ loyaltyEnabled: companies.loyaltyEnabled, loyaltyEarnRateCents: companies.loyaltyEarnRateCents, loyaltyRedeemValueCents: companies.loyaltyRedeemValueCents })
+            .from(companies)
+            .where(eq(companies.id, companyId))
+            .limit(1),
+        )
       : Promise.resolve([]),
     // Today's sales only for the owner's header stat — aggregate in SQL
     // instead of loading every order of the day.
     isOwnerRole
-      ? db
-          .select({ total: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)` })
-          .from(posOrders)
-          .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Completed"), gte(posOrders.createdAt, todayStart)))
+      ? cachedRows(`pos:today-sales:${companyId}:${warehouseId}:${todayStart.toISOString().slice(0, 10)}`, 10, () =>
+          db
+            .select({ total: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)` })
+            .from(posOrders)
+            .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Completed"), gte(posOrders.createdAt, todayStart))),
+        )
       : Promise.resolve([{ total: 0 }]),
   ]);
 

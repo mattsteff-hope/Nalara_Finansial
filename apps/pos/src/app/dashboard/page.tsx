@@ -7,6 +7,7 @@ import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay
 import { formatCents } from "@nalara/accounting-core";
 import { getDashboardData, type DashboardSource } from "@/lib/dashboard-data";
 import { PosChrome } from "../pos-chrome";
+import { RecoposSyncButton } from "./recopos-sync-button";
 
 export const dynamic = "force-dynamic";
 
@@ -136,6 +137,7 @@ export default async function OwnerDashboardPage({
             <Link href={`/?tab=terminal&outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Buka kasir</Link>
             <Link href={`/manager?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Manajer</Link>
             <Link href={`/reports?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Laporan</Link>
+            <RecoposSyncButton />
             <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}&src=${source}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { inventoryItems, inventoryStock, inventoryMovements, posCategories, posMenuItems, posOrderLines, posOrders, posShifts } from "@nalara/db/schema";
 import { getDayClose, rangeStart, todayInBusinessTimeZone } from "@/lib/pos-reports";
+import { edgeGet, edgeSet } from "@/lib/edge-cache";
 
 const BUSINESS_TIME_ZONE = "Asia/Jakarta";
 const DASHBOARD_CACHE_TTL_MS = 20_000;
@@ -69,6 +70,12 @@ export async function getDashboardData(companyId: number, outletId: number, days
   const cacheKey = `${companyId}:${outletId}:${days}:${source}:${todayStr}`;
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.at < DASHBOARD_CACHE_TTL_MS) return cached.data;
+  // Shared edge cache (60s) so loads are fast from ANY Worker isolate/colo.
+  const edge = await edgeGet<DashboardData>(`dashboard:${cacheKey}`);
+  if (edge) {
+    cache.set(cacheKey, { at: Date.now(), data: edge });
+    return edge;
+  }
 
   const start = rangeStart(days);
   const base = and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, outletId), eq(posOrders.status, "Completed"), gte(posOrders.closedAt, start));
@@ -340,6 +347,7 @@ export async function getDashboardData(companyId: number, outletId: number, days
     weekdayLabel: weekdayNames[todayDate.getDay()],
   };
   cache.set(cacheKey, { at: Date.now(), data });
+  await edgeSet(`dashboard:${cacheKey}`, data, 60);
   if (cache.size > 80) {
     const oldest = cache.keys().next().value;
     if (oldest) cache.delete(oldest);
