@@ -54,11 +54,11 @@ export type ExpenseClaimRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Submitted: "bg-sky-500/15 text-sky-600",
-  Approved: "bg-amber-500/15 text-amber-600",
+  Submitted: "bg-muted text-muted-foreground",
+  Approved: "bg-status-warning-bg text-status-warning-fg",
   Rejected: "bg-destructive/10 text-destructive",
-  PartiallyReimbursed: "bg-amber-500/15 text-amber-600",
-  Reimbursed: "bg-emerald-500/15 text-emerald-600",
+  PartiallyReimbursed: "bg-status-warning-bg text-status-warning-fg",
+  Reimbursed: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -153,7 +153,7 @@ function ExpenseClaimForm({ employees, expenseAccounts }: { employees: EmployeeR
       </div>
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
       <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Submit claim"}</Button>
     </form>
   );
@@ -264,7 +264,7 @@ function ReimburseForm({ claimId, remainingCents, paidFromAccounts, lang }: { cl
       </div>
       <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Reimburse"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

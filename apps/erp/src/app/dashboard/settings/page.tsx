@@ -2,9 +2,10 @@ import { eq } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { companies, users, warehouses } from "@nalara/db/schema";
 import { requireSession, ROLES } from "@nalara/auth";
-import { DEFAULT_ACCENT_COLOR } from "@/lib/color-utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
+import { ImagePlus } from "lucide-react";
 import { LogoUploader } from "@/components/branding/logo-uploader";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { InviteTeammateForm } from "../invite-form";
 import { TeammateRoleForm } from "./teammate-role-form";
 import { CompanyProfileForm } from "./company-profile-form";
@@ -12,12 +13,9 @@ import { LoyaltySettingsForm } from "./loyalty-settings-form";
 import { formatCents } from "@nalara/accounting-core";
 
 /**
- * "Teammates & Settings" (Phase 6 settings + Phase 9 teammates merged
- * into one distinct page): logo upload, brand accent color, and the
- * teammates list + invite form, previously split between this page and
- * the bottom of the /dashboard hub. Alongside the inline click-to-upload
- * logo already in the topbar (see ../topbar.tsx) — the user asked for
- * both.
+ * Company settings: teammates, company profile, loyalty, logo, and
+ * backup. The product palette is fixed (Option 24), so this page no
+ * longer offers a brand-accent picker.
  */
 export default async function SettingsPage() {
   const session = await requireSession();
@@ -50,13 +48,11 @@ export default async function SettingsPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div>
-        <h1 className="font-heading text-xl font-bold">Teammates &amp; Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage who&apos;s on {company.name}&apos;s account and what they can do in Accounting, plus your logo and
-          brand accent color — only Client Admins can invite teammates, change roles, or update branding.
-        </p>
-      </div>
+      <DashboardPageHeader
+        titleKey="page.settings.title"
+        descriptionKey="page.settings.description"
+        values={{ company: company.name }}
+      />
 
       <Card>
         <CardHeader>
@@ -144,15 +140,14 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Logo &amp; brand color</CardTitle>
-          <CardDescription>{company.name}</CardDescription>
+          <CardTitle>Company logo</CardTitle>
+          <CardDescription>Shown in the sidebar and on documents issued from {company.name}.</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
             <LogoUploader
               variant="panel"
               currentLogoDataUrl={company.logoDataUrl}
-              currentAccentColor={company.accentColor ?? DEFAULT_ACCENT_COLOR}
               companyName={company.name}
             />
           ) : (
@@ -162,26 +157,10 @@ export default async function SettingsPage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={company.logoDataUrl} alt={`${company.name} logo`} className="size-full object-contain p-2" />
                 ) : (
-                  <span className="text-2xl" aria-hidden>
-                    🏢
-                  </span>
+                  <ImagePlus className="size-5 text-muted-foreground" aria-hidden />
                 )}
               </div>
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="size-6 rounded-full border border-border"
-                    style={{ background: company.accentColor ?? DEFAULT_ACCENT_COLOR }}
-                    aria-hidden
-                  />
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {(company.accentColor ?? DEFAULT_ACCENT_COLOR).toUpperCase()}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Only a Client Admin can change the company logo and brand color.
-                </p>
-              </div>
+              <p className="text-xs text-muted-foreground">Only a Client Admin can change the company logo.</p>
             </div>
           )}
         </CardContent>

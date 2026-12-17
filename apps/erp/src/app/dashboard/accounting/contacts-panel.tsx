@@ -91,7 +91,7 @@ export function ContactsPanel({
           </div>
         )}
         {createState?.error && <p className="text-sm text-destructive">{createState.error}</p>}
-        {createState?.success && <p className="text-sm text-emerald-600">{createState.success}</p>}
+        {createState?.success && <p className="text-sm text-status-positive-fg">{createState.success}</p>}
 
         {contacts.length === 0 ? (
           <p className="text-sm text-muted-foreground">{emptyLabel}</p>

@@ -1,5 +1,4 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import Link from "next/link";
 import { db } from "@nalara/db";
 import {
   auditLog,
@@ -13,8 +12,8 @@ import { requireSession, ROLES } from "@nalara/auth";
 import type { AccountType } from "@nalara/accounting-core";
 import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
-import { Input } from "@nalara/ui/components/ui/input";
-import { Button } from "@nalara/ui/components/ui/button";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
+import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { StatTile } from "@/components/budgeting/charts";
 import { AnnualBudgetForm } from "../company-wide/annual-budget-form";
 import { EmergencyRequestForm } from "../company-wide/emergency-request-form";
@@ -209,30 +208,12 @@ export default async function AnnualBudgetDetailPage({
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Back to dashboard
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-2xl font-semibold">Company Budget Level</h1>
-            <p className="text-sm text-muted-foreground">
-              Your company&apos;s primary budget, by Chart of Accounts — FY{fiscalYear}
-            </p>
-          </div>
-          <form action="/dashboard/annual-budget" method="GET" className="flex items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="fy" className="text-xs text-muted-foreground">
-                Fiscal year
-              </label>
-              <Input id="fy" name="fy" defaultValue={fiscalYear} className="w-24" />
-            </div>
-            <Button type="submit" size="sm" variant="outline">
-              Go
-            </Button>
-          </form>
-        </div>
-      </div>
+      <DashboardPageHeader
+        titleKey="page.annualBudget.title"
+        descriptionKey="page.annualBudget.description"
+        values={{ year: fiscalYear }}
+        actions={<FiscalYearFilter action="/dashboard/annual-budget" fiscalYear={fiscalYear} />}
+      />
 
       <div className="flex flex-col gap-6 rounded-2xl border border-border bg-muted/30 p-4 sm:p-5">
         <div>
@@ -248,7 +229,7 @@ export default async function AnnualBudgetDetailPage({
           <StatTile
             label="Available"
             value={formatCents(availableCents)}
-            tone={availableCents < 0 ? "#d03b3b" : undefined}
+            tone={availableCents < 0 ? "var(--destructive)" : undefined}
           />
         </div>
 

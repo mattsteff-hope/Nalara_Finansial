@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import { LanguageProvider } from "@nalara/i18n";
-import { LanguageToggleButton } from "@/components/language-toggle-button";
 
 // Anti-FOUC dark-mode init (Phase 6). Runs before hydration via Next's
 // "beforeInteractive" strategy so the very first paint already has the
@@ -50,13 +49,15 @@ const instrumentSerif = localFont({
 
 export const metadata: Metadata = {
   title: "Nalara Finansial",
-  description: "Reasoned finance for the businesses that run Indonesia.",
+  description:
+    "ERP web untuk UMKM Indonesia. Satu buku besar untuk penjualan, pembelian, stok, kas, dan akuntansi.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="id"
+      suppressHydrationWarning
       className={`${sora.variable} ${plexSans.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
@@ -65,7 +66,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Script>
         <LanguageProvider>
           {children}
-          <LanguageToggleButton />
         </LanguageProvider>
       </body>
     </html>

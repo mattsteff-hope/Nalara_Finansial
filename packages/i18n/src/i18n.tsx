@@ -8,16 +8,15 @@ type Dict = Record<string, { en: string; id: string }>;
 
 /**
  * Small, hand-rolled translation dictionary — not a full i18n framework.
- * English is the base language throughout the app (per the project's
- * tech-stack guide); switching to ID via the floating language button
- * translates this dictionary's keys plus every Chart of Accounts account
- * name (chart_of_accounts.nameEn / nameId, see src/lib/coa.ts). It does
- * not machine-translate the whole UI — scope is the shared chrome and
- * the Annual Budget / Chart of Accounts screens where bilingual content
- * actually lives.
+ * Bahasa Indonesia is the default interface language (Brand Book Vol. 02,
+ * §06 "Two languages. One voice"), with English one click away. This
+ * dictionary carries the shared chrome, auth screens, and every screen
+ * whose copy has been migrated; Chart of Accounts display names live on
+ * the rows themselves (nameEn / nameId).
  */
 const DICT: Dict = {
-  "lang.toggle.tooltip": { en: "Switch to Bahasa Indonesia", id: "Switch to English" },
+  "lang.toggle.tooltip": { en: "Switch to Bahasa Indonesia", id: "Ganti ke bahasa Inggris" },
+  "lang.switch.aria": { en: "Language", id: "Bahasa" },
 
   "annualBudget.title": { en: "Annual Company Budget", id: "Anggaran Tahunan Perusahaan" },
   "annualBudget.subtitle": {
@@ -110,25 +109,163 @@ const DICT: Dict = {
   "topbar.uploadLogoHint": { en: "Click to upload your logo", id: "Klik untuk unggah logo Anda" },
   "topbar.tagline": { en: "Nalara Finansial • Budgeting Workspace", id: "Nalara Finansial • Ruang Kerja Anggaran" },
 
+  // ---------- App shell (Brand Book Vol. 02, §10 Desktop UI) ----------
+  "shell.nav.workspace": { en: "Workspace", id: "Ruang kerja" },
+  "shell.nav.apps": { en: "Apps", id: "Aplikasi" },
+  "shell.nav.account": { en: "Account", id: "Akun" },
+  "shell.nav.overview": { en: "Overview", id: "Ringkasan" },
+  "shell.nav.accounting": { en: "Accounting", id: "Akuntansi" },
+  "shell.nav.annualBudget": { en: "Company budget", id: "Anggaran perusahaan" },
+  "shell.nav.companyWide": { en: "Company roll-up", id: "Roll-up perusahaan" },
+  "shell.nav.projects": { en: "Projects", id: "Proyek" },
+  "shell.nav.pos": { en: "Nalara POS", id: "Nalara POS" },
+  "shell.nav.settings": { en: "Settings", id: "Pengaturan" },
+  "shell.nav.platformAdmin": { en: "Platform admin", id: "Admin platform" },
+  "shell.nav.currentWorkspace": { en: "Active workspace", id: "Ruang kerja aktif" },
+  "shell.nav.activeUsers.one": { en: "1 user", id: "1 pengguna" },
+  "shell.nav.activeUsers.other": { en: "{count} users", id: "{count} pengguna" },
+  "shell.nav.open": { en: "Open navigation", id: "Buka navigasi" },
+  "shell.nav.close": { en: "Close navigation", id: "Tutup navigasi" },
+  "shell.nav.menu": { en: "Menu", id: "Menu" },
+  "shell.nav.mainAria": { en: "Main navigation", id: "Navigasi utama" },
+  "shell.nav.homeAria": { en: "Nalara Finansial — Overview", id: "Nalara Finansial — Ringkasan" },
+
+  "shell.topbar.search": { en: "Search", id: "Cari" },
+  "shell.topbar.searchPages": { en: "Search pages and modules", id: "Cari halaman dan modul" },
+  "shell.topbar.accountMenu": { en: "Account menu", id: "Menu akun" },
+  "shell.topbar.currentMode": { en: "Current appearance", id: "Tampilan saat ini" },
+  "shell.topbar.switchToLight": { en: "Switch to light mode", id: "Ganti ke mode terang" },
+  "shell.topbar.switchToDark": { en: "Switch to dark mode", id: "Ganti ke mode gelap" },
+  "shell.topbar.noCompany": { en: "No company linked", id: "Belum tertaut ke perusahaan" },
+  "shell.quickFind.title": { en: "Go to a page", id: "Buka halaman" },
+  "shell.quickFind.placeholder": { en: "Search pages and modules…", id: "Cari halaman dan modul…" },
+  "shell.quickFind.empty": { en: "No pages match that search.", id: "Tidak ada halaman yang cocok." },
+  "shell.quickFind.hint": {
+    en: "↑↓ to move · Enter to open · Esc to close",
+    id: "↑↓ untuk memilih · Enter untuk membuka · Esc untuk menutup",
+  },
+
+  // ---------- Accounting module navigation ----------
+  "accounting.nav.sectionsAria": { en: "Accounting sections", id: "Bagian akuntansi" },
+  "accounting.nav.viewerNotice": {
+    en: "You are signed in as a Viewer. Everything here is read-only.",
+    id: "Anda masuk sebagai Peninjau. Semua data di sini hanya dapat dibaca.",
+  },
+  "accounting.nav.sales": { en: "Sales", id: "Penjualan" },
+  "accounting.nav.invoices": { en: "Invoices", id: "Faktur" },
+  "accounting.nav.quotes": { en: "Quotes", id: "Penawaran" },
+  "accounting.nav.creditNotes": { en: "Credit notes", id: "Nota kredit" },
+  "accounting.nav.coretaxFiling": { en: "Coretax filing", id: "Pelaporan Coretax" },
+  "accounting.nav.purchases": { en: "Purchases", id: "Pembelian" },
+  "accounting.nav.bills": { en: "Bills", id: "Tagihan" },
+  "accounting.nav.purchaseOrders": { en: "Purchase orders", id: "Pesanan pembelian" },
+  "accounting.nav.expenseClaims": { en: "Expense claims", id: "Klaim biaya" },
+  "accounting.nav.accounting": { en: "Accounting", id: "Akuntansi" },
+  "accounting.nav.journalEntries": { en: "Journal entries", id: "Jurnal" },
+  "accounting.nav.generalLedger": { en: "General ledger", id: "Buku besar" },
+  "accounting.nav.bankReconciliation": { en: "Bank reconciliation", id: "Rekonsiliasi bank" },
+  "accounting.nav.recurring": { en: "Recurring", id: "Berulang" },
+  "accounting.nav.fixedAssets": { en: "Fixed assets", id: "Aset tetap" },
+  "accounting.nav.exchangeRates": { en: "Exchange rates", id: "Kurs" },
+  "accounting.nav.auditTrail": { en: "Audit trail", id: "Jejak audit" },
+  "accounting.nav.reports": { en: "Reports", id: "Laporan" },
+  "accounting.nav.financialReports": { en: "Financial reports", id: "Laporan keuangan" },
+  "accounting.nav.cashFlow": { en: "Cash flow", id: "Arus kas" },
+  "accounting.nav.inventory": { en: "Inventory", id: "Persediaan" },
+  "accounting.nav.payroll": { en: "Payroll", id: "Gaji" },
+  "accounting.nav.taxPayments": { en: "Tax & payments", id: "Pajak & pembayaran" },
+  "accounting.nav.marketplaceSync": { en: "Marketplace sync", id: "Sinkronisasi marketplace" },
+  "accounting.nav.deliverySync": { en: "Delivery sync", id: "Sinkronisasi pengiriman" },
+
+  // ---------- Workspace page headers ----------
+  "common.fiscalYear": { en: "Fiscal year", id: "Tahun fiskal" },
+  "common.apply": { en: "Go", id: "Terapkan" },
+  "page.accounting.title": { en: "Accounting", id: "Akuntansi" },
+  "page.accounting.description": {
+    en: "Double-entry bookkeeping: journal entries, general ledger, and financial statements, FY{year}.",
+    id: "Pembukuan berpasangan: jurnal, buku besar, dan laporan keuangan, TA{year}.",
+  },
+  "page.annualBudget.title": { en: "Company budget", id: "Anggaran perusahaan" },
+  "page.annualBudget.description": {
+    en: "Your primary budget by Chart of Accounts, FY{year}.",
+    id: "Anggaran utama berdasarkan Bagan Akun, TA{year}.",
+  },
+  "page.projects.title": { en: "Projects", id: "Proyek" },
+  "page.projects.description": {
+    en: "Individual project budgets and spending for {company}.",
+    id: "Anggaran dan realisasi tiap proyek untuk {company}.",
+  },
+  "page.projects.new.title": { en: "New project", id: "Proyek baru" },
+  "page.projects.new.description": {
+    en: "Set up a project-level budget with Direct, Indirect, and automatic Contingency categories.",
+    id: "Siapkan anggaran proyek dengan kategori Langsung, Tidak Langsung, dan Kontinjensi otomatis.",
+  },
+  "page.projects.workspace.description": {
+    en: "{period}{currency} · Contingency {contingency}%",
+    id: "{period}{currency} · Kontinjensi {contingency}%",
+  },
+  "projects.newAction": { en: "New project", id: "Proyek baru" },
+  "projects.form.details": { en: "Project details", id: "Detail proyek" },
+  "projects.form.detailsHint": {
+    en: "The Contingency line is calculated automatically once you add Direct or Indirect lines.",
+    id: "Baris Kontinjensi dihitung otomatis setelah Anda menambahkan baris Langsung atau Tidak Langsung.",
+  },
+  "projects.form.name": { en: "Project name", id: "Nama proyek" },
+  "projects.form.period": { en: "Period (optional)", id: "Periode (opsional)" },
+  "projects.form.currency": { en: "Currency", id: "Mata uang" },
+  "projects.form.contingency": { en: "Contingency %", id: "Kontinjensi %" },
+  "projects.form.submit": { en: "Create project", id: "Buat proyek" },
+  "projects.form.submitting": { en: "Creating…", id: "Membuat…" },
+  "page.companyWide.title": { en: "Company-wide roll-up", id: "Rekap perusahaan" },
+  "page.companyWide.description": {
+    en: "The company budget plus every project, combined, FY{year}.",
+    id: "Anggaran perusahaan ditambah seluruh proyek, TA{year}.",
+  },
+  "page.platformAdmin.title": { en: "Practice overview", id: "Ikhtisar praktik" },
+  "page.platformAdmin.description": {
+    en: "Every client company's health at a glance — aggregate totals only. Opening a line-item detail requires a brief reason and is logged to that company's own Audit Trail.",
+    id: "Kondisi setiap perusahaan klien secara ringkas — hanya total agregat. Membuka rincian memerlukan alasan singkat dan dicatat di Jejak Audit perusahaan tersebut.",
+  },
+  "page.platformAdmin.detail.title": { en: "Company not found", id: "Perusahaan tidak ditemukan" },
+  "page.platformAdmin.detail.notFound": {
+    en: "This support-case record does not exist or is no longer available.",
+    id: "Catatan kasus dukungan ini tidak ada atau sudah tidak tersedia.",
+  },
+  "page.platformAdmin.detail.description": {
+    en: "Support-case detail — this access has been logged to this company's Audit Trail.",
+    id: "Rincian kasus dukungan — akses ini telah dicatat di Jejak Audit perusahaan ini.",
+  },
+  "page.settings.title": { en: "Settings", id: "Pengaturan" },
+  "page.settings.description": {
+    en: "Manage teammates, {company}'s company profile, and its logo. The Nalara interface stays on the brand palette.",
+    id: "Kelola anggota tim, profil perusahaan {company}, dan logonya. Antarmuka Nalara tetap memakai palet merek.",
+  },
+
   "settings.title": { en: "Company Settings", id: "Pengaturan Perusahaan" },
   "settings.subtitle": {
-    en: "Your logo and brand accent color are used across this dashboard, only Client Admins can change them.",
-    id: "Logo dan warna aksen merek Anda digunakan di seluruh dasbor ini, hanya Admin Klien yang dapat mengubahnya.",
+    en: "Manage teammates, your company profile, and your logo. The product interface stays on the Nalara palette.",
+    id: "Kelola anggota tim, profil perusahaan, dan logo Anda. Antarmuka produk tetap memakai palet Nalara.",
   },
-  "settings.brandingCard": { en: "Logo & brand color", id: "Logo & warna merek" },
+  "settings.brandingCard": { en: "Company logo", id: "Logo perusahaan" },
   "settings.readOnlyNote": {
-    en: "Only a Client Admin can change the company logo and brand color.",
-    id: "Hanya Admin Klien yang dapat mengubah logo dan warna merek perusahaan.",
+    en: "Only a Client Admin can change the company logo.",
+    id: "Hanya Admin Klien yang dapat mengubah logo perusahaan.",
   },
 
   // ---------- Dashboard hub (Phase 23) ----------
   "hub.welcome": { en: "Welcome, {email}", id: "Selamat datang, {email}" },
+  "hub.welcomeName": { en: "Welcome back, {name}.", id: "Selamat datang kembali, {name}." },
+  "hub.todaySubtitle": {
+    en: "Here is where your business stands today.",
+    id: "Berikut posisi bisnis Anda hari ini.",
+  },
   "hub.whatToWorkOn": { en: "What would you like to work on?", id: "Apa yang ingin Anda kerjakan?" },
   "hub.pickFeature": {
-    en: "Pick a feature below — each opens its own dedicated page.",
-    id: "Pilih salah satu fitur di bawah — masing-masing membuka halamannya sendiri.",
+    en: "Choose a workspace to start.",
+    id: "Pilih ruang kerja untuk mulai.",
   },
-  "hub.companyBudget.title": { en: "Company Budget Level", id: "Anggaran Tingkat Perusahaan" },
+  "hub.open": { en: "Open", id: "Buka" },
+  "hub.companyBudget.title": { en: "Company budget", id: "Anggaran perusahaan" },
   "hub.companyBudget.desc": {
     en: "Your company's primary budget, tracked by Chart of Accounts, plus Emergency Budget Additions.",
     id: "Anggaran utama perusahaan Anda, dilacak berdasarkan Bagan Akun, ditambah Penambahan Anggaran Darurat.",
@@ -138,15 +275,15 @@ const DICT: Dict = {
     en: "Double-entry bookkeeping — journal entries, general ledger, and financial statements.",
     id: "Pembukuan berpasangan — jurnal, buku besar, dan laporan keuangan.",
   },
-  "hub.pos.title": { en: "Point of Sale", id: "Kasir (Point of Sale)" },
+  "hub.pos.title": { en: "Nalara POS", id: "Nalara POS" },
   "hub.pos.desc": {
     en: "Restaurant & cafe order entry and checkout, synced straight into your ledger and inventory.",
     id: "Pemesanan & kasir untuk restoran & kafe, tersinkron langsung ke buku besar dan persediaan Anda.",
   },
-  "hub.settings.title": { en: "Teammates & Settings", id: "Anggota Tim & Pengaturan" },
+  "hub.settings.title": { en: "Teammates & settings", id: "Anggota tim & pengaturan" },
   "hub.settings.desc": {
-    en: "Manage teammates, your company logo, and brand accent color.",
-    id: "Kelola anggota tim, logo perusahaan, dan warna aksen merek Anda.",
+    en: "Manage teammates, your company profile, and your logo.",
+    id: "Kelola anggota tim, profil perusahaan, dan logo Anda.",
   },
   "hub.platformAdmin.title": { en: "Practice Overview", id: "Ikhtisar Praktik" },
   "hub.platformAdmin.desc": {
@@ -163,12 +300,12 @@ const DICT: Dict = {
   "hub.stat.clientCompany.one": { en: "1 client company", id: "1 perusahaan klien" },
   "hub.stat.clientCompany.other": { en: "{count} client companies", id: "{count} perusahaan klien" },
 
-  "setup.complete": { en: "🎉 Setup complete — you're ready to go.", id: "🎉 Persiapan selesai — Anda siap memulai." },
+  "setup.complete": { en: "Setup complete — you're ready to go.", id: "Persiapan selesai — Anda siap memulai." },
   "setup.hide": { en: "Hide", id: "Sembunyikan" },
   "setup.title": { en: "Get set up", id: "Mulai persiapan" },
   "setup.progress": {
-    en: "{done} of {total} done — a few quick steps to get the most out of Nalara Finansial.",
-    id: "{done} dari {total} selesai — beberapa langkah singkat agar Nalara Finansial makin optimal.",
+    en: "{done} of {total} steps done. Finish the rest to get started.",
+    id: "{done} dari {total} langkah selesai. Selesaikan sisanya untuk mulai.",
   },
   "setup.hideThis": { en: "Hide this", id: "Sembunyikan ini" },
   "setup.go": { en: "Go →", id: "Buka →" },
@@ -185,7 +322,7 @@ const DICT: Dict = {
   "setup.step.teammate.label": { en: "Invite your team", id: "Undang tim Anda" },
   "setup.step.teammate.desc": {
     en: "Bring in an Accountant, Bookkeeper, or Viewer to work alongside you.",
-    id: "Ajak Akuntan, Pembukuan, atau Peninjau untuk bekerja bersama Anda.",
+    id: "Ajak Akuntan, Juru Buku, atau Peninjau untuk bekerja bersama Anda.",
   },
   "setup.step.invoice.label": { en: "Issue your first invoice", id: "Terbitkan faktur pertama Anda" },
   "setup.step.invoice.desc": {
@@ -195,8 +332,11 @@ const DICT: Dict = {
 
   "role.Client Admin": { en: "Client Admin", id: "Admin Klien" },
   "role.Accountant": { en: "Accountant", id: "Akuntan" },
-  "role.Bookkeeper": { en: "Bookkeeper", id: "Pembukuan" },
+  "role.Bookkeeper": { en: "Bookkeeper", id: "Juru Buku" },
   "role.Viewer": { en: "Viewer", id: "Peninjau" },
+  "role.Manager": { en: "Manager", id: "Manajer" },
+  "role.Waiter": { en: "Waiter", id: "Pelayan" },
+  "role.Kitchen": { en: "Kitchen", id: "Dapur" },
   "role.Nalara Platform Admin": { en: "Nalara Platform Admin", id: "Admin Platform Nalara" },
 
   // ---------- Point of Sale (Phase 22/23) ----------
@@ -632,6 +772,77 @@ const DICT: Dict = {
   "erpLogin.newHere": { en: "New company?", id: "Perusahaan baru?" },
   "erpLogin.createAccount": { en: "Create an account", id: "Buat akun" },
 
+  "auth.panel.headline": { en: "See exactly where your business stands.", id: "Lihat posisi bisnis Anda dengan jelas." },
+  "auth.panel.body": {
+    en: "One ledger, every reconciliation, every forecast — in the same view you're about to sign back into.",
+    id: "Satu buku besar, setiap rekonsiliasi, setiap proyeksi — dalam tampilan yang sama yang akan Anda masuki kembali.",
+  },
+  "auth.panel.thisMonth": { en: "This month", id: "Bulan ini" },
+  "auth.panel.invoice": { en: "Invoice", id: "Faktur" },
+  "auth.panel.paid": { en: "Paid", id: "Lunas" },
+  "auth.panel.pending": { en: "Pending", id: "Menunggu" },
+
+  "signup.title": { en: "Create your company", id: "Buat perusahaan Anda" },
+  "signup.subtitle": {
+    en: "Set up Nalara Finansial for your business. You'll be the Client Admin.",
+    id: "Siapkan Nalara Finansial untuk bisnis Anda. Anda akan menjadi Admin Klien.",
+  },
+  "signup.companyName": { en: "Company name", id: "Nama perusahaan" },
+  "signup.yourName": { en: "Your name", id: "Nama Anda" },
+  "signup.email": { en: "Email", id: "Email" },
+  "signup.password": { en: "Password", id: "Kata sandi" },
+  "signup.businessType": { en: "What kind of business is this?", id: "Jenis usaha ini apa?" },
+  "signup.businessTypeHint": {
+    en: "Sets your starting Chart of Accounts — every account can still be added to or changed later.",
+    id: "Menentukan Bagan Akun awal Anda — setiap akun tetap dapat ditambah atau diubah kemudian.",
+  },
+  "signup.submit": { en: "Create company", id: "Buat perusahaan" },
+  "signup.submitting": { en: "Creating…", id: "Membuat…" },
+  "signup.haveAccount": { en: "Already have an account?", id: "Sudah punya akun?" },
+  "signup.signIn": { en: "Sign in", id: "Masuk" },
+  "signup.posCallout": { en: "Running a restaurant or café?", id: "Menjalankan restoran atau kafe?" },
+  "signup.posCalloutLink": { en: "Set up Nalara POS", id: "Siapkan Nalara POS" },
+
+  "forgot.title": { en: "Reset your password", id: "Atur ulang kata sandi" },
+  "forgot.subtitle": {
+    en: "Enter the email on your account and we'll send you a link to choose a new password.",
+    id: "Masukkan email akun Anda dan kami akan mengirim tautan untuk memilih kata sandi baru.",
+  },
+  "forgot.email": { en: "Email", id: "Email" },
+  "forgot.submit": { en: "Send reset link", id: "Kirim tautan reset" },
+  "forgot.submitting": { en: "Sending…", id: "Mengirim…" },
+  "forgot.back": { en: "Back to sign in", id: "Kembali ke halaman masuk" },
+
+  "reset.title": { en: "Choose a new password", id: "Pilih kata sandi baru" },
+  "reset.subtitle": {
+    en: "Pick something you haven't used before on this account.",
+    id: "Pilih kata sandi yang belum pernah Anda pakai untuk akun ini.",
+  },
+  "reset.password": { en: "New password", id: "Kata sandi baru" },
+  "reset.submit": { en: "Update password", id: "Perbarui kata sandi" },
+  "reset.submitting": { en: "Updating…", id: "Memperbarui…" },
+  "reset.invalid": { en: "This reset link is invalid.", id: "Tautan reset ini tidak valid." },
+  "reset.expired": {
+    en: "This reset link has expired. Request a new one from the login page.",
+    id: "Tautan reset ini sudah kedaluwarsa. Minta tautan baru dari halaman masuk.",
+  },
+
+  "invite.title": { en: "Join {company}", id: "Bergabung dengan {company}" },
+  "invite.subtitle": {
+    en: "You've been invited to join {company} as {role}.",
+    id: "Anda diundang bergabung dengan {company} sebagai {role}.",
+  },
+  "invite.name": { en: "Your name", id: "Nama Anda" },
+  "invite.password": { en: "Choose a password", id: "Pilih kata sandi" },
+  "invite.submit": { en: "Join company", id: "Bergabung ke perusahaan" },
+  "invite.submitting": { en: "Joining…", id: "Bergabung…" },
+  "invite.invalid": { en: "This invite link is invalid.", id: "Tautan undangan ini tidak valid." },
+  "invite.used": { en: "This invite has already been used.", id: "Undangan ini sudah pernah dipakai." },
+  "invite.expired": {
+    en: "This invite has expired. Ask your Client Admin to send a new one.",
+    id: "Undangan ini sudah kedaluwarsa. Minta Admin Klien Anda mengirim undangan baru.",
+  },
+
   "posLogin.eyebrow": { en: "The hospitality operating system", id: "Sistem operasi hospitality" },
   "posLogin.tagline": {
     en: "Your house, in rhythm.",
@@ -676,13 +887,45 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // markup (always Indonesian, the default above) matches the client's
   // first render and React doesn't hydration-mismatch.
   useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "en" || stored === "id") setLangState(stored);
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      // Storage disabled (private browsing) — fall through to the cookie.
+    }
+    const cookieValue = document.cookie
+      .split("; ")
+      .find((part) => part.startsWith(`${STORAGE_KEY}=`))
+      ?.split("=")[1];
+    const initial = stored === "en" || stored === "id" ? stored : cookieValue === "en" || cookieValue === "id" ? cookieValue : null;
+    if (initial) {
+      setLangState(initial);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, initial);
+      } catch {
+        // The in-memory language still switches.
+      }
+      // Server actions and PDF routes read this cookie to keep generated
+      // documents in the language the operator chose.
+      document.cookie = `${STORAGE_KEY}=${initial}; path=/; max-age=31536000; SameSite=Lax`;
+    }
   }, []);
+
+  // Keep the document's language metadata in step with the visible copy.
+  // The server renders the Indonesian default, so the root layout starts
+  // with lang="id" and this effect corrects it after a saved choice loads.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   function setLang(next: Lang) {
     setLangState(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Private browsing; the choice still applies to this page view.
+    }
+    document.cookie = `${STORAGE_KEY}=${next}; path=/; max-age=31536000; SameSite=Lax`;
   }
 
   function interpolate(template: string, params?: Record<string, string | number>): string {

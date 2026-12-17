@@ -126,7 +126,7 @@ export function BillForm({
       <h3 className="font-heading font-semibold">New bill</h3>
 
       <ReceiptScanner contacts={activeVendors.map((v) => ({ id: v.id, name: v.name }))} onExtracted={handleReceiptExtracted} />
-      {scanNote && <p className="text-xs text-amber-600">{scanNote}</p>}
+      {scanNote && <p className="text-xs text-status-warning-fg">{scanNote}</p>}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
@@ -330,7 +330,7 @@ export function BillForm({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "…" : "Enter bill"}

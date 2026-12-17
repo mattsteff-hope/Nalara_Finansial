@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { auth } from "@nalara/auth";
 import { buildDocumentPdf } from "@/lib/document-pdf";
 import { loadDocumentPdfData, type DocumentKind } from "@/lib/document-pdf-data";
+import { getServerLang } from "@/lib/lang-server";
 
 const VALID_KINDS: DocumentKind[] = ["invoice", "bill", "expense-claim"];
 
@@ -48,7 +49,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/documents/[
     return new Response("Not found", { status: 404 });
   }
 
-  const pdfBytes = await buildDocumentPdf(source.input);
+  const pdfBytes = await buildDocumentPdf({ ...source.input, lang: await getServerLang() });
 
   return new Response(new Blob([new Uint8Array(pdfBytes)]), {
     status: 200,

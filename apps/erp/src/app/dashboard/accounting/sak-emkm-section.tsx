@@ -54,7 +54,7 @@ export function SakEmkmSection({ fiscalYear, initialNotesText }: { fiscalYear: s
               {state.error}
             </p>
           )}
-          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
         </div>
         <p className="text-xs text-muted-foreground">
           The general statement of SAK EMKM compliance and the accounting-policy summary are included automatically — only period-specific

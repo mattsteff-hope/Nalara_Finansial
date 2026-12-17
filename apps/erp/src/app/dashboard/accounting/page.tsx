@@ -62,8 +62,8 @@ import type { AccountType } from "@nalara/accounting-core";
 import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { loadFinancialStatements } from "@/lib/financial-statements";
 import { loadSakEmkmNotesText } from "@/lib/sak-emkm-pdf-data";
-import { Input } from "@nalara/ui/components/ui/input";
-import { Button } from "@nalara/ui/components/ui/button";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
+import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { AccountingWorkspace } from "./accounting-workspace";
 import type { AccountOption } from "./journal-entry-form";
 import type { JournalEntryRow } from "./journal-entries-table";
@@ -1263,35 +1263,17 @@ export default async function AccountingPage({
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Back to dashboard
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-2xl font-semibold">Accounting</h1>
-            <p className="text-sm text-muted-foreground">
-              Double-entry bookkeeping — journal entries, general ledger, and financial statements, FY{fiscalYear}
-            </p>
-          </div>
-          <form action="/dashboard/accounting" method="GET" className="flex items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="fy" className="text-xs text-muted-foreground">
-                Fiscal year
-              </label>
-              <Input id="fy" name="fy" defaultValue={fiscalYear} className="w-24" />
-            </div>
-            <Button type="submit" size="sm" variant="outline">
-              Go
-            </Button>
-          </form>
-        </div>
-      </div>
+      <DashboardPageHeader
+        titleKey="page.accounting.title"
+        descriptionKey="page.accounting.description"
+        values={{ year: fiscalYear }}
+        actions={<FiscalYearFilter action="/dashboard/accounting" fiscalYear={fiscalYear} />}
+      />
 
       {accounts.length === 0 ? (
         <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">
           Set up your Chart of Accounts on{" "}
-          <Link href="/dashboard/annual-budget" className="text-brand underline">
+          <Link href="/dashboard/annual-budget" className="text-primary underline">
             Company Budget Level
           </Link>{" "}
           before posting journal entries.

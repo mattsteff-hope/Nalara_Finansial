@@ -7,6 +7,7 @@ import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { DashboardHub, type HubFeature } from "./dashboard-hub";
 import { SetupChecklist, type SetupStep } from "./setup-checklist";
+import { posAppUrl } from "@/lib/app-urls";
 
 /**
  * Post-login hub (Phase 9, "after login, users face several options
@@ -152,8 +153,9 @@ export default async function DashboardPage() {
       stat: { kind: "count", countKey: "journalEntry", count: journalEntryCount },
     },
     {
-      href: "/dashboard/pos",
+      href: posAppUrl("/"),
       key: "pos",
+      external: true,
       stat: { kind: "count", countKey: "posOrder", count: posOrderCount },
     },
     {
@@ -172,10 +174,12 @@ export default async function DashboardPage() {
     });
   }
 
+  const firstName = session.user.name?.trim().split(/\s+/)[0] || session.user.email?.split("@")[0] || "Nalara";
+
   return (
     <main className="flex flex-1 flex-col gap-6">
       <DashboardHub
-        email={session.user.email ?? ""}
+        userName={firstName}
         companyName={company?.name ?? null}
         role={role}
         features={features}

@@ -15,12 +15,12 @@ export type EmergencyRequestRow = {
   requestedByName: string;
 };
 
-// Nalara Brand Book Vol. 02 — semantic status tokens (Positive/Critical),
-// Pending uses the neutral Soft Dew / Muted Pine pairing, same as colors.ts.
+// Nalara Brand Book Vol. 02 — semantic status tokens that adapt to the
+// current light/dark surface.
 const STATUS_STYLES: Record<string, { bg: string; fg: string }> = {
-  Pending: { bg: "#E7EFEA", fg: "#4A5D56" },
-  Approved: { bg: "#E6F4EE", fg: "#15694B" },
-  Rejected: { bg: "#FDF2F2", fg: "#9E2A2B" },
+  Pending: { bg: "var(--status-neutral-bg)", fg: "var(--status-neutral-fg)" },
+  Approved: { bg: "var(--status-positive-bg)", fg: "var(--status-positive-fg)" },
+  Rejected: { bg: "var(--status-critical-bg)", fg: "var(--status-critical-fg)" },
 };
 
 export function EmergencyRequestsList({

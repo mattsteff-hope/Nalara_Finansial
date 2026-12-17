@@ -4,11 +4,9 @@ import { BUDGET_HEALTH_COLORS, BUDGET_HEALTH_LABELS, CATEGORY_COLORS } from "@/l
 
 /**
  * Chart components for the budgeting module's Overview tab. Built as
- * plain HTML/CSS (no chart library), following the dataviz skill's mark
- * specs: thin marks, rounded data-ends, a visible surface gap between
- * fills, and direct text labels rather than relying on color alone
- * (required here since the Contingency/aqua slot has a contrast WARN
- * against a white surface, see src/lib/colors.ts).
+ * plain HTML/CSS (no chart library): thin marks, rounded data-ends, a
+ * visible surface gap between fills, and direct text labels so meaning
+ * never depends on colour alone (see src/lib/colors.ts).
  */
 
 export function StatTile({
@@ -22,46 +20,34 @@ export function StatTile({
   value: string;
   tone?: string;
   sublabel?: string;
-  /** "brand" tints the tile with the company's accent color, for the one headline figure in a stat grid — mirrors the prototype's .stat-card.brand. */
+  /** "brand" tints the one headline figure in a stat grid with Soft Dew + Spruce Jade. */
   variant?: "default" | "brand";
 }) {
   return (
     <div
       className={
         variant === "brand"
-          ? "flex flex-col gap-1 rounded-lg border border-brand bg-brand-light p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
-          : "flex flex-col gap-1 rounded-lg border border-border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-brand/60 hover:shadow-md"
+          ? "flex flex-col gap-1 rounded-lg border border-primary/30 bg-muted p-4 transition-[border-color,box-shadow,transform] duration-[240ms] ease-out hover:-translate-y-0.5 hover:shadow-sm"
+          : "flex flex-col gap-1 rounded-lg border border-border bg-card p-4 transition-[border-color,box-shadow,transform] duration-[240ms] ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"
       }
     >
       <span
         className={
           variant === "brand"
-            ? "text-[10.5px] font-semibold tracking-wide uppercase"
-            : "text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase"
+            ? "text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground"
+            : "text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground"
         }
-        // --brand-light is always a light tint (lightenHex by 40%) of the
-        // brand color regardless of light/dark mode, see color-utils.ts —
-        // so this tile's own background stays light either way, and its
-        // label needs a fixed dark, non-theme-flipping ink to stay
-        // readable, rather than --muted-foreground (which turns pale in
-        // dark mode and disappears against this always-light card).
-        style={variant === "brand" ? { color: "#4b4b55" } : undefined}
       >
         {label}
       </span>
       <span
-        className={variant === "brand" ? "text-2xl font-bold text-brand" : "text-2xl font-semibold"}
+        className={variant === "brand" ? "text-2xl font-bold text-primary" : "text-2xl font-semibold"}
         style={tone ? { color: tone } : undefined}
       >
         {value}
       </span>
       {sublabel && (
-        <span
-          className={variant === "brand" ? "text-xs" : "text-xs text-muted-foreground"}
-          style={variant === "brand" ? { color: "#4b4b55" } : undefined}
-        >
-          {sublabel}
-        </span>
+        <span className="text-xs text-muted-foreground">{sublabel}</span>
       )}
     </div>
   );
@@ -101,7 +87,7 @@ export function CategoryProgressBar({
       </div>
       <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full rounded-full transition-[width] duration-500 ease-out"
+          className="h-full rounded-full transition-[width] duration-[420ms] ease-out"
           style={{ width: `${widthPercent}%`, backgroundColor: color }}
         />
       </div>
@@ -269,12 +255,9 @@ function niceCeiling(value: number): number {
 }
 
 /**
- * Single-series trend line (Phase 6). Uses a fixed, already-validated
- * chart hue (CATEGORY_COLORS.Direct) rather than a company's own
- * logo-derived accent color — an arbitrary uploaded-logo color hasn't
- * been run through the palette validator, and a single-series chart's
- * only real risk is a mark that's too low-contrast against the surface,
- * so it stays on a hue that's already proven safe in both themes.
+ * Single-series trend line. Uses the fixed Option 24 Spruce Jade /
+ * Luminous Jade token (via CATEGORY_COLORS.Direct), never a company's
+ * logo-derived accent colour.
  */
 export function SpendTrendChart({
   title,

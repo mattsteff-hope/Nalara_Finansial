@@ -149,7 +149,7 @@ export function AnnualImportPanel({
           <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
             Download CSV template
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setOpen((v) => !v)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setOpen((v) => !v)}>
             {open ? "Close" : "Import CSV"}
           </Button>
         </div>

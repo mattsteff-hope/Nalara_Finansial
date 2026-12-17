@@ -70,8 +70,8 @@ export type InvoiceRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-amber-500/15 text-amber-600",
-  Paid: "bg-emerald-500/15 text-emerald-600",
+  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
+  Paid: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
   Overdue: "bg-destructive/15 text-destructive",
 };
@@ -258,7 +258,7 @@ function PaymentForm({
         {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

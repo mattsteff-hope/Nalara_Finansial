@@ -6,6 +6,7 @@ import { db } from "@nalara/db";
 import { users, verificationTokens } from "@nalara/db/schema";
 import { requestPasswordResetSchema } from "@nalara/auth";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { getServerLang } from "@/lib/lang-server";
 
 export type RequestPasswordResetState = { error?: string; success?: string } | undefined;
 
@@ -60,7 +61,7 @@ export async function requestPasswordResetAction(
   const resetUrl = `${appUrl}/reset-password/${token}`;
 
   try {
-    await sendPasswordResetEmail({ to: email, resetUrl });
+    await sendPasswordResetEmail({ to: email, resetUrl, lang: await getServerLang() });
   } catch {
     // Swallow the delivery failure rather than surfacing it — an error
     // message that differs from the "email not found" case would leak

@@ -120,7 +120,7 @@ export function LogSpendForm({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
       <Button type="submit" disabled={pending || paidFromAccounts.length === 0} className="w-fit">
         {pending ? "…" : t("coa.logSpend")}
       </Button>

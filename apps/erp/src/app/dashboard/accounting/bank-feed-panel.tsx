@@ -184,7 +184,7 @@ export function BankFeedPanel({
               {settingsPending ? "…" : "Save feed settings"}
             </Button>
             {settingsState?.error && <p className="text-sm text-destructive">{settingsState.error}</p>}
-            {settingsState?.success && <p className="text-sm text-emerald-600">{settingsState.success}</p>}
+            {settingsState?.success && <p className="text-sm text-status-positive-fg">{settingsState.success}</p>}
           </form>
         </fieldset>
       </details>
@@ -203,7 +203,7 @@ export function BankFeedPanel({
             </p>
           </div>
           {pullState?.error && <p className="text-sm text-destructive">{pullState.error}</p>}
-          {pullState?.success && <p className="text-sm text-emerald-600">{pullState.success}</p>}
+          {pullState?.success && <p className="text-sm text-status-positive-fg">{pullState.success}</p>}
 
           {rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No unmatched feed transactions on this account.</p>
@@ -270,7 +270,7 @@ export function BankFeedPanel({
                 <p className="text-xs text-muted-foreground">Confirming bank feed matches requires Accountant or Client Admin access.</p>
               )}
               {confirmState?.error && <p className="text-sm text-destructive">{confirmState.error}</p>}
-              {confirmState?.success && <p className="text-sm text-emerald-600">{confirmState.success}</p>}
+              {confirmState?.success && <p className="text-sm text-status-positive-fg">{confirmState.success}</p>}
             </form>
           )}
         </>

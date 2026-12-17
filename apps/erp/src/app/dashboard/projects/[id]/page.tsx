@@ -1,5 +1,4 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@nalara/db";
 import { actuals, auditLog, budgetLines, projects } from "@nalara/db/schema";
@@ -8,6 +7,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { Tabs } from "@nalara/ui/components/ui/tabs";
 import { StatTile, CategoryProgressBar, BudgetVsActualChart, CategoryDonutChart, SpendTrendChart } from "@/components/budgeting/charts";
 import { CATEGORY_COLORS } from "@/lib/colors";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { BudgetLinesTable, type BudgetLineRowData } from "./budget-lines-table";
 import { AddLineForm } from "./add-line-form";
 import { LogSpendForm } from "./log-spend-form";
@@ -104,18 +104,15 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-            ← Back to dashboard
-          </Link>
-          <h1 className="font-heading text-2xl font-semibold">{project.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {project.periodLabel ? `${project.periodLabel} · ` : ""}
-            {project.currency} · Contingency {project.contingencyPercent}%
-          </p>
-        </div>
-      </div>
+      <DashboardPageHeader
+        title={project.name}
+        descriptionKey="page.projects.workspace.description"
+        values={{
+          period: project.periodLabel ? `${project.periodLabel} · ` : "",
+          currency: project.currency,
+          contingency: project.contingencyPercent,
+        }}
+      />
 
       <Tabs
         defaultTab="overview"
@@ -135,7 +132,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
                   <StatTile
                     label="Remaining"
                     value={formatCents(remainingCents, project.currency)}
-                    tone={remainingCents < 0 ? "#d03b3b" : undefined}
+                    tone={remainingCents < 0 ? "var(--destructive)" : undefined}
                   />
                 </div>
 

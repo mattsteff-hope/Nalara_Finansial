@@ -1,48 +1,46 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
+import { useLanguage } from "@nalara/i18n";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { createProjectAction } from "../actions";
 
 export default function NewProjectPage() {
+  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState(createProjectAction, undefined);
 
   return (
-    <main className="flex flex-1 flex-col items-center gap-6">
-      <div className="w-full max-w-lg">
-        <Link href="/dashboard" className="text-sm text-muted-foreground underline">
-          ← Back to dashboard
-        </Link>
-      </div>
-      <Card className="w-full max-w-lg">
+    <main className="flex flex-1 flex-col gap-6">
+      <DashboardPageHeader
+        titleKey="page.projects.new.title"
+        descriptionKey="page.projects.new.description"
+      />
+      <Card className="w-full max-w-2xl">
         <CardHeader>
-          <CardTitle>New project</CardTitle>
-          <CardDescription>
-            Project-level budgeting, Direct / Indirect / Contingency categories, per spec. The Contingency line is
-            calculated automatically once you add Direct or Indirect lines.
-          </CardDescription>
+          <CardTitle>{t("projects.form.details")}</CardTitle>
+          <CardDescription>{t("projects.form.detailsHint")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form action={formAction} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="name">Project name</Label>
+              <Label htmlFor="name">{t("projects.form.name")}</Label>
               <Input id="name" name="name" placeholder="Regional Fieldwork Study, NTT" required />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="periodLabel">Period (optional)</Label>
+              <Label htmlFor="periodLabel">{t("projects.form.period")}</Label>
               <Input id="periodLabel" name="periodLabel" placeholder="Q1–Q2 2027" />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="currency">Currency</Label>
+                <Label htmlFor="currency">{t("projects.form.currency")}</Label>
                 <Input id="currency" name="currency" defaultValue="IDR" maxLength={3} required />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="contingencyPercent">Contingency %</Label>
+                <Label htmlFor="contingencyPercent">{t("projects.form.contingency")}</Label>
                 <Input
                   id="contingencyPercent"
                   name="contingencyPercent"
@@ -60,7 +58,7 @@ export default function NewProjectPage() {
               </p>
             )}
             <Button type="submit" disabled={pending} className="mt-2">
-              {pending ? "Creating…" : "Create project"}
+              {pending ? t("projects.form.submitting") : t("projects.form.submit")}
             </Button>
           </form>
         </CardContent>

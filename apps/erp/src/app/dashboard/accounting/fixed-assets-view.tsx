@@ -35,8 +35,8 @@ export type AssetRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Active: "bg-emerald-100 text-emerald-700",
-  FullyDepreciated: "bg-slate-200 text-slate-700",
+  Active: "bg-status-positive-bg text-status-positive-fg",
+  FullyDepreciated: "bg-muted text-muted-foreground",
   Disposed: "bg-muted text-muted-foreground",
 };
 
@@ -135,7 +135,7 @@ function RegisterAssetForm({ accounts }: { accounts: AccountOption[] }) {
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "…" : "Register asset"}
@@ -161,7 +161,7 @@ function RunDepreciationForm() {
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

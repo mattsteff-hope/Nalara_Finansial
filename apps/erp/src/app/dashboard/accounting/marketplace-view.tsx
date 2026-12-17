@@ -43,7 +43,7 @@ export type MarketplaceSettlementRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Pending: "bg-muted text-muted-foreground",
-  Posted: "bg-emerald-500/15 text-emerald-600",
+  Posted: "bg-status-positive-bg text-status-positive-fg",
   Ignored: "bg-destructive/10 text-destructive",
 };
 
@@ -131,7 +131,7 @@ function ConnectorSettingsForm({
             {pending ? "…" : "Save connector settings"}
           </Button>
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
         </form>
       </fieldset>
     </details>
@@ -152,7 +152,7 @@ function PullSettlementsButton({ marketplace, lastSyncedAt }: { marketplace: Mar
         <p className="text-xs text-muted-foreground">{lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString("id-ID")}` : "Never synced yet."}</p>
       </div>
       {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
     </div>
   );
 }

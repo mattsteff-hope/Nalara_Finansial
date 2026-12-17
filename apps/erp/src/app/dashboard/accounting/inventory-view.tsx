@@ -93,7 +93,7 @@ function WarehouseDetailsRow({ warehouse }: { warehouse: WarehouseRow }) {
           </Button>
         </form>
         {detailsState?.error && <p className="text-sm text-destructive">{detailsState.error}</p>}
-        {detailsState?.success && <p className="text-sm text-emerald-600">{detailsState.success}</p>}
+        {detailsState?.success && <p className="text-sm text-status-positive-fg">{detailsState.success}</p>}
 
         <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
           <Label>Self-order kiosk link</Label>
@@ -109,7 +109,7 @@ function WarehouseDetailsRow({ warehouse }: { warehouse: WarehouseRow }) {
             </Button>
           </form>
           {kioskState?.error && <p className="text-sm text-destructive">{kioskState.error}</p>}
-          {kioskState?.success && <p className="text-sm text-emerald-600">{kioskState.success}</p>}
+          {kioskState?.success && <p className="text-sm text-status-positive-fg">{kioskState.success}</p>}
         </div>
       </div>
     </details>
@@ -132,7 +132,7 @@ function WarehousesPanel({ warehouses }: { warehouses: WarehouseRow[] }) {
           </Button>
         </form>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
         {warehouses.length === 0 ? (
           <p className="text-sm text-muted-foreground">No warehouses yet — add one above before receiving stock.</p>
         ) : (
@@ -201,7 +201,7 @@ function ItemsPanel({ items, accounts }: { items: ItemRow[]; accounts: AccountOp
           </Button>
         </form>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
         {items.length === 0 ? (
           <p className="text-sm text-muted-foreground">No items yet — add one above.</p>
@@ -372,7 +372,7 @@ function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "…" : "Post adjustment"}

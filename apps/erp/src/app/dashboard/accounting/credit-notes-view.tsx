@@ -53,8 +53,8 @@ export type CreditNoteRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Open: "bg-sky-500/15 text-sky-600",
-  Closed: "bg-emerald-500/15 text-emerald-600",
+  Open: "bg-muted text-muted-foreground",
+  Closed: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -172,7 +172,7 @@ function CreditNoteForm({
       )}
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
       <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Issue credit note"}</Button>
     </form>
   );
@@ -308,7 +308,7 @@ function AllocateForm({ creditNoteId, remainingCents, openInvoices }: { creditNo
       </div>
       <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Allocate"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -335,7 +335,7 @@ function RefundForm({ creditNoteId, remainingCents, bankAccounts }: { creditNote
       </div>
       <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? "…" : "Refund cash"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

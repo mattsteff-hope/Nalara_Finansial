@@ -44,10 +44,10 @@ export type QuoteRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-muted text-muted-foreground",
-  Sent: "bg-sky-500/15 text-sky-600",
-  Accepted: "bg-emerald-500/15 text-emerald-600",
+  Sent: "bg-muted text-muted-foreground",
+  Accepted: "bg-status-positive-bg text-status-positive-fg",
   Declined: "bg-destructive/10 text-destructive",
-  ConvertedToInvoice: "bg-violet-500/15 text-violet-600",
+  ConvertedToInvoice: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -175,7 +175,7 @@ function ConvertForm({ quoteId }: { quoteId: number }) {
   const [state, formAction, pending] = useActionState<QuoteFormState, FormData>(convertQuoteToInvoiceAction, undefined);
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2">
+    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-status-positive-fg/25 bg-status-positive-bg p-2">
       <input type="hidden" name="quoteId" value={quoteId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`conv-issue-${quoteId}`} className="text-xs">
@@ -193,7 +193,7 @@ function ConvertForm({ quoteId }: { quoteId: number }) {
         {pending ? "…" : "Convert to invoice"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

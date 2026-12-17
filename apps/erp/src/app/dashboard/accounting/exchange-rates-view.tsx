@@ -59,7 +59,7 @@ function RateForm() {
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "…" : "Save rate"}

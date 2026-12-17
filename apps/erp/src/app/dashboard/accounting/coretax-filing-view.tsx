@@ -20,8 +20,8 @@ export type CoretaxFilingRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-muted text-muted-foreground",
-  ReadyToFile: "bg-amber-500/15 text-amber-600",
-  Filed: "bg-emerald-500/15 text-emerald-600",
+  ReadyToFile: "bg-status-warning-bg text-status-warning-fg",
+  Filed: "bg-status-positive-bg text-status-positive-fg",
   Replaced: "bg-muted text-muted-foreground",
   Cancelled: "bg-destructive/10 text-destructive",
 };

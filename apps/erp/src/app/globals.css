@@ -1,13 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Tokens and utilities used by the shared UI primitives live outside this
+   app's source root, so Tailwind needs an explicit source entry for them. */
+@source "../../../../packages/ui/src";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
  * Nalara Finansial design tokens — Brand Book Vol. 02, "The Ledger
  * Edition" (2026), §08 "Color: Light" / "Color: Dark" ("Option 24").
- * Replaces the old Brand Bible v2.0 palette (Indigo #1C2B4A, Gold
- * #C89B3C, Cream #F6F1E7, Terracotta #B1543A) wholesale.
  *
  * The brand book splits the identity into two layers (§12 Governance):
  *   - Layer 01 "System" — where the product UI lives. Option 24: Fern
@@ -21,11 +22,11 @@
  *     marketing-home.tsx's own literal hex, same pattern the old
  *     palette used for that page (see that file's header comment).
  *
- * `.data-dense` is kept as a documented (currently unused in the
- * codebase) exception for a screen that wants a fully white canvas
- * rather than Fern Mist chrome — not a brand-book concept by that name,
- * but consistent with it: Pure Ledger White is already how the book
- * treats "active ledger rows, reconciliation grids, reports."
+ * The palette is fixed. Companies keep their own name and logo, but the
+ * product chrome never adopts a company accent colour: §12 Governance
+ * says product surfaces stay inside Option 24. The `--brand*` aliases
+ * below exist only so older components keep resolving to the same
+ * Spruce Jade tokens; they are never overridden per company.
  */
 
 :root {
@@ -42,6 +43,7 @@
 
   --primary: #165b49; /* Spruce Jade — 10%: primary buttons, mark ring, focus rings, headers */
   --primary-foreground: #f3f7f4;
+  --primary-hover: #0f4335; /* Deep Spruce — pressed primary actions and links */
 
   --secondary: #c88a2e; /* Warm Amber Gold — 5%: needle, pending approvals, subtle highlights */
   --secondary-foreground: #101c18;
@@ -49,7 +51,7 @@
   --muted: #e7efea; /* Soft Dew */
   --muted-foreground: #4a5d56; /* Muted Pine — column labels, captions, timestamps, helper text */
 
-  --accent: #c88a2e;
+  --accent: #e7efea; /* Soft Dew — quiet hover/selected surface (amber is reserved for highlights) */
   --accent-foreground: #101c18;
 
   --destructive: #9e2a2b; /* Critical/Error/Overdue semantic token, not Signal Red (System layer never uses Signal Red) */
@@ -68,21 +70,22 @@
   --status-warning-fg: #9a5b13;
   --status-critical-bg: #fdf2f2;
   --status-critical-fg: #9e2a2b;
+  --status-neutral-bg: #e7efea;
+  --status-neutral-fg: #4a5d56;
 
-  /*
-   * Per-company brand accent (Phase 6, "fit the color code and brand
-   * color to the client's logo"). Every client's dashboard
-   * topbar/stat-cards/pills/progress-fills key off these three tokens
-   * instead of --primary directly. Defaults to Spruce Jade; the
-   * dashboard layout overrides --brand/--brand-hover/--brand-light/
-   * --brand-foreground with inline styles computed from
-   * companies.accentColor (see src/lib/color-utils.ts), so any
-   * descendant page picks up that company's color automatically.
-   */
-  --brand: #165b49;
-  --brand-hover: #0f4335;
-  --brand-light: #e7efea;
-  --brand-foreground: #f3f7f4;
+  /* Chart marks are drawn only from Option 24; dark mode swaps to the
+     luminous equivalents so a chart stays legible on a dark surface. */
+  --chart-1: #165b49;
+  --chart-2: #c88a2e;
+  --chart-3: #4a5d56;
+  --mark-pivot: #0f4335;
+
+  /* Compatibility aliases for existing `brand-*` classes. These are
+     deliberately static: Option 24 does not allow a per-company accent. */
+  --brand: var(--primary);
+  --brand-hover: var(--primary-hover);
+  --brand-light: var(--muted);
+  --brand-foreground: var(--primary-foreground);
 }
 
 .data-dense {
@@ -112,6 +115,7 @@
 
   --primary: #2aa382; /* Luminous Jade — action */
   --primary-foreground: #0b1411;
+  --primary-hover: #38bd98; /* Bright Mint Jade — hover */
 
   --secondary: #e0a343; /* Sunlit Ochre — accent */
   --secondary-foreground: #0b1411;
@@ -119,7 +123,7 @@
   --muted: #192b25;
   --muted-foreground: #8fa39b; /* Silver Sage */
 
-  --accent: #38bd98; /* Bright Mint Jade — hover */
+  --accent: #192b25; /* Canopy Charcoal — quiet hover/selected surface */
   --accent-foreground: #0b1411;
 
   --destructive: #f87171;
@@ -135,13 +139,17 @@
   --status-warning-fg: #fbbf24;
   --status-critical-bg: #2d1416;
   --status-critical-fg: #f87171;
+  --status-neutral-bg: #192b25;
+  --status-neutral-fg: #8fa39b;
+  --chart-1: #2aa382;
+  --chart-2: #e0a343;
+  --chart-3: #8fa39b;
+  --mark-pivot: #edf3f0;
 
-  /* Dark-mode fallback brand tokens, see the :root brand block above.
-     Overridden per-company the same way in either mode. */
-  --brand: #2aa382;
-  --brand-hover: #38bd98;
-  --brand-light: #192b25;
-  --brand-foreground: #0b1411;
+  --brand: var(--primary);
+  --brand-hover: var(--primary-hover);
+  --brand-light: var(--muted);
+  --brand-foreground: var(--primary-foreground);
 }
 
 @theme inline {
@@ -153,6 +161,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -171,6 +180,12 @@
   --color-status-warning-fg: var(--status-warning-fg);
   --color-status-critical-bg: var(--status-critical-bg);
   --color-status-critical-fg: var(--status-critical-fg);
+  --color-status-neutral-bg: var(--status-neutral-bg);
+  --color-status-neutral-fg: var(--status-neutral-fg);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
 
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
@@ -190,6 +205,16 @@
   --font-serif-display: var(--font-instrument-serif);
 }
 
+/* Tailwind v4's default border colour is currentColor; Nalara's ledger
+   dividers and card outlines should default to Sage Hairline instead. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -198,21 +223,81 @@ body {
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /*
- * Phase 25 ("make the day/night transition better"): fade every element's
+ * The workspace sheet is the Pure Ledger White surface inside the shell
+ * (§10 Desktop UI). Data tables sit directly on that sheet; the book
+ * calls for Jade Tint column headers and quiet, scannable rows, so the
+ * shared defaults live here instead of being retyped in every table.
+ */
+.workspace-sheet table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-sheet table thead tr {
+  background-color: var(--muted);
+}
+
+.workspace-sheet table thead th {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.workspace-sheet table tbody tr {
+  transition: background-color 120ms ease-out;
+}
+
+.workspace-sheet table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+/* Auth surfaces sit on Fern Mist, so their fields keep the Pure Ledger
+   White fill even though the shared Input primitive defaults to
+   transparent (the POS app still owns that default). */
+.auth-surface :where(input, select, textarea) {
+  border-radius: var(--radius);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+/*
+ * Fade every element's
  * theme-driven colors instead of letting them snap the instant `.dark`
  * toggles on <html>. Scoped to a low-specificity universal rule so any
  * component that already declares its own transition (buttons, cards,
  * inputs, etc. all set their own hover/press durations) keeps that tuned
  * value — the cascade favors the more specific class selector — and this
  * rule only fills in the elements that had no transition of their own.
- * `prefers-reduced-motion` opts all of it out.
  */
 @media (prefers-reduced-motion: no-preference) {
   * {
     transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 0.25s;
+    transition-duration: 0.12s;
     transition-timing-function: ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -247,7 +332,7 @@ html {
   width: 0;
   height: 2px;
   background: #de3126;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: width 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .nav-link:hover::after {
   width: 100%;
@@ -255,8 +340,8 @@ html {
 
 .solution-card {
   transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .solution-card:hover {
   transform: translateY(-4px);
@@ -265,8 +350,8 @@ html {
 
 .pillar-card {
   transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s ease;
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.24s ease;
 }
 .pillar-card:hover {
   transform: translateY(-4px);
@@ -305,4 +390,35 @@ html {
 .btn-outline-light:hover {
   background: rgba(234, 230, 220, 0.1);
   border-color: rgba(234, 230, 220, 0.5);
+}
+
+/*
+ * About profile lead paragraph. The brand book opens the Mission and Vision
+ * paragraphs with a red editorial drop cap; the same device gives the long
+ * company profile a clear entry point without adding a decorative image.
+ */
+.about-lead::first-letter {
+  float: left;
+  padding: 0.08em 0.12em 0 0;
+  color: #de3126;
+  font-family: var(--font-serif-display), Georgia, serif;
+  font-size: 3.6em;
+  line-height: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .nav-link::after,
+  .solution-card,
+  .pillar-card,
+  .btn-red,
+  .btn-outline-light {
+    transition: none;
+  }
+  .solution-card:hover,
+  .pillar-card:hover {
+    transform: none;
+  }
 }

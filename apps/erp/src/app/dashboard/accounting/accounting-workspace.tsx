@@ -24,6 +24,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { useLanguage } from "@nalara/i18n";
 import { AccountingSidebarNav, type NavEntry } from "./accounting-sidebar-nav";
 // "use client" file — points at the dependency-free "./accounting-access"
 // subpath export rather than the "@nalara/auth" barrel, same reasoning as
@@ -169,6 +170,7 @@ export function AccountingWorkspace({
   sakEmkmNotesText: string;
   currentUserRole: string;
 }) {
+  const { t } = useLanguage();
   const canWrite = canWriteAccounting(currentUserRole);
   const canApprove = canApproveAccounting(currentUserRole);
   // Grouped Xero-style: Sales / Purchases / Accounting / Reports each
@@ -178,12 +180,12 @@ export function AccountingWorkspace({
   const navEntries: NavEntry[] = [
     {
       key: "sales",
-      label: "Sales",
+      label: t("accounting.nav.sales"),
       icon: ShoppingCart,
       children: [
         {
           key: "invoices",
-          label: "Invoices",
+          label: t("accounting.nav.invoices"),
           icon: FileText,
           content: (
             <InvoicesView
@@ -198,7 +200,7 @@ export function AccountingWorkspace({
         },
         {
           key: "quotes",
-          label: "Quotes",
+          label: t("accounting.nav.quotes"),
           icon: FilePenLine,
           content: (
             <QuotesView customers={customers} quotes={quotes} revenueAccounts={revenueAccounts} items={inventoryItems} warehouses={warehouses} />
@@ -206,7 +208,7 @@ export function AccountingWorkspace({
         },
         {
           key: "credit-notes",
-          label: "Credit Notes",
+          label: t("accounting.nav.creditNotes"),
           icon: Undo2,
           content: (
             <CreditNotesView
@@ -221,7 +223,7 @@ export function AccountingWorkspace({
         },
         {
           key: "coretax-filing",
-          label: "Coretax Filing",
+          label: t("accounting.nav.coretaxFiling"),
           icon: Landmark,
           content: <CoretaxFilingView rows={coretaxFilings} />,
         },
@@ -229,12 +231,12 @@ export function AccountingWorkspace({
     },
     {
       key: "purchases",
-      label: "Purchases",
+      label: t("accounting.nav.purchases"),
       icon: ShoppingBag,
       children: [
         {
           key: "bills",
-          label: "Bills",
+          label: t("accounting.nav.bills"),
           icon: Receipt,
           content: (
             <BillsView
@@ -249,7 +251,7 @@ export function AccountingWorkspace({
         },
         {
           key: "purchase-orders",
-          label: "Purchase Orders",
+          label: t("accounting.nav.purchaseOrders"),
           icon: ClipboardList,
           content: (
             <PurchaseOrdersView vendors={vendors} purchaseOrders={purchaseOrders} expenseAccounts={expenseAccounts} items={inventoryItems} warehouses={warehouses} />
@@ -257,7 +259,7 @@ export function AccountingWorkspace({
         },
         {
           key: "expense-claims",
-          label: "Expense Claims",
+          label: t("accounting.nav.expenseClaims"),
           icon: Wallet,
           content: <ExpenseClaimsView employees={employees} expenseAccounts={expenseAccounts} paidFromAccounts={bankAccounts} claims={expenseClaims} />,
         },
@@ -265,12 +267,12 @@ export function AccountingWorkspace({
     },
     {
       key: "accounting",
-      label: "Accounting",
+      label: t("accounting.nav.accounting"),
       icon: BookOpen,
       children: [
         {
           key: "entries",
-          label: "Journal Entries",
+          label: t("accounting.nav.journalEntries"),
           icon: BookText,
           content: (
             <div className="flex flex-col gap-6">
@@ -281,13 +283,13 @@ export function AccountingWorkspace({
         },
         {
           key: "ledger",
-          label: "General Ledger",
+          label: t("accounting.nav.generalLedger"),
           icon: BookOpen,
           content: <GeneralLedgerView accounts={accounts} lines={ledgerLines} />,
         },
         {
           key: "reconciliation",
-          label: "Bank Reconciliation",
+          label: t("accounting.nav.bankReconciliation"),
           icon: Banknote,
           content: (
             <ReconciliationView
@@ -302,7 +304,7 @@ export function AccountingWorkspace({
         },
         {
           key: "recurring",
-          label: "Recurring",
+          label: t("accounting.nav.recurring"),
           icon: RefreshCw,
           content: (
             <RecurringView
@@ -317,19 +319,19 @@ export function AccountingWorkspace({
         },
         {
           key: "fixed-assets",
-          label: "Fixed Assets",
+          label: t("accounting.nav.fixedAssets"),
           icon: Building2,
           content: <FixedAssetsView accounts={accounts} assets={fixedAssets} />,
         },
         {
           key: "exchange-rates",
-          label: "Exchange Rates",
+          label: t("accounting.nav.exchangeRates"),
           icon: ArrowLeftRight,
           content: <ExchangeRatesView rates={exchangeRates} />,
         },
         {
           key: "audit-trail",
-          label: "Audit Trail",
+          label: t("accounting.nav.auditTrail"),
           icon: History,
           content: <AuditTrailView rows={auditLogRows} />,
         },
@@ -337,12 +339,12 @@ export function AccountingWorkspace({
     },
     {
       key: "reports",
-      label: "Reports",
+      label: t("accounting.nav.reports"),
       icon: ChartColumn,
       children: [
         {
           key: "reports",
-          label: "Financial Reports",
+          label: t("accounting.nav.financialReports"),
           icon: ChartColumn,
           content: (
             <ReportsView
@@ -363,7 +365,7 @@ export function AccountingWorkspace({
         },
         {
           key: "cashflow",
-          label: "Cash Flow",
+          label: t("accounting.nav.cashFlow"),
           icon: TrendingUp,
           content: <CashflowView currentCashCents={currentCashCents} buckets={cashflowBuckets} />,
         },
@@ -371,7 +373,7 @@ export function AccountingWorkspace({
     },
     {
       key: "inventory",
-      label: "Inventory",
+      label: t("accounting.nav.inventory"),
       icon: Package,
       content: (
         <InventoryView warehouses={warehouses} items={inventoryItems} stock={stock} movements={movements} accounts={accounts} />
@@ -379,13 +381,13 @@ export function AccountingWorkspace({
     },
     {
       key: "payroll",
-      label: "Payroll",
+      label: t("accounting.nav.payroll"),
       icon: Users,
       content: <PayrollView employees={employees} payRuns={payRuns} deductionsAccounts={accounts} paidFromAccounts={bankAccounts} />,
     },
     {
       key: "tax",
-      label: "Tax & Payments",
+      label: t("accounting.nav.taxPayments"),
       icon: Landmark,
       content: (
         <TaxView
@@ -398,7 +400,7 @@ export function AccountingWorkspace({
     },
     {
       key: "marketplace",
-      label: "Marketplace Sync",
+      label: t("accounting.nav.marketplaceSync"),
       icon: Store,
       content: (
         <MarketplaceView
@@ -411,7 +413,7 @@ export function AccountingWorkspace({
     },
     {
       key: "delivery",
-      label: "Delivery Sync",
+      label: t("accounting.nav.deliverySync"),
       icon: Bike,
       content: (
         <DeliveryView

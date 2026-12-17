@@ -25,19 +25,21 @@
 type CompassVariant = "primary" | "reversed" | "mono";
 
 const RING_COLOR: Record<CompassVariant, string> = {
-  primary: "#165B49", // Spruce Jade
+  // "primary" follows the current light/dark Option 24 tokens, so the mark
+  // stays legible in the Fern Mist sidebar under either appearance.
+  primary: "var(--primary)",
   reversed: "#2AA382", // Luminous Jade
   mono: "currentColor",
 };
 
 const NEEDLE_COLOR: Record<CompassVariant, string> = {
-  primary: "#C88A2E", // Warm Amber Gold
+  primary: "var(--secondary)",
   reversed: "#E0A343", // Sunlit Ochre
   mono: "currentColor",
 };
 
 const PIVOT_COLOR: Record<CompassVariant, string> = {
-  primary: "#0F4335", // Deep Spruce
+  primary: "var(--mark-pivot)",
   reversed: "#EDF3F0", // Mist White
   mono: "currentColor",
 };
@@ -54,15 +56,10 @@ export function CompassMark({
   size = 40,
   className = "",
   variant = "primary",
-  priority: _priority,
 }: {
   size?: number;
   className?: string;
   variant?: CompassVariant;
-  /** No-op, kept so call sites written against the old next/image-based
-   * mark (which needed `priority` for LCP preloading) don't need an
-   * edit — inline SVG has no such loading concern. */
-  priority?: boolean;
 }) {
   return (
     <svg
@@ -87,7 +84,6 @@ export function CompassLogo({
   showWordmark = true,
   size = 36,
   height,
-  priority: _priority,
 }: {
   className?: string;
   variant?: CompassVariant;
@@ -95,20 +91,29 @@ export function CompassLogo({
   size?: number;
   /** Legacy alias some call sites pass instead of `size`. */
   height?: number;
-  /** No-op, see CompassMark. */
-  priority?: boolean;
 }) {
-  const textColor = variant === "reversed" ? "#EDF3F0" : "#101C18";
+  const textStyle =
+    variant === "reversed"
+      ? { color: "#EDF3F0" }
+      : variant === "mono"
+        ? undefined
+        : { color: "var(--foreground)" };
+  const subtextStyle =
+    variant === "reversed"
+      ? { color: "#8FA39B" }
+      : variant === "mono"
+        ? undefined
+        : { color: "var(--muted-foreground)" };
 
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
       <CompassMark size={height ?? size} variant={variant} />
       {showWordmark && (
-        <span className="flex items-baseline gap-1.5 font-heading" style={{ color: textColor }}>
+        <span className="flex items-baseline gap-1.5 font-heading" style={textStyle}>
           <span className="text-lg font-bold tracking-tight sm:text-xl">Nalara</span>
           <span
             className="text-[0.62em] font-semibold tracking-[0.22em] uppercase"
-            style={{ color: variant === "reversed" ? "#8FA39B" : "#4A5D56" }}
+            style={subtextStyle}
           >
             Finansial
           </span>

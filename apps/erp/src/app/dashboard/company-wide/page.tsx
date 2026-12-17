@@ -15,8 +15,9 @@ import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { budgetHealthStatus } from "@nalara/accounting-core";
 import { BUDGET_HEALTH_COLORS, BUDGET_HEALTH_LABELS } from "@/lib/colors";
-import { Input } from "@nalara/ui/components/ui/input";
 import { Button } from "@nalara/ui/components/ui/button";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
+import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { StatTile, CategoryProgressBar } from "@/components/budgeting/charts";
 
 const ACCOUNT_TYPE_ORDER = ["Asset", "Liability", "Equity", "Revenue", "Expense"] as const;
@@ -173,30 +174,12 @@ export default async function CompanyWideDashboardPage({
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Back to dashboard
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-2xl font-semibold">Comprehensive Company-Wide Roll-up</h1>
-            <p className="text-sm text-muted-foreground">
-              Company Budget Level plus every project, combined — FY{fiscalYear}
-            </p>
-          </div>
-          <form action="/dashboard/company-wide" method="GET" className="flex items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="fy" className="text-xs text-muted-foreground">
-                Fiscal year
-              </label>
-              <Input id="fy" name="fy" defaultValue={fiscalYear} className="w-24" />
-            </div>
-            <Button type="submit" size="sm" variant="outline">
-              Go
-            </Button>
-          </form>
-        </div>
-      </div>
+      <DashboardPageHeader
+        titleKey="page.companyWide.title"
+        descriptionKey="page.companyWide.description"
+        values={{ year: fiscalYear }}
+        actions={<FiscalYearFilter action="/dashboard/company-wide" fiscalYear={fiscalYear} />}
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
@@ -209,7 +192,7 @@ export default async function CompanyWideDashboardPage({
         <StatTile
           label="Total available"
           value={formatCents(grandAvailableCents)}
-          tone={grandAvailableCents < 0 ? "#d03b3b" : undefined}
+          tone={grandAvailableCents < 0 ? "var(--destructive)" : undefined}
         />
       </div>
 
@@ -277,7 +260,7 @@ export default async function CompanyWideDashboardPage({
                     <td className="px-3 py-2 text-muted-foreground">{p.currency}</td>
                     <td className="px-3 py-2">{formatCents(p.budgetCents, p.currency)}</td>
                     <td className="px-3 py-2">{formatCents(p.actualCents, p.currency)}</td>
-                    <td className="px-3 py-2" style={{ color: p.remainingCents < 0 ? "#d03b3b" : undefined }}>
+                    <td className="px-3 py-2" style={{ color: p.remainingCents < 0 ? "var(--destructive)" : undefined }}>
                       {formatCents(p.remainingCents, p.currency)}
                     </td>
                     <td className="px-3 py-2">

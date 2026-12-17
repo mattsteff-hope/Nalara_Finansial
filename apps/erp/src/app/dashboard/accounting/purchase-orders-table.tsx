@@ -29,8 +29,8 @@ export type PurchaseOrderRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-muted text-muted-foreground",
-  Sent: "bg-sky-500/15 text-sky-600",
-  ConvertedToBill: "bg-violet-500/15 text-violet-600",
+  Sent: "bg-muted text-muted-foreground",
+  ConvertedToBill: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -124,7 +124,7 @@ function ConvertForm({ poId }: { poId: number }) {
   const [state, formAction, pending] = useActionState<PurchaseOrderFormState, FormData>(convertPurchaseOrderToBillAction, undefined);
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2">
+    <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-status-positive-fg/25 bg-status-positive-bg p-2">
       <input type="hidden" name="poId" value={poId} />
       <div className="flex flex-col gap-1">
         <Label className="text-xs">Bill date</Label>
@@ -136,7 +136,7 @@ function ConvertForm({ poId }: { poId: number }) {
       </div>
       <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Convert to bill"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

@@ -8,6 +8,7 @@ import { auditLog, companies, invites, users, warehouses } from "@nalara/db/sche
 import { INVITABLE_ROLES, requireClientAdmin, type Role } from "@nalara/auth";
 import { inviteTeammateSchema } from "@nalara/auth";
 import { sendInviteEmail } from "@/lib/email";
+import { getServerLang } from "@/lib/lang-server";
 
 export type InviteTeammateState = { error?: string; success?: string } | undefined;
 
@@ -78,6 +79,7 @@ export async function inviteTeammateAction(
       companyName: company.name,
       inviteUrl,
       invitedByName: session.user.name ?? null,
+      lang: await getServerLang(),
     });
   } catch (error) {
     return {

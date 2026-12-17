@@ -1,27 +1,24 @@
 /**
- * Chart color tokens for the budgeting module, sourced from the dataviz
- * skill's validated default palette (see that skill's
- * references/palette.md), NOT from Nalara's Brand Bible directly.
+ * Chart and status colours for budgeting screens, drawn only from Brand
+ * Book Vol. 02 Option 24. The values are CSS custom properties so the
+ * same component works in light and dark mode without a second palette:
+ *   - categorical marks: Spruce Jade / Warm Amber Gold / Muted Pine
+ *     (Luminous Jade / Sunlit Ochre / Silver Sage in dark mode)
+ *   - health + workflow states: the ratified semantic status pairings
  *
- * Why: Brand Bible v2.0 explicitly has no ratified chart/data-viz palette
- * (Section 14 flags no error/critical red decided yet, and Gold/Terracotta
- * are reserved for status-indicator UI chrome in Data-Dense Mode, "never
- * backgrounds/large fills" i.e. never chart marks). Re-validated
- * in-session against a white (#FFFFFF) surface, matching Data-Dense
- * Mode's white working surface: all-pairs CVD/normal-vision checks PASS.
- * `Contingency` (aqua) has a contrast WARN against white, so it's always
- * paired with a visible text label wherever it's used, never color alone.
+ * Any direct label that accompanies a chart stays text, never colour
+ * alone, so the palette is never the only carrier of meaning.
  */
 export const CATEGORY_COLORS: Record<"Direct" | "Indirect" | "Contingency", string> = {
-  Direct: "#2a78d6",
-  Indirect: "#eb6834",
-  Contingency: "#1baf7a",
+  Direct: "var(--chart-1)",
+  Indirect: "var(--chart-2)",
+  Contingency: "var(--chart-3)",
 };
 
 export const BUDGET_HEALTH_COLORS = {
-  "on-track": "#0ca30c",
-  "near-limit": "#fab219",
-  "over-budget": "#d03b3b",
+  "on-track": "var(--status-positive-fg)",
+  "near-limit": "var(--status-warning-fg)",
+  "over-budget": "var(--status-critical-fg)",
 } as const;
 
 export const BUDGET_HEALTH_LABELS = {
@@ -30,18 +27,10 @@ export const BUDGET_HEALTH_LABELS = {
   "over-budget": "Over Budget",
 } as const;
 
-/**
- * Line-item workflow status colors (Approved/Pending/Review/Rejected).
- * Distinct from budget-health above, this is UI chrome (a status badge),
- * so it uses the Brand Book Vol. 02 ("The Ledger Edition") semantic
- * status tokens — §08 Color: Light/Dark's "Reconciled/Paid/Positive",
- * "Warning/Due Soon/Low Stock" and "Critical/Error/Overdue/Deficit"
- * pairings — not the chart palette, and not Signal Red (that's reserved
- * for the marketing/campaign layer, never the product UI).
- */
+/** Line-item workflow status colours (Approved/Pending/Review/Rejected). */
 export const LINE_STATUS_STYLES: Record<string, { bg: string; fg: string }> = {
-  Approved: { bg: "#E6F4EE", fg: "#15694B" }, // Positive
-  Pending: { bg: "#E7EFEA", fg: "#4A5D56" }, // Soft Dew / Muted Pine, neutral
-  Review: { bg: "#FEF5E7", fg: "#9A5B13" }, // Warning
-  Rejected: { bg: "#FDF2F2", fg: "#9E2A2B" }, // Critical
+  Approved: { bg: "var(--status-positive-bg)", fg: "var(--status-positive-fg)" },
+  Pending: { bg: "var(--status-neutral-bg)", fg: "var(--status-neutral-fg)" },
+  Review: { bg: "var(--status-warning-bg)", fg: "var(--status-warning-fg)" },
+  Rejected: { bg: "var(--status-critical-bg)", fg: "var(--status-critical-fg)" },
 };

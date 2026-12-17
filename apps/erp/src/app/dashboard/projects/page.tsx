@@ -4,7 +4,8 @@ import { db } from "@nalara/db";
 import { companies, projects } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
-import { Button } from "@nalara/ui/components/ui/button";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
+import { NewProjectAction } from "@/components/new-project-action";
 
 /**
  * "Per-Project Budgeting" — the dedicated landing page for this feature
@@ -33,22 +34,12 @@ export default async function ProjectsListPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Back to dashboard
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-2xl font-semibold">Per-Project Budgeting</h1>
-            <p className="text-sm text-muted-foreground">
-              Individual project budgets and spending for {company?.name ?? "your company"}.
-            </p>
-          </div>
-          <Button asChild>
-            <Link href="/dashboard/projects/new">New project</Link>
-          </Button>
-        </div>
-      </div>
+      <DashboardPageHeader
+        titleKey="page.projects.title"
+        descriptionKey="page.projects.description"
+        values={{ company: company?.name ?? "your company" }}
+        actions={<NewProjectAction />}
+      />
 
       <Card>
         <CardHeader>
@@ -64,7 +55,7 @@ export default async function ProjectsListPage() {
                 <Link
                   key={project.id}
                   href={`/dashboard/projects/${project.id}`}
-                  className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand hover:shadow-md"
+                  className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4 transition-[border-color,box-shadow,transform] duration-[240ms] ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"
                 >
                   <span className="font-heading font-semibold">{project.name}</span>
                   <span className="text-xs text-muted-foreground">

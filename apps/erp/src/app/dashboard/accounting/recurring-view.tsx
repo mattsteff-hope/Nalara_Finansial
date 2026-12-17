@@ -72,8 +72,8 @@ export type RecurringBillRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Active: "bg-emerald-500/15 text-emerald-600",
-  Paused: "bg-amber-500/15 text-amber-600",
+  Active: "bg-status-positive-bg text-status-positive-fg",
+  Paused: "bg-status-warning-bg text-status-warning-fg",
   Ended: "bg-muted text-muted-foreground",
 };
 
@@ -131,7 +131,7 @@ function GenerateDueButton({
         {pending ? "…" : label}
       </Button>
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -220,7 +220,7 @@ function RecurringInvoiceForm({ customers, revenueAccounts }: { customers: Conta
       )}
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
       <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Save template"}</Button>
     </form>
   );
@@ -339,7 +339,7 @@ function RecurringBillForm({ vendors, expenseAccounts }: { vendors: ContactRow[]
       )}
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
       <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Save template"}</Button>
     </form>
   );

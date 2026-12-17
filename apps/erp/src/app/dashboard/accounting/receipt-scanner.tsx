@@ -122,7 +122,7 @@ export function ReceiptScanner({
       </p>
       {state && !state.ok && <p className="text-xs text-destructive">{state.error}</p>}
       {state?.ok && (
-        <p className="text-xs text-emerald-600">
+        <p className="text-xs text-status-positive-fg">
           Detected: {state.vendorName ?? "(no vendor found)"} · {state.date ?? "(no date found)"} ·{" "}
           {state.totalCents != null ? formatCents(state.totalCents) : "(no amount found)"} — fields below pre-filled, please check them.
         </p>

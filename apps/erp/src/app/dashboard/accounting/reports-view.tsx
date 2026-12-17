@@ -125,7 +125,7 @@ export function ReportsView({
           </table>
         </div>
         {trialBalance.length > 0 && (
-          <p className={`text-xs ${totalDebit === totalCredit ? "text-emerald-600" : "text-destructive"}`}>
+          <p className={`text-xs ${totalDebit === totalCredit ? "text-status-positive-fg" : "text-destructive"}`}>
             {totalDebit === totalCredit ? "Balanced ✓" : "Out of balance — this should never happen, please report it."}
           </p>
         )}
@@ -140,7 +140,7 @@ export function ReportsView({
             variant="brand"
             label="Net income"
             value={formatCents(netIncomeCents)}
-            tone={netIncomeCents < 0 ? "#d03b3b" : undefined}
+            tone={netIncomeCents < 0 ? "var(--destructive)" : undefined}
           />
         </div>
         <ReportBreakdown title="Revenue" rows={revenueRows} name={name} />
@@ -161,7 +161,7 @@ export function ReportsView({
           rows={[...equityRows, { code: "", nameEn: "Net income (current period)", nameId: "Laba bersih (periode berjalan)", amountCents: netIncomeCents }]}
           name={name}
         />
-        <p className={`text-xs ${balanceSheetChecks ? "text-emerald-600" : "text-destructive"}`}>
+        <p className={`text-xs ${balanceSheetChecks ? "text-status-positive-fg" : "text-destructive"}`}>
           {balanceSheetChecks
             ? "Assets = Liabilities + Equity ✓"
             : "Assets ≠ Liabilities + Equity — this should never happen, please report it."}
@@ -192,7 +192,7 @@ function BudgetVsActualSection({
         <h3 className="font-heading font-semibold">Budget vs Actual — FY{fiscalYear}</h3>
         <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
           No Annual Company Budget lines set for FY{fiscalYear} yet — set one up on the{" "}
-          <a href="/dashboard/annual-budget" className="text-brand underline">
+          <a href="/dashboard/annual-budget" className="text-primary underline">
             Company Budget Level
           </a>{" "}
           page.
@@ -439,7 +439,7 @@ function PpnExportSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile label="PPN Keluaran (Output)" value={formatCents(totalKeluaran)} />
         <StatTile label="PPN Masukan (Input)" value={formatCents(totalMasukan)} />
-        <StatTile variant="brand" label="Net payable to DJP" value={formatCents(netPayable)} tone={netPayable < 0 ? "#d03b3b" : undefined} />
+        <StatTile variant="brand" label="Net payable to DJP" value={formatCents(netPayable)} tone={netPayable < 0 ? "var(--destructive)" : undefined} />
       </div>
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">

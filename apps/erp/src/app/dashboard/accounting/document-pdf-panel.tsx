@@ -103,7 +103,7 @@ function EmailForm({
       </div>
       <Textarea name="message" placeholder="Optional note to include in the email" rows={2} className="w-full text-xs sm:w-80" />
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

@@ -342,7 +342,7 @@ export function ReconciliationView({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       {history.length > 0 && (
         <div className="rounded-lg border border-border p-4">

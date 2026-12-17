@@ -20,9 +20,9 @@ type StampDutyDocKind = "invoice" | "bill";
 export function StampDutyBadge({ totalCents, stamped }: { totalCents: number; stamped: boolean }) {
   if (!isBeaMeteraiRequired(totalCents)) return null;
   return stamped ? (
-    <Badge className="bg-emerald-500/15 text-emerald-600">Meterai ✓</Badge>
+    <Badge className="bg-status-positive-bg text-status-positive-fg">Meterai ✓</Badge>
   ) : (
-    <Badge className="bg-amber-500/15 text-amber-600">Meterai diperlukan</Badge>
+    <Badge className="bg-status-warning-bg text-status-warning-fg">Meterai diperlukan</Badge>
   );
 }
 
@@ -42,14 +42,14 @@ export function StampDutyPanel({
   if (!isBeaMeteraiRequired(totalCents)) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs">
-      <span className="text-amber-700">
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-fg/25 bg-status-warning-bg p-2 text-xs">
+      <span className="text-status-warning-fg">
         This document&apos;s value ({formatCents(totalCents)}) is above the {formatCents(BEA_METERAI_THRESHOLD_CENTS)} Bea Meterai
         threshold — a {formatCents(BEA_METERAI_DUTY_CENTS)} stamp duty applies (UU No. 10/2020). Affix an e-meterai (via Peruri) or a
         physical stamp, then mark it here.
       </span>
       {stamped ? (
-        <span className="font-medium text-emerald-600">
+        <span className="font-medium text-status-positive-fg">
           Stamped{stampedAt ? ` on ${new Date(stampedAt).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })}` : ""} ✓
         </span>
       ) : (
@@ -69,7 +69,7 @@ function MarkStampedForm({ kind, id }: { kind: StampDutyDocKind; id: number }) {
         {pending ? "…" : "Mark as stamped"}
       </Button>
       {state?.error && <span className="text-destructive">{state.error}</span>}
-      {state?.success && <span className="text-emerald-600">{state.success}</span>}
+      {state?.success && <span className="text-status-positive-fg">{state.success}</span>}
     </form>
   );
 }

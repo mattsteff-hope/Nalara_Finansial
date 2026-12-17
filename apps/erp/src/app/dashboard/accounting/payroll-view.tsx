@@ -64,8 +64,8 @@ export type PayRunRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-amber-500/15 text-amber-600",
-  Paid: "bg-emerald-500/15 text-emerald-600",
+  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
+  Paid: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -117,7 +117,7 @@ function EmployeesPanel({ employees }: { employees: EmployeeRow[] }) {
           </div>
         </div>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
         {employees.length === 0 ? (
           <p className="text-sm text-muted-foreground">No employees yet — add one above before running payroll.</p>
@@ -142,7 +142,7 @@ function EmployeeRowItem({ employee }: { employee: EmployeeRow }) {
         {employee.position && <span className="ml-2 text-xs text-muted-foreground">{employee.position}</span>}
         <span className="ml-2 text-xs text-muted-foreground">{formatCents(employee.baseSalaryCents)}/mo</span>
         <span className="ml-2 text-xs text-muted-foreground">{employee.ptkpStatus}</span>
-        {!employee.npwp && <span className="ml-2 text-xs text-amber-600">No NPWP (20% surcharge on PPh 21)</span>}
+        {!employee.npwp && <span className="ml-2 text-xs text-status-warning-fg">No NPWP (20% surcharge on PPh 21)</span>}
         {!employee.isActive && (
           <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">Inactive</span>
         )}
@@ -310,7 +310,7 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "…" : "Create pay run"}
@@ -352,7 +352,7 @@ function PayRunPaymentForm({ payRunId, remainingCents, paidFromAccounts, lang }:
         {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

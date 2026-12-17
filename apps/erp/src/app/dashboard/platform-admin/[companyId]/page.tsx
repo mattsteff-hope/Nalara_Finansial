@@ -1,5 +1,4 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import Link from "next/link";
 import { db } from "@nalara/db";
 import {
   bills,
@@ -19,6 +18,7 @@ import {
 } from "@nalara/db/schema";
 import { requirePlatformAdmin } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
 
 /**
  * One client company's support-case detail — only reachable after the
@@ -37,8 +37,10 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
   if (!company) {
     return (
       <main className="flex flex-1 flex-col gap-6">
-        <BackLink />
-        <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">Company not found.</p>
+        <DashboardPageHeader
+          titleKey="page.platformAdmin.detail.title"
+          descriptionKey="page.platformAdmin.detail.notFound"
+        />
       </main>
     );
   }
@@ -110,11 +112,7 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <BackLink />
-      <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">{company.name}</h1>
-        <p className="text-sm text-muted-foreground">Support-case detail — this access has been logged to this company&apos;s Audit Trail.</p>
-      </div>
+      <DashboardPageHeader title={company.name} descriptionKey="page.platformAdmin.detail.description" />
 
       <Section title={`Overdue receivables (${overdueInvoices.length})`}>
         {overdueInvoices.length === 0 ? (
@@ -178,14 +176,6 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
         )}
       </Section>
     </main>
-  );
-}
-
-function BackLink() {
-  return (
-    <Link href="/dashboard/platform-admin" className="text-sm text-muted-foreground hover:text-foreground">
-      ← Back to Practice Overview
-    </Link>
   );
 }
 

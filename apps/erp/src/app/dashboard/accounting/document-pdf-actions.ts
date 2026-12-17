@@ -6,6 +6,7 @@ import { sendDocumentPdfEmail } from "@/lib/email";
 import { buildDocumentPdf } from "@/lib/document-pdf";
 import { loadDocumentPdfData, type DocumentKind } from "@/lib/document-pdf-data";
 import { requireAccountingWrite } from "@nalara/auth";
+import { getServerLang } from "@/lib/lang-server";
 
 export type DocumentPdfEmailState = { error?: string; success?: string } | undefined;
 
@@ -57,9 +58,10 @@ export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, 
   }
 
   const label = DOC_LABELS[documentKind];
+  const lang = await getServerLang();
   let pdfBytes: Uint8Array;
   try {
-    pdfBytes = await buildDocumentPdf(source.input);
+    pdfBytes = await buildDocumentPdf({ ...source.input, lang });
   } catch {
     return { error: "Couldn't generate the PDF. Please try again." };
   }
@@ -73,6 +75,7 @@ export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, 
       message,
       pdfBytes,
       fileName: source.suggestedFileName,
+      lang,
     });
   } catch (error) {
     return { error: error instanceof Error ? error.message : `Couldn't send the ${label.toLowerCase()} email.` };

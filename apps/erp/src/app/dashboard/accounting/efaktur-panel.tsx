@@ -30,8 +30,8 @@ export type EfakturRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-muted text-muted-foreground",
-  ReadyToFile: "bg-amber-500/15 text-amber-600",
-  Filed: "bg-emerald-500/15 text-emerald-600",
+  ReadyToFile: "bg-status-warning-bg text-status-warning-fg",
+  Filed: "bg-status-positive-bg text-status-positive-fg",
   Replaced: "bg-muted text-muted-foreground",
   Cancelled: "bg-destructive/10 text-destructive",
 };
@@ -52,7 +52,7 @@ function GenerateForm({ invoiceId }: { invoiceId: number }) {
         {pending ? "…" : "Generate e-Faktur"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -66,7 +66,7 @@ function FileButton({ efakturId }: { efakturId: number }) {
         {pending ? "…" : "File to Coretax (simulated)"}
       </Button>
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -93,7 +93,7 @@ function ReplaceButton({ efakturId }: { efakturId: number }) {
         {pending ? "…" : "File a replacement (Faktur Pengganti)"}
       </Button>
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -151,7 +151,7 @@ export function EfakturPanel({ invoiceId, documents }: { invoiceId: number; docu
                 {doc.replacesEfakturId && <span className="text-muted-foreground italic">(Faktur Pengganti)</span>}
               </div>
               {!doc.buyerNpwp && !doc.buyerNik && doc.status !== "Filed" && (
-                <p className="text-xs text-amber-600">Buyer has no NPWP/NIK on file — add one before filing.</p>
+                <p className="text-xs text-status-warning-fg">Buyer has no NPWP/NIK on file — add one before filing.</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 {(doc.status === "Draft" || doc.status === "ReadyToFile") && <FileButton efakturId={doc.id} />}

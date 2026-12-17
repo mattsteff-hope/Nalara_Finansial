@@ -17,6 +17,7 @@ import {
 import { requirePlatformAdmin } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { Card, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
+import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { AccessRequestForm } from "./access-request-form";
 
 /**
@@ -225,10 +226,10 @@ export default async function PlatformAdminPage() {
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {r.unreconciledCount > 0 ? <span className="text-amber-600">{r.unreconciledCount}</span> : <span className="text-muted-foreground">—</span>}
+                  {r.unreconciledCount > 0 ? <span className="text-status-warning-fg">{r.unreconciledCount}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {r.openApprovalsCount > 0 ? <span className="text-amber-600">{r.openApprovalsCount}</span> : <span className="text-muted-foreground">—</span>}
+                  {r.openApprovalsCount > 0 ? <span className="text-status-warning-fg">{r.openApprovalsCount}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
                 <td className="px-3 py-2 text-xs text-muted-foreground">{r.lastActivityAt ? new Date(r.lastActivityAt).toLocaleString("id-ID") : "No activity yet"}</td>
                 <td className="px-3 py-2">
@@ -245,12 +246,6 @@ export default async function PlatformAdminPage() {
 
 function Header() {
   return (
-    <div className="flex flex-col gap-1">
-      <h1 className="font-heading text-2xl font-semibold">Practice Overview</h1>
-      <p className="text-sm text-muted-foreground">
-        Every client company&apos;s health at a glance — aggregate totals only. Opening a company&apos;s line-item detail requires a brief reason and
-        is logged to that company&apos;s own Audit Trail (Nalara Platform Admin role — scoped per support case).
-      </p>
-    </div>
+    <DashboardPageHeader titleKey="page.platformAdmin.title" descriptionKey="page.platformAdmin.description" />
   );
 }

@@ -52,7 +52,7 @@ export function CashflowView({ currentCashCents, buckets }: { currentCashCents: 
             {buckets.map((b) => (
               <tr key={b.key} className={`border-b border-border/40 ${b.key === "overdue" && (b.inflowCents > 0 || b.outflowCents > 0) ? "bg-destructive/5" : ""}`}>
                 <td className="py-1.5 pl-4 pr-2 font-medium">{b.label}</td>
-                <td className="py-1.5 pr-2 text-right text-emerald-600">{b.inflowCents > 0 ? `+${formatCents(b.inflowCents)}` : "—"}</td>
+                <td className="py-1.5 pr-2 text-right text-status-positive-fg">{b.inflowCents > 0 ? `+${formatCents(b.inflowCents)}` : "—"}</td>
                 <td className="py-1.5 pr-2 text-right text-destructive">{b.outflowCents > 0 ? `-${formatCents(b.outflowCents)}` : "—"}</td>
                 <td className={`py-1.5 pr-2 text-right ${b.netCents < 0 ? "text-destructive" : "text-muted-foreground"}`}>
                   {b.netCents === 0 ? "—" : `${b.netCents > 0 ? "+" : ""}${formatCents(b.netCents)}`}

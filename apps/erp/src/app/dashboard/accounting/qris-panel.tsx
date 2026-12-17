@@ -36,7 +36,7 @@ function SimulateButton({ requestId }: { requestId: number }) {
         {pending ? "…" : "Simulate payment received"}
       </Button>
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

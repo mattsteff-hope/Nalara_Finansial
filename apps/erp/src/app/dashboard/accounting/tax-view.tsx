@@ -45,7 +45,7 @@ export type PphFinalUmkmRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  Paid: "bg-emerald-500/15 text-emerald-600",
+  Paid: "bg-status-positive-bg text-status-positive-fg",
   Voided: "bg-destructive/10 text-destructive",
 };
 
@@ -75,7 +75,7 @@ function TaxSettingsPanel({ settings }: { settings: TaxSettingsRow }) {
             {pending ? "…" : "Save tax settings"}
           </Button>
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
         </form>
       </fieldset>
     </details>
@@ -98,7 +98,7 @@ function CalculatePphFinalForm({ enabled }: { enabled: boolean }) {
         {pending ? "…" : "Calculate & post"}
       </Button>
       {state?.error && <p className="w-full text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-sm text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-sm text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }
@@ -136,7 +136,7 @@ function PaymentForm({ recordId, remainingCents, paidFromAccounts, lang }: { rec
         {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>
   );
 }

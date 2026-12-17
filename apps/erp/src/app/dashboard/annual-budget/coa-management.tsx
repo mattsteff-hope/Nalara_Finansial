@@ -129,7 +129,7 @@ function CoaAccountRow({
         <td className="px-3 py-2 text-muted-foreground">{account.category}</td>
         <td className="px-3 py-2">
           <Badge
-            className={account.isActive ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}
+            className={account.isActive ? "bg-status-positive-bg text-status-positive-fg" : "bg-muted text-muted-foreground"}
           >
             {account.isActive ? t("coa.active") : t("coa.inactive")}
           </Badge>

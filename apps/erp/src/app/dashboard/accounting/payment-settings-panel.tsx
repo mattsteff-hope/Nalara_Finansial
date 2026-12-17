@@ -70,7 +70,7 @@ export function PaymentSettingsPanel({ config, bankAccounts }: { config: Payment
             {pending ? "…" : "Save payment settings"}
           </Button>
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
         </form>
       </fieldset>
     </details>
