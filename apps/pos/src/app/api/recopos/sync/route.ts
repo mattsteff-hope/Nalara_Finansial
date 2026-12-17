@@ -187,6 +187,36 @@ async function resolveImportCategory(companyId: number): Promise<number> {
   return created.id;
 }
 
+
+/** Best-effort category for a newly-seen Recopos product name (uses existing categories). */
+function classifyCategory(name: string, ids: Map<string, number>): number | null {
+  const n = name.toLowerCase();
+  const has = (...parts: string[]) => parts.some((part) => n.includes(part));
+  let key: string | null = null;
+  if (has("chilli pan mee")) key = "Chilli Pan Mee";
+  else if (has("bandeng")) key = "IKAN BANDENG";
+  else if (has("nila")) key = "Ikan Nila";
+  else if (has("bebek")) key = "Bebek";
+  else if (has("sapi", "iga", "empal", "sop buntut")) key = "Daging Sapi";
+  else if (has("udang", "cumi")) key = "Udang";
+  else if (has("ayam")) key = "Ayam";
+  else if (has("liwet", "tumpeng")) key = "Nasi Liwet";
+  else if (has("preorder", "pre order")) key = "By Order";
+  else if (has("ongkir")) key = "ONGKIR";
+  else if (has("sambel", "saus")) key = "Pelengkap";
+  else if (has("air mineral", "es ", "teh", "kopi", "coffee", "mochado", "matcha", "jus", "jeruk", "soda", "susu", "latte", "americano", "boba")) key = "MINUMAN";
+  else if (has("take away", "takeaway", "paper bowl", "cup", "box", "kemasan", "packing")) key = "ADDITIONAL";
+  else if (has("tahu", "tempe", "telur", "telor", "lalap", "pete", "kol", "ikan asin", "kerupuk", "krupuk")) key = "Pelengkap";
+  else if (has("mendoan", "singkong", "pisang", "kentang", "siomay", "dimsum", "bapia")) key = "Snack";
+  else if (has("nasi", "mie", "soto", "sayur", "tumis", "capcay", "terong", "tauge", "kangkung", "asem", "rawon")) key = "Nasi & Mie";
+  return key ? ids.get(key) ?? null : null;
+}
+
+async function resolveCategoryMap(companyId: number): Promise<Map<string, number>> {
+  const rows = await db.select({ id: posCategories.id, name: posCategories.name }).from(posCategories).where(eq(posCategories.companyId, companyId));
+  return new Map(rows.map((row) => [row.name, row.id]));
+}
+
 function authorized(request: Request) {
   const expected = process.env.RECOPOS_SYNC_TOKEN;
   if (!expected) return false;
@@ -271,7 +301,11 @@ export async function POST(request: Request) {
     }
   }
   let importCategoryId: number | null = null;
-  if (!dryRun) importCategoryId = await resolveImportCategory(target.companyId);
+  let categoryMap: Map<string, number> | null = null;
+  if (!dryRun) {
+    importCategoryId = await resolveImportCategory(target.companyId);
+    categoryMap = await resolveCategoryMap(target.companyId);
+  }
 
   let imported = 0;
   let duplicates = 0;
@@ -376,7 +410,7 @@ export async function POST(request: Request) {
               .insert(posMenuItems)
               .values({
                 companyId: target.companyId,
-                categoryId: importCategoryId,
+                categoryId: (categoryMap ? classifyCategory(line.name, categoryMap) : null) ?? importCategoryId,
                 name: line.name.slice(0, 120),
                 priceCents: line.unitCents,
                 revenueAccountId: accounts.revenueAccountId,

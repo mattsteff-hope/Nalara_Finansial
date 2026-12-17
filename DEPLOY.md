@@ -673,3 +673,34 @@ Measured (live, warm):
 - A scheduled run would use the saved cookie token in `data/qa/token.json`
   (or re-read from the bot profile); status is written to
   `data/recopos-nalara-sync.json`.
+
+
+## Dashboard data sources + Recopos visibility — 17 Dec 2026
+
+Problem reported: owner dashboard KPIs/charts looked empty on Apiykemang@gmail.com.
+Cause: the cards intentionally counted **native Nalara POS** orders only (`is_imported=false`);
+all Recopos history lived in the separate "Riwayat impor" card + Reports. The backfill had
+succeeded (7,338 orders / Rp 1.226.680.200 through 16 Dec).
+
+Changes:
+- Dashboard now has a **Sumber data** selector: **Semua (Recopos + POS)** (default),
+  **Recopos**, **Nalara POS**. Omzet, rata-rata, tamu, tren, jam sibuk, metode pembayaran,
+  top menu and kategori are computed for the selected source (imported history included in
+  "Semua"/"Recopos"). `src` query param; cached key includes the source.
+- HPP / Laba kotor / Pajak & diskon stay honest: imported Recopos history has no COGS or
+  tax/discount split, so those cards show "—" unless there are native Nalara POS orders
+  (then HPP = native COGS; hint says "Hanya transaksi Nalara POS"). Selecting
+  "Nalara POS" shows exact native HPP/margin.
+- Fixed bar chart wrappers (`h-full justify-end`) so Tren omzet and Jam sibuk bars render.
+- Reclassified 140 new Recopos-only menu items out of the catch-all "Impor Recopos"
+  category into real categories (Ayam, Minuman, Nasi Liwet, Daging Sapi, Ikan Nila,
+  IKAN BANDENG, Snack, Pelengkap, ...) via keyword rules; the sync route now classifies
+  newly-seen products the same way. Category mix now shows a useful breakdown.
+- CSV export (`/dashboard/export`) now honours `src`, with a source line and blank
+  HPP/laba/pajak cells when unavailable.
+- Verified live (7 days, source Semua): Omzet Rp 24.466.000 · 126 transaksi ·
+  Rp 194.175 avg · 146 pax; 30 days: Rp 100.084.700; top menu, payment mix, hourly and
+  category charts all populated; HPP/laba/pajak "—".
+- Today (17 Dec) is not synced yet: the Recopos session expired again around 12:47
+  (order/list 401); re-login via `node scripts/recopos-bot.mjs --login` then run the
+  backfill for `--day 2026-12-17`.

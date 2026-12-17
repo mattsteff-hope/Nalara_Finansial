@@ -5,7 +5,7 @@ import { db } from "@nalara/db";
 import { warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
-import { getDashboardData } from "@/lib/dashboard-data";
+import { getDashboardData, type DashboardSource } from "@/lib/dashboard-data";
 import { PosChrome } from "../pos-chrome";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +56,8 @@ export default async function OwnerDashboardPage({
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
   const requestedDays = Number(params.days);
   const days = requestedDays === 1 || requestedDays === 7 || requestedDays === 30 ? requestedDays : 7;
+  const requestedSource = params.src;
+  const source: DashboardSource = requestedSource === "native" || requestedSource === "imported" ? requestedSource : "all";
   const {
     todayStr,
     overview,
@@ -80,7 +82,9 @@ export default async function OwnerDashboardPage({
     todaySalesCents,
     wowDelta,
     weekdayLabel,
-  } = await getDashboardData(companyId, outlet.id, days);
+    sourceLabel,
+    financialsAvailable,
+  } = await getDashboardData(companyId, outlet.id, days, source);
 
   const rangeLabel = days === 1 ? "Hari ini" : days === 7 ? "7 hari terakhir" : "30 hari terakhir";
 
@@ -114,11 +118,25 @@ export default async function OwnerDashboardPage({
               </Link>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="mr-1 text-muted-foreground">Sumber data:</span>
+            {([["all", "Semua (Recopos + POS)"], ["imported", "Recopos"], ["native", "Nalara POS"]] as [DashboardSource, string][]).map(([key, label]) => (
+              <Link
+                key={key}
+                href={`/dashboard?outlet=${outlet.id}&days=${days}&src=${key}`}
+                className={`rounded-full border px-2.5 py-1 font-semibold ${
+                  source === key ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:bg-accent"
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
           <div className="flex gap-2 text-[11px]">
             <Link href={`/?tab=terminal&outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Buka kasir</Link>
             <Link href={`/manager?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Manajer</Link>
             <Link href={`/reports?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Laporan</Link>
-            <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
+            <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}&src=${source}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
           </div>
         </div>
 
@@ -126,21 +144,36 @@ export default async function OwnerDashboardPage({
           <Kpi label="Omzet" value={formatCents(overview.revenueCents)} hint={`${overview.orderCount} transaksi${wowDelta !== null ? ` · ${wowDelta >= 0 ? "+" : ""}${wowDelta}% vs ${weekdayLabel} lalu` : ""}`} tone="brand" />
           <Kpi label="Rata-rata / transaksi" value={formatCents(overview.avgTicketCents)} hint={rangeLabel} />
           <Kpi label="Tamu (pax)" value={String(totalCovers)} hint={`Rp ${Math.round(avgPerCoverCents / 100).toLocaleString("id-ID")} / tamu`} />
-          <Kpi label="HPP" value={formatCents(overview.cogsCents)} hint={`${overview.revenueCents > 0 ? 100 - marginPct : 0}% dari omzet`} tone="warn" />
-          <Kpi label="Laba kotor" value={formatCents(overview.grossProfitCents)} hint={`Margin ${marginPct}%`} tone="ok" />
-          <Kpi label="Pajak & diskon" value={formatCents(overview.ppnCents + overview.discountCents)} hint={`PB1 ${formatCents(overview.ppnCents)} · diskon ${formatCents(overview.discountCents)}`} tone="muted" />
+          <Kpi
+            label="HPP"
+            value={financialsAvailable ? formatCents(overview.cogsCents) : "—"}
+            hint={financialsAvailable ? (source === "all" ? "Hanya transaksi Nalara POS" : "Dari transaksi Nalara POS") : "Tidak tersedia untuk data Recopos"}
+            tone="warn"
+          />
+          <Kpi
+            label="Laba kotor"
+            value={financialsAvailable ? formatCents(overview.grossProfitCents) : "—"}
+            hint={financialsAvailable ? `Margin ${marginPct}% (Nalara POS)` : "Butuh HPP dari transaksi Nalara POS"}
+            tone="ok"
+          />
+          <Kpi
+            label="Pajak & diskon"
+            value={source === "native" || financialsAvailable ? formatCents(overview.ppnCents + overview.discountCents) : "—"}
+            hint={source === "native" || financialsAvailable ? `PB1 ${formatCents(overview.ppnCents)} · diskon ${formatCents(overview.discountCents)}` : "Tidak dipisahkan di data Recopos"}
+            tone="muted"
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr]">
           <section className="rounded-xl border border-border bg-card p-3.5">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-extrabold">Tren omzet</p>
-              <p className="text-[10px] text-muted-foreground">{rangeLabel}</p>
+              <p className="text-[10px] text-muted-foreground">{rangeLabel} · {sourceLabel}</p>
             </div>
             <div className="mt-3 flex h-36 items-end gap-1">
-              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada penjualan native pada rentang ini — data Recopos ada di kartu Riwayat impor.</p>}
+              {overview.daily.length === 0 && <p className="text-[11px] text-muted-foreground">Belum ada data penjualan untuk sumber &amp; rentang ini.</p>}
               {overview.daily.map((row) => (
-                <div key={row.day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.day}: ${formatCents(row.salesCents)}`}>
+                <div key={row.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${row.day}: ${formatCents(row.salesCents)}`}>
                   <div className="w-full rounded-t bg-brand/80" style={{ height: `${Math.max(3, (row.salesCents / maxDaily) * 100)}%` }} />
                   <span className="truncate text-[8.5px] text-muted-foreground">{row.day.slice(5)}</span>
                 </div>
@@ -153,7 +186,7 @@ export default async function OwnerDashboardPage({
             <p className="text-[10px] text-muted-foreground">Puncak: {peakHour.totalCents > 0 ? `${String(peakHour.hour).padStart(2, "0")}:00` : "—"}</p>
             <div className="mt-3 flex h-36 items-end gap-[2px]">
               {hourly.map((row) => (
-                <div key={row.hour} className="flex min-w-0 flex-1 flex-col items-center" title={`${String(row.hour).padStart(2, "0")}:00 · ${formatCents(row.totalCents)}`}>
+                <div key={row.hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${String(row.hour).padStart(2, "0")}:00 · ${formatCents(row.totalCents)}`}>
                   <div className={`w-full rounded-t ${row.totalCents === maxHour && maxHour > 0 ? "bg-brand" : "bg-brand/40"}`} style={{ height: `${Math.max(2, (row.totalCents / maxHour) * 100)}%` }} />
                   {row.hour % 3 === 0 && <span className="text-[8px] text-muted-foreground">{String(row.hour).padStart(2, "0")}</span>}
                 </div>
