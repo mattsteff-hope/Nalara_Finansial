@@ -5,6 +5,7 @@ import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
+import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import {
   acceptQuoteAction,
@@ -51,13 +52,23 @@ const STATUS_STYLE: Record<string, string> = {
   Voided: "bg-destructive/10 text-destructive",
 };
 
+const STATUS_KEYS: Record<string, string> = {
+  Draft: "acctSales.quote.status.Draft",
+  Sent: "acctSales.quote.status.Sent",
+  Accepted: "acctSales.quote.status.Accepted",
+  Declined: "acctSales.quote.status.Declined",
+  ConvertedToInvoice: "acctSales.quote.status.ConvertedToInvoice",
+  Voided: "acctSales.quote.status.Voided",
+};
+
 /** Newest-first quote list — status badges, expandable line items, and
  * the Draft -> Sent -> Accepted/Declined -> (Convert to invoice) workflow. */
 export function QuotesTable({ quotes }: { quotes: QuoteRow[] }) {
+  const { t } = useLanguage();
   if (quotes.length === 0) {
     return (
       <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        No quotes yet — create the first one above.
+        {t("acctSales.quote.empty")}
       </p>
     );
   }
@@ -72,8 +83,10 @@ export function QuotesTable({ quotes }: { quotes: QuoteRow[] }) {
 }
 
 function QuoteCard({ quote }: { quote: QuoteRow }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const canApprove = useCanApprove();
+  const statusLabel = STATUS_KEYS[quote.status] ? t(STATUS_KEYS[quote.status]) : quote.status;
 
   return (
     <div className={`rounded-lg border p-3 ${quote.status === "Voided" || quote.status === "Declined" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
@@ -93,24 +106,29 @@ function QuoteCard({ quote }: { quote: QuoteRow }) {
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{quote.quoteNumber}</span>
             <span className="text-sm text-muted-foreground">{quote.customerName}</span>
-            <Badge className={STATUS_STYLE[quote.status] ?? ""}>{quote.status}</Badge>
+            <Badge className={STATUS_STYLE[quote.status] ?? ""}>{statusLabel}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            Issued {quote.issueDate} {quote.expiryDate && `· Expires ${quote.expiryDate}`} · {formatCents(quote.totalCents)}
+            {t("acctSales.quote.issuedOn", { date: quote.issueDate })}
+            {quote.expiryDate && ` · ${t("acctSales.quote.expiresOn", { date: quote.expiryDate })}`} ·{" "}
+            {formatCents(quote.totalCents)}
             {quote.currency !== "IDR" && quote.foreignTotalCents !== null && ` (${formatCents(quote.foreignTotalCents, quote.currency)})`}
-            {quote.convertedInvoiceNumber && ` · Converted to ${quote.convertedInvoiceNumber}`}
+            {quote.convertedInvoiceNumber &&
+              ` · ${t("acctSales.quote.convertedTo", { number: quote.convertedInvoiceNumber })}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {quote.status === "Draft" && <StatusButton quoteId={quote.id} action={sendQuoteAction} label="Send" />}
+          {quote.status === "Draft" && (
+            <StatusButton quoteId={quote.id} action={sendQuoteAction} label={t("acctSales.quote.send")} />
+          )}
           {(quote.status === "Draft" || quote.status === "Sent") && (
             <>
-              <StatusButton quoteId={quote.id} action={acceptQuoteAction} label="Accept" />
-              <StatusButton quoteId={quote.id} action={declineQuoteAction} label="Decline" />
+              <StatusButton quoteId={quote.id} action={acceptQuoteAction} label={t("acctSales.quote.accept")} />
+              <StatusButton quoteId={quote.id} action={declineQuoteAction} label={t("acctSales.quote.decline")} />
             </>
           )}
           {canApprove && (quote.status === "Draft" || quote.status === "Sent" || quote.status === "Accepted" || quote.status === "Declined") && (
-            <StatusButton quoteId={quote.id} action={voidQuoteAction} label="Void" destructive />
+            <StatusButton quoteId={quote.id} action={voidQuoteAction} label={t("acctSales.quote.void")} destructive />
           )}
         </div>
       </div>
@@ -172,6 +190,7 @@ function StatusButton({
 }
 
 function ConvertForm({ quoteId }: { quoteId: number }) {
+  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<QuoteFormState, FormData>(convertQuoteToInvoiceAction, undefined);
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -179,18 +198,18 @@ function ConvertForm({ quoteId }: { quoteId: number }) {
       <input type="hidden" name="quoteId" value={quoteId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`conv-issue-${quoteId}`} className="text-xs">
-          Invoice issue date
+          {t("acctSales.field.invoiceIssueDate")}
         </Label>
         <Input id={`conv-issue-${quoteId}`} name="issueDate" type="date" defaultValue={today} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`conv-due-${quoteId}`} className="text-xs">
-          Due date
+          {t("acctSales.field.dueDate")}
         </Label>
         <Input id={`conv-due-${quoteId}`} name="dueDate" type="date" required className="h-8 w-36" />
       </div>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : "Convert to invoice"}
+        {pending ? "…" : t("acctSales.quote.convert")}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
       {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}

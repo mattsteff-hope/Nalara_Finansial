@@ -6,6 +6,7 @@ import { requireSession } from "@nalara/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { NewProjectAction } from "@/components/new-project-action";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * "Per-Project Budgeting" — the dedicated landing page for this feature
@@ -17,6 +18,7 @@ import { NewProjectAction } from "@/components/new-project-action";
  * project list + "New project" entry point.
  */
 export default async function ProjectsListPage() {
+  const { t } = await getServerI18n();
   const session = await requireSession();
   const { companyId } = session.user;
 
@@ -37,18 +39,18 @@ export default async function ProjectsListPage() {
       <DashboardPageHeader
         titleKey="page.projects.title"
         descriptionKey="page.projects.description"
-        values={{ company: company?.name ?? "your company" }}
+        values={{ company: company?.name ?? t("projectAdmin.projects.yourCompany") }}
         actions={<NewProjectAction />}
       />
 
       <Card>
         <CardHeader>
-          <CardTitle>Your Projects</CardTitle>
-          <CardDescription>Each project has its own budget lines, logged spend, and audit trail.</CardDescription>
+          <CardTitle>{t("projectAdmin.projects.listTitle")}</CardTitle>
+          <CardDescription>{t("projectAdmin.projects.listDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           {projectList.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No projects yet, create the first one.</p>
+            <p className="text-sm text-muted-foreground">{t("projectAdmin.projects.empty")}</p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {projectList.map((project) => (

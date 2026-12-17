@@ -565,7 +565,11 @@ function SidebarContent({
             <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
               {logoDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={logoDataUrl} alt={`${workspaceName} logo`} className="size-full object-contain p-1" />
+                <img
+                  src={logoDataUrl}
+                  alt={t("settingsAuth.logo.alt", { company: workspaceName })}
+                  className="size-full object-contain p-1"
+                />
               ) : (
                 <Building2 className="size-4 text-muted-foreground" aria-hidden />
               )}

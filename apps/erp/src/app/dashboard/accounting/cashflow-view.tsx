@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCents } from "@nalara/accounting-core";
+import { useLanguage } from "@nalara/i18n";
 
 export type CashflowBucketRow = {
   key: string;
@@ -20,19 +21,18 @@ export type CashflowBucketRow = {
  * nothing here is stored.
  */
 export function CashflowView({ currentCashCents, buckets }: { currentCashCents: number; buckets: CashflowBucketRow[] }) {
+  const { t } = useLanguage();
   const lowestProjected = buckets.reduce((min, b) => Math.min(min, b.projectedBalanceCents), currentCashCents);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border border-border p-4">
-        <p className="text-xs text-muted-foreground">Current bank &amp; cash balance</p>
+        <p className="text-xs text-muted-foreground">{t("acctCore.cashflow.currentBalance")}</p>
         <p className="font-heading text-2xl font-semibold">{formatCents(currentCashCents)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Sum of every Asset account balance, projected forward against unpaid invoices (inflows) and unpaid bills (outflows) by due date.
-        </p>
+        <p className="mt-1 text-xs text-muted-foreground">{t("acctCore.cashflow.description")}</p>
         {lowestProjected < 0 && (
           <p className="mt-2 text-sm text-destructive">
-            Projected balance goes negative ({formatCents(lowestProjected)}) if every outstanding bill and invoice lands exactly on its due date.
+            {t("acctCore.cashflow.negativeWarning", { amount: formatCents(lowestProjected) })}
           </p>
         )}
       </div>
@@ -41,11 +41,11 @@ export function CashflowView({ currentCashCents, buckets }: { currentCashCents: 
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/20 text-left text-xs font-medium text-muted-foreground">
-              <th className="py-2 pl-4 pr-2">Period</th>
-              <th className="py-2 pr-2 text-right">Inflows (invoices due)</th>
-              <th className="py-2 pr-2 text-right">Outflows (bills due)</th>
-              <th className="py-2 pr-2 text-right">Net</th>
-              <th className="py-2 pr-4 text-right">Projected balance</th>
+              <th className="py-2 pl-4 pr-2">{t("acctCore.cashflow.period")}</th>
+              <th className="py-2 pr-2 text-right">{t("acctCore.cashflow.inflows")}</th>
+              <th className="py-2 pr-2 text-right">{t("acctCore.cashflow.outflows")}</th>
+              <th className="py-2 pr-2 text-right">{t("acctCore.cashflow.net")}</th>
+              <th className="py-2 pr-4 text-right">{t("acctCore.cashflow.projectedBalance")}</th>
             </tr>
           </thead>
           <tbody>

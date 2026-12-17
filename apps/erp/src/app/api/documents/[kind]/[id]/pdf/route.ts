@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { auth } from "@nalara/auth";
 import { buildDocumentPdf } from "@/lib/document-pdf";
 import { loadDocumentPdfData, type DocumentKind } from "@/lib/document-pdf-data";
-import { getServerLang } from "@/lib/lang-server";
+import { getServerI18n } from "@/lib/lang-server";
 
 const VALID_KINDS: DocumentKind[] = ["invoice", "bill", "expense-claim"];
 
@@ -23,33 +23,34 @@ const VALID_KINDS: DocumentKind[] = ["invoice", "bill", "expense-claim"];
  * query in this app.
  */
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/documents/[kind]/[id]/pdf">) {
+  const { t, lang } = await getServerI18n();
   const { kind: kindParam, id: idParam } = await ctx.params;
 
   if (!VALID_KINDS.includes(kindParam as DocumentKind)) {
-    return new Response("Not found", { status: 404 });
+    return new Response(t("errors.notFound"), { status: 404 });
   }
   const kind = kindParam as DocumentKind;
 
   const id = Number(idParam);
   if (!Number.isInteger(id) || id <= 0) {
-    return new Response("Not found", { status: 404 });
+    return new Response(t("errors.notFound"), { status: 404 });
   }
 
   const session = await auth();
   if (!session?.user) {
-    return new Response("Unauthorized", { status: 401 });
+    return new Response(t("errors.unauthorized"), { status: 401 });
   }
   const companyId = session.user.companyId;
   if (!companyId) {
-    return new Response("Your account isn't linked to a company.", { status: 403 });
+    return new Response(t("errors.accountNotLinked"), { status: 403 });
   }
 
   const source = await loadDocumentPdfData(kind, id, companyId);
   if (!source) {
-    return new Response("Not found", { status: 404 });
+    return new Response(t("errors.notFound"), { status: 404 });
   }
 
-  const pdfBytes = await buildDocumentPdf({ ...source.input, lang: await getServerLang() });
+  const pdfBytes = await buildDocumentPdf({ ...source.input, lang });
 
   return new Response(new Blob([new Uint8Array(pdfBytes)]), {
     status: 200,

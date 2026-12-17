@@ -18,7 +18,7 @@ export default function SignupPage() {
 
   return (
     <AuthShell
-      eyebrow="Nalara ERP"
+      eyebrow={t("erpLogin.eyebrow")}
       title={t("signup.title")}
       subtitle={t("signup.subtitle")}
       contentClassName="max-w-[460px]"

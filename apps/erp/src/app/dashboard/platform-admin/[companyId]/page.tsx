@@ -19,6 +19,7 @@ import {
 import { requirePlatformAdmin } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * One client company's support-case detail — only reachable after the
@@ -29,6 +30,7 @@ import { DashboardPageHeader } from "@/components/dashboard-page-header";
  */
 export default async function PlatformAdminCompanyDetailPage({ params }: { params: Promise<{ companyId: string }> }) {
   await requirePlatformAdmin();
+  const { t, lang } = await getServerI18n();
   const { companyId: companyIdParam } = await params;
   const companyId = Number(companyIdParam);
   const today = new Date().toISOString().slice(0, 10);
@@ -88,6 +90,7 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
       creditCents: journalEntryLines.creditCents,
       accountCode: chartOfAccounts.code,
       accountName: chartOfAccounts.nameEn,
+      accountNameId: chartOfAccounts.nameId,
     })
     .from(journalEntryLines)
     .innerJoin(journalEntries, eq(journalEntryLines.journalEntryId, journalEntries.id))
@@ -114,15 +117,22 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
     <main className="flex flex-1 flex-col gap-6">
       <DashboardPageHeader title={company.name} descriptionKey="page.platformAdmin.detail.description" />
 
-      <Section title={`Overdue receivables (${overdueInvoices.length})`}>
+      <Section
+        title={t("projectAdmin.platformAdmin.detail.overdueReceivables", { count: overdueInvoices.length })}
+      >
         {overdueInvoices.length === 0 ? (
-          <Empty />
+          <Empty label={t("projectAdmin.platformAdmin.detail.empty")} />
         ) : (
           <SimpleTable
-            headers={["Invoice #", "Customer", "Due date", "Remaining"]}
+            headers={[
+              t("projectAdmin.platformAdmin.detail.invoiceNo"),
+              t("projectAdmin.platformAdmin.detail.customer"),
+              t("projectAdmin.platformAdmin.detail.dueDate"),
+              t("coa.remaining"),
+            ]}
             rows={overdueInvoices.map((inv) => [
               inv.invoiceNumber,
-              customerById.get(inv.customerId)?.name ?? "Unknown",
+              customerById.get(inv.customerId)?.name ?? t("projectAdmin.common.unknown"),
               inv.dueDate,
               formatCents(inv.remaining),
             ])}
@@ -130,15 +140,20 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
         )}
       </Section>
 
-      <Section title={`Overdue payables (${overdueBills.length})`}>
+      <Section title={t("projectAdmin.platformAdmin.detail.overduePayables", { count: overdueBills.length })}>
         {overdueBills.length === 0 ? (
-          <Empty />
+          <Empty label={t("projectAdmin.platformAdmin.detail.empty")} />
         ) : (
           <SimpleTable
-            headers={["Bill #", "Vendor", "Due date", "Remaining"]}
+            headers={[
+              t("projectAdmin.platformAdmin.detail.billNo"),
+              t("projectAdmin.platformAdmin.detail.vendor"),
+              t("projectAdmin.platformAdmin.detail.dueDate"),
+              t("coa.remaining"),
+            ]}
             rows={overdueBills.map((bill) => [
               bill.billNumber,
-              vendorById.get(bill.vendorId)?.name ?? "Unknown",
+              vendorById.get(bill.vendorId)?.name ?? t("projectAdmin.common.unknown"),
               bill.dueDate,
               formatCents(bill.remaining),
             ])}
@@ -146,15 +161,22 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
         )}
       </Section>
 
-      <Section title={`Unreconciled bank/cash lines (${unreconciledLines.length})`}>
+      <Section
+        title={t("projectAdmin.platformAdmin.detail.unreconciled", { count: unreconciledLines.length })}
+      >
         {unreconciledLines.length === 0 ? (
-          <Empty />
+          <Empty label={t("projectAdmin.platformAdmin.detail.empty")} />
         ) : (
           <SimpleTable
-            headers={["Date", "Account", "Memo", "Amount"]}
+            headers={[
+              t("je.date"),
+              t("coa.account"),
+              t("je.table.memo"),
+              t("je.amount"),
+            ]}
             rows={unreconciledLines.map((l) => [
               l.entryDate,
-              `${l.accountCode} ${l.accountName}`,
+              `${l.accountCode} ${lang === "id" ? l.accountNameId : l.accountName}`,
               l.memo || l.entryMemo,
               formatCents(l.debitCents > 0 ? l.debitCents : -l.creditCents),
             ])}
@@ -162,15 +184,34 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
         )}
       </Section>
 
-      <Section title={`Open approvals (${submittedClaims.length + pendingEmergencyRequests.length})`}>
+      <Section
+        title={t("projectAdmin.platformAdmin.detail.openApprovals", {
+          count: submittedClaims.length + pendingEmergencyRequests.length,
+        })}
+      >
         {submittedClaims.length === 0 && pendingEmergencyRequests.length === 0 ? (
-          <Empty />
+          <Empty label={t("projectAdmin.platformAdmin.detail.empty")} />
         ) : (
           <SimpleTable
-            headers={["Type", "Date", "Who / what", "Amount"]}
+            headers={[
+              t("coa.accountType"),
+              t("je.date"),
+              t("projectAdmin.platformAdmin.detail.whoWhat"),
+              t("je.amount"),
+            ]}
             rows={[
-              ...submittedClaims.map((c) => ["Expense claim", c.claimDate, employeeById.get(c.employeeId)?.name ?? "Unknown employee", formatCents(c.totalCents)]),
-              ...pendingEmergencyRequests.map((r) => ["Emergency budget request", r.createdAt.toISOString().slice(0, 10), r.reason, formatCents(r.amountCents)]),
+              ...submittedClaims.map((c) => [
+                t("projectAdmin.platformAdmin.detail.expenseClaim"),
+                c.claimDate,
+                employeeById.get(c.employeeId)?.name ?? t("projectAdmin.common.unknownEmployee"),
+                formatCents(c.totalCents),
+              ]),
+              ...pendingEmergencyRequests.map((r) => [
+                t("projectAdmin.platformAdmin.detail.emergencyBudgetRequest"),
+                r.createdAt.toISOString().slice(0, 10),
+                r.reason,
+                formatCents(r.amountCents),
+              ]),
             ]}
           />
         )}
@@ -188,8 +229,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Empty() {
-  return <p className="rounded-lg border border-border p-4 text-center text-sm text-muted-foreground">Nothing here.</p>;
+function Empty({ label }: { label: string }) {
+  return <p className="rounded-lg border border-border p-4 text-center text-sm text-muted-foreground">{label}</p>;
 }
 
 function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] }) {

@@ -51,6 +51,10 @@ function emailShell({
   footerText: string;
   lang: EmailLang;
 }) {
+  const tagline =
+    lang === "id"
+      ? "Nalara Finansial · Keuangan yang bernalar, disampaikan dengan lugas."
+      : "Nalara Finansial · Reasoned finance, plainly told.";
   return `<!doctype html>
 <html lang="${lang}">
   <body style="margin:0;padding:0;background:#F3F7F4;">
@@ -79,7 +83,7 @@ function emailShell({
         </tr>
       </table>
       <p style="max-width:560px;margin:14px auto 0 auto;font-size:11px;line-height:1.5;color:#4A5D56;text-align:center;">
-        Nalara Finansial · Reasoned finance, plainly told.
+        ${escapeHtml(tagline)}
       </p>
     </div>
   </body>

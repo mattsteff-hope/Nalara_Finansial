@@ -130,7 +130,7 @@ export function AnnualBudgetWorkspace({
         },
         {
           key: "audit",
-          label: "Audit Trail",
+          label: t("accounting.nav.auditTrail"),
           content: <AuditTrailTable rows={auditRows} />,
         },
       ]}

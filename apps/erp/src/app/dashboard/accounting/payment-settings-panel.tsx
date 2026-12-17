@@ -24,36 +24,35 @@ export type PaymentProviderConfigRow = {
  * src/lib/payment-provider.ts.
  */
 export function PaymentSettingsPanel({ config, bankAccounts }: { config: PaymentProviderConfigRow; bankAccounts: AccountOption[] }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const [state, formAction, pending] = useActionState<PaymentProviderConfigFormState, FormData>(savePaymentProviderConfigAction, undefined);
   const canApprove = useCanApprove();
 
   return (
     <details className="rounded-lg border border-border p-4">
-      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">Payment Provider (QRIS)</summary>
+      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">{t("acctOps.payment.title")}</summary>
       <fieldset disabled={!canApprove} className="mt-4">
         <form action={formAction} className="flex flex-col gap-3">
           <p className="text-xs text-muted-foreground">
-            Provider-agnostic by design — only the sandbox &quot;Mock&quot; provider is wired up today. Choosing Xendit or Midtrans here doesn&apos;t
-            connect anything yet; it&apos;s a placeholder for when a live gateway is added.
+            {t("acctOps.payment.providerNote")}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="provider">Provider</Label>
+              <Label htmlFor="provider">{t("acctOps.common.provider")}</Label>
               <Select id="provider" name="provider" defaultValue={config.provider}>
-                <option value="mock">Mock (sandbox — works now)</option>
-                <option value="xendit">Xendit (not yet connected)</option>
-                <option value="midtrans">Midtrans (not yet connected)</option>
+                <option value="mock">{t("acctOps.payment.provider.mock")}</option>
+                <option value="xendit">{t("acctOps.payment.provider.xendit")}</option>
+                <option value="midtrans">{t("acctOps.payment.provider.midtrans")}</option>
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="merchantName">Merchant name (optional)</Label>
-              <Input id="merchantName" name="merchantName" defaultValue={config.merchantName ?? ""} placeholder="Shown on the QR payment screen" />
+              <Label htmlFor="merchantName">{t("acctOps.payment.merchantName")}</Label>
+              <Input id="merchantName" name="merchantName" defaultValue={config.merchantName ?? ""} placeholder={t("acctOps.payment.merchantNamePlaceholder")} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="depositAccountId">Deposit account</Label>
+              <Label htmlFor="depositAccountId">{t("acctOps.common.depositAccount")}</Label>
               <Select id="depositAccountId" name="depositAccountId" defaultValue={config.depositAccountId ?? ""}>
-                <option value="">Default (Bank Accounts, 1102)</option>
+                <option value="">{t("acctOps.payment.defaultDeposit")}</option>
                 {bankAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code} — {accountDisplayName(a, lang)}
@@ -64,10 +63,10 @@ export function PaymentSettingsPanel({ config, bankAccounts }: { config: Payment
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="isActive" defaultChecked={config.isActive} />
-            Accept QRIS payments on invoices
+            {t("acctOps.payment.acceptQris")}
           </label>
           <Button type="submit" size="sm" disabled={pending} className="w-fit">
-            {pending ? "…" : "Save payment settings"}
+            {pending ? "…" : t("acctOps.payment.save")}
           </Button>
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
           {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}

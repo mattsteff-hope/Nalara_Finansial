@@ -7,6 +7,7 @@ import { companyTaxSettings } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Company-level tax settings (Phase 20) — company NPWP, PKP status, and
@@ -18,6 +19,13 @@ export type TaxSettingsFormState = { error?: string; success?: string } | undefi
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
+}
+
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -33,15 +41,16 @@ function revalidateAccounting() {
 }
 
 export async function updateTaxSettingsAction(_prevState: TaxSettingsFormState, formData: FormData): Promise<TaxSettingsFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: changing tax settings requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.tax.error.forbidden", { role: roleLabel(session.user.role) }) };
   }
 
   const npwp = String(formData.get("npwp") ?? "").trim();
@@ -66,10 +75,10 @@ export async function updateTaxSettingsAction(_prevState: TaxSettingsFormState, 
         detail: `NPWP ${npwp || "(none)"}, PKP ${isPkp ? "yes" : "no"}, Final UMKM ${pphFinalUmkmEnabled ? "enabled" : "disabled"}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not update tax settings." };
+  } catch {
+    return { error: t("acctOps.tax.error.save") };
   }
 
   revalidateAccounting();
-  return { success: "Tax settings saved." };
+  return { success: t("acctOps.tax.success.saved") };
 }

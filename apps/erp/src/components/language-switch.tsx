@@ -2,6 +2,7 @@
 
 import { useLanguage } from "@nalara/i18n";
 import { cn } from "@nalara/ui/utils";
+import { useRouter } from "next/navigation";
 
 /**
  * Compact one-click language control (Brand Book Vol. 02 §06: "Bahasa
@@ -11,6 +12,7 @@ import { cn } from "@nalara/ui/utils";
  */
 export function LanguageSwitch({ className }: { className?: string }) {
   const { lang, setLang, t } = useLanguage();
+  const router = useRouter();
 
   const options = [
     { value: "id" as const, label: "ID", title: "Bahasa Indonesia" },
@@ -29,7 +31,14 @@ export function LanguageSwitch({ className }: { className?: string }) {
           <button
             key={option.value}
             type="button"
-            onClick={() => setLang(option.value)}
+            onClick={() => {
+              if (option.value === lang) return;
+              setLang(option.value);
+              // Server Components and Server Actions read the language
+              // cookie. Refresh so the server-rendered parts of the
+              // current route switch together with the client chrome.
+              router.refresh();
+            }}
             aria-pressed={active}
             title={option.title}
             className={cn(

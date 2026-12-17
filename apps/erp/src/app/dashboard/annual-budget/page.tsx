@@ -15,6 +15,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { StatTile } from "@/components/budgeting/charts";
+import { getServerI18n } from "@/lib/lang-server";
 import { AnnualBudgetForm } from "../company-wide/annual-budget-form";
 import { EmergencyRequestForm } from "../company-wide/emergency-request-form";
 import { EmergencyRequestsList, type EmergencyRequestRow } from "../company-wide/emergency-requests-list";
@@ -41,6 +42,7 @@ export default async function AnnualBudgetDetailPage({
   searchParams: Promise<{ fy?: string }>;
 }) {
   const { fy } = await searchParams;
+  const { t } = await getServerI18n();
   const session = await requireSession();
   const { companyId, role } = session.user;
   const isClientAdmin = role === ROLES.CLIENT_ADMIN;
@@ -88,7 +90,7 @@ export default async function AnnualBudgetDetailPage({
     amountCents: r.amountCents,
     reason: r.reason,
     status: r.status,
-    requestedByName: r.requestedByName ?? r.requestedByEmail ?? "Unknown",
+    requestedByName: r.requestedByName ?? r.requestedByEmail ?? t("budgetOps.unknownUser"),
   }));
 
   // All accounts (active + inactive) for the management tab; existing budget
@@ -217,17 +219,15 @@ export default async function AnnualBudgetDetailPage({
 
       <div className="flex flex-col gap-6 rounded-2xl border border-border bg-muted/30 p-4 sm:p-5">
         <div>
-          <h2 className="font-heading font-semibold">Budget ceiling</h2>
-          <p className="text-xs text-muted-foreground">
-            Original budget plus any approved Emergency Budget Additions, never overwritten by them.
-          </p>
+          <h2 className="font-heading font-semibold">{t("budgetOps.ceiling.title")}</h2>
+          <p className="text-xs text-muted-foreground">{t("annualBudget.subtitle")}</p>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <StatTile variant="brand" label="Original budget" value={formatCents(totalBudgetCents)} />
-          <StatTile label="Emergency additions" value={formatCents(emergencyAdditionsCents)} />
-          <StatTile label="Spent YTD" value={formatCents(spentYtdCents)} />
+          <StatTile variant="brand" label={t("annualBudget.originalBudget")} value={formatCents(totalBudgetCents)} />
+          <StatTile label={t("annualBudget.emergencyAdditions")} value={formatCents(emergencyAdditionsCents)} />
+          <StatTile label={t("annualBudget.spentYtd")} value={formatCents(spentYtdCents)} />
           <StatTile
-            label="Available"
+            label={t("annualBudget.available")}
             value={formatCents(availableCents)}
             tone={availableCents < 0 ? "var(--destructive)" : undefined}
           />
@@ -239,7 +239,7 @@ export default async function AnnualBudgetDetailPage({
         </div>
 
         <div className="flex flex-col gap-2">
-          <h3 className="font-heading font-semibold">Emergency budget requests</h3>
+          <h3 className="font-heading font-semibold">{t("budgetOps.emergency.requestsTitle")}</h3>
           <EmergencyRequestsList requests={requestRows} canDecide={isClientAdmin} />
         </div>
       </div>

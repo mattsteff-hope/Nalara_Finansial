@@ -12,6 +12,8 @@ import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { convertForeignCentsToIdrCents, getEffectiveExchangeRate, isForeignCurrency } from "@/lib/exchange-rates";
 import { invoicePaidCents } from "@nalara/accounting-core";
 import { applyStockMovement } from "./inventory-actions";
+import { getServerI18n } from "@/lib/lang-server";
+import { salesAuthErrorKey } from "./auth-error-key";
 
 /**
  * Invoices (Accounts Receivable, Phase 11). Issuing an invoice posts
@@ -57,27 +59,28 @@ export async function createInvoiceAction(
   _prevState: InvoiceFormState,
   formData: FormData,
 ): Promise<InvoiceFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(salesAuthErrorKey(error)) };
   }
 
   const customerId = Number(formData.get("customerId"));
   const issueDate = String(formData.get("issueDate") ?? "");
   const dueDate = String(formData.get("dueDate") ?? "");
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(customerId)) return { error: "Choose a customer." };
-  if (!issueDate) return { error: "Issue date is required." };
-  if (!dueDate) return { error: "Due date is required." };
+  if (!Number.isInteger(customerId)) return { error: t("acctSales.error.chooseCustomer") };
+  if (!issueDate) return { error: t("acctSales.error.issueDateRequired") };
+  if (!dueDate) return { error: t("acctSales.error.dueDateRequired") };
 
   const [customer] = await db
     .select()
     .from(customers)
     .where(and(eq(customers.id, customerId), eq(customers.companyId, companyId)))
     .limit(1);
-  if (!customer) return { error: "Customer not found." };
+  if (!customer) return { error: t("acctSales.error.customerNotFound") };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -103,30 +106,38 @@ export async function createInvoiceAction(
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue; // skip a fully blank spare row
 
-    if (!description) return { error: `Line ${i + 1}: enter a description.` };
+    if (!description) return { error: t("acctSales.line.description", { line: i + 1 }) };
 
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return { error: t("acctSales.line.quantity", { line: i + 1 }) };
+    }
 
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
+    if (unitPriceCents === null || unitPriceCents <= 0) {
+      return { error: t("acctSales.line.unitPrice", { line: i + 1 }) };
+    }
 
     const revenueAccountId = Number(revenueAccountIds[i]);
-    if (!Number.isInteger(revenueAccountId)) return { error: `Line ${i + 1}: choose a revenue account.` };
+    if (!Number.isInteger(revenueAccountId)) {
+      return { error: t("acctSales.line.revenueAccount", { line: i + 1 }) };
+    }
 
     let itemId: number | null = null;
     let warehouseId: number | null = null;
     const rawItemId = itemIdsRaw[i];
     if (rawItemId && rawItemId.trim()) {
       itemId = Number(rawItemId);
-      if (!Number.isInteger(itemId)) return { error: `Line ${i + 1}: invalid inventory item.` };
+      if (!Number.isInteger(itemId)) return { error: t("acctSales.line.invalidItem", { line: i + 1 }) };
       warehouseId = Number(warehouseIdsRaw[i]);
-      if (!Number.isInteger(warehouseId)) return { error: `Line ${i + 1}: choose a warehouse to sell this item from.` };
+      if (!Number.isInteger(warehouseId)) {
+        return { error: t("acctSales.line.chooseWarehouse", { line: i + 1 }) };
+      }
     }
 
     lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, revenueAccountId, itemId, warehouseId });
   }
-  if (lines.length === 0) return { error: "Add at least one line item." };
+  if (lines.length === 0) return { error: t("acctSales.error.noLines") };
 
   // Phase 15 (Multi-currency): line unit prices above were entered in
   // whatever currency was chosen (foreign or IDR — parseAmountToCents
@@ -139,11 +150,13 @@ export async function createInvoiceAction(
   let exchangeRateMicros = 1_000_000;
   let foreignSubtotalCents: number | null = null;
   if (currency !== "IDR") {
-    if (!isForeignCurrency(currency)) return { error: "Unsupported currency." };
+    if (!isForeignCurrency(currency)) return { error: t("acctSales.error.unsupportedCurrency") };
     const rateDateInput = String(formData.get("rateDate") ?? "").trim() || issueDate;
     const rate = await getEffectiveExchangeRate(db, { companyId, currency, onOrBeforeDate: rateDateInput });
     if (!rate) {
-      return { error: `No exchange rate on file for ${currency} on or before ${rateDateInput} — add one on the Exchange Rates tab first.` };
+      return {
+        error: t("acctSales.error.exchangeRateMissing", { currency, date: rateDateInput }),
+      };
     }
     exchangeRateMicros = rate.rateToIdrMicros;
     foreignSubtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
@@ -161,7 +174,7 @@ export async function createInvoiceAction(
   let ppnRateUsed = 0;
   if (includePpn) {
     ppnAccount = await findAccountByCode(companyId, "2103");
-    if (!ppnAccount) return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
+    if (!ppnAccount) return { error: t("acctSales.error.noVatOutputAccount") };
     const ratePercent = Number(String(formData.get("ppnRatePercent") ?? ""));
     ppnRateUsed = Number.isFinite(ratePercent) && ratePercent > 0 ? ratePercent / 100 : DEFAULT_PPN_RATE;
     ppnCents = Math.round(subtotalCents * ppnRateUsed);
@@ -172,7 +185,7 @@ export async function createInvoiceAction(
   const foreignTotalCents = foreignSubtotalCents !== null ? foreignSubtotalCents + (foreignPpnCents ?? 0) : null;
 
   const arAccount = await findAccountByCode(companyId, "1103");
-  if (!arAccount) return { error: 'No "Accounts Receivable" account found on your Chart of Accounts (code 1103).' };
+  if (!arAccount) return { error: t("acctSales.error.noArAccount") };
 
   const journalLines = [
     { coaAccountId: arAccount.id, direction: "debit" as const, amountCents: totalCents, memo: `Invoice — ${customer.name}` },
@@ -187,6 +200,7 @@ export async function createInvoiceAction(
     journalLines.push({ coaAccountId: ppnAccount.id, direction: "credit" as const, amountCents: ppnCents, memo: "PPN Keluaran" });
   }
 
+  let userError: string | null = null;
   try {
     await db.transaction(async (tx) => {
       const entryId = await postJournalEntry(tx, {
@@ -257,7 +271,10 @@ export async function createInvoiceAction(
         const reserved = new Map<string, number>();
         for (const l of itemLines) {
           const item = itemById.get(l.itemId);
-          if (!item) throw new Error("Inventory item not found.");
+          if (!item) {
+            userError = t("acctSales.error.inventoryItemNotFound");
+            throw new Error(userError);
+          }
           const key = `${l.itemId}:${l.warehouseId}`;
           const [stock] = await tx
             .select()
@@ -266,7 +283,12 @@ export async function createInvoiceAction(
             .limit(1);
           const onHand = (stock?.quantityOnHand ?? 0) - (reserved.get(key) ?? 0);
           if (l.quantity > onHand) {
-            throw new Error(`Not enough stock for ${item.sku} (${onHand} on hand, ${l.quantity} requested).`);
+            userError = t("acctSales.error.insufficientStock", {
+              sku: item.sku,
+              onHand,
+              requested: l.quantity,
+            });
+            throw new Error(userError);
           }
           reserved.set(key, (reserved.get(key) ?? 0) + l.quantity);
           costLines.push({ itemId: l.itemId, warehouseId: l.warehouseId, quantity: l.quantity, item, totalCost: (stock?.averageCostCents ?? 0) * l.quantity });
@@ -311,50 +333,53 @@ export async function createInvoiceAction(
         detail: `${invoiceNumber} to ${customer.name}, ${formatCents(totalCents)}, due ${dueDate}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not create this invoice." };
+  } catch {
+    return { error: userError ?? t("acctSales.invoice.error.create") };
   }
 
   revalidateAccounting();
-  return { success: "Invoice issued." };
+  return { success: t("acctSales.invoice.success.created") };
 }
 
 export async function recordInvoicePaymentAction(
   _prevState: InvoiceFormState,
   formData: FormData,
 ): Promise<InvoiceFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(salesAuthErrorKey(error)) };
   }
 
   const invoiceId = Number(formData.get("invoiceId"));
   const paymentDate = String(formData.get("paymentDate") ?? "");
   const depositToAccountId = Number(formData.get("depositToAccountId"));
-  if (!Number.isInteger(invoiceId)) return { error: "Invalid request." };
-  if (!paymentDate) return { error: "Payment date is required." };
-  if (!Number.isInteger(depositToAccountId)) return { error: "Choose which account this was deposited into." };
+  if (!Number.isInteger(invoiceId)) return { error: t("acctSales.error.invalidRequest") };
+  if (!paymentDate) return { error: t("acctSales.error.paymentDateRequired") };
+  if (!Number.isInteger(depositToAccountId)) return { error: t("acctSales.error.chooseDepositAccount") };
 
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
+  if (amountCents === null || amountCents <= 0) return { error: t("acctSales.error.invalidAmount") };
 
   const [invoice] = await db
     .select()
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
     .limit(1);
-  if (!invoice) return { error: "Invoice not found." };
-  if (invoice.status === "Voided") return { error: "This invoice was voided." };
-  if (invoice.status === "Paid") return { error: "This invoice is already fully paid." };
+  if (!invoice) return { error: t("acctSales.error.invoiceNotFound") };
+  if (invoice.status === "Voided") return { error: t("acctSales.invoice.error.voided") };
+  if (invoice.status === "Paid") return { error: t("acctSales.invoice.error.fullyPaid") };
 
   // Includes any credit note already allocated against this invoice
   // (Phase 17), not just cash payments — see src/lib/ar.ts.
   const paidSoFar = await invoicePaidCents(db, invoiceId);
   const remainingCents = invoice.totalCents - paidSoFar;
   if (amountCents > remainingCents) {
-    return { error: `That's more than the remaining balance of ${formatCents(remainingCents)}.` };
+    return {
+      error: t("acctSales.invoice.error.amountExceedsRemaining", { amount: formatCents(remainingCents) }),
+    };
   }
 
   const [depositAccount] = await db
@@ -362,14 +387,14 @@ export async function recordInvoicePaymentAction(
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, depositToAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!depositAccount) return { error: "Deposit account not found." };
+  if (!depositAccount) return { error: t("acctSales.error.depositAccountNotFound") };
 
   const [arAccount] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, "1103")))
     .limit(1);
-  if (!arAccount) return { error: 'No "Accounts Receivable" account found (code 1103).' };
+  if (!arAccount) return { error: t("acctSales.error.noArAccountShort") };
 
   try {
     await db.transaction(async (tx) => {
@@ -406,36 +431,39 @@ export async function recordInvoicePaymentAction(
         detail: `${invoice.invoiceNumber}: ${formatCents(amountCents)} received, now ${newStatus}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not record this payment." };
+  } catch {
+    return { error: t("acctSales.invoice.error.recordPayment") };
   }
 
   revalidateAccounting();
-  return { success: "Payment recorded." };
+  return { success: t("acctSales.invoice.success.paymentRecorded") };
 }
 
 export async function voidInvoiceAction(_prevState: InvoiceFormState, formData: FormData): Promise<InvoiceFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(salesAuthErrorKey(error)) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: voiding an invoice requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return {
+      error: t("acctSales.invoice.error.forbiddenVoid", { role: roleLabel(session.user.role) }),
+    };
   }
 
   const invoiceId = Number(formData.get("invoiceId"));
-  if (!Number.isInteger(invoiceId)) return { error: "Invalid request." };
+  if (!Number.isInteger(invoiceId)) return { error: t("acctSales.error.invalidRequest") };
 
   const [invoice] = await db
     .select()
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
     .limit(1);
-  if (!invoice) return { error: "Invoice not found." };
-  if (invoice.status === "Voided") return { error: "This invoice is already voided." };
+  if (!invoice) return { error: t("acctSales.error.invoiceNotFound") };
+  if (invoice.status === "Voided") return { error: t("acctSales.invoice.error.alreadyVoided") };
 
   const [{ paymentCount }] = await db
     .select({ paymentCount: sql<string>`COUNT(*)` })
@@ -446,7 +474,7 @@ export async function voidInvoiceAction(_prevState: InvoiceFormState, formData: 
     .from(creditNoteApplications)
     .where(eq(creditNoteApplications.invoiceId, invoiceId));
   if (Number(paymentCount) > 0 || Number(creditCount) > 0) {
-    return { error: "This invoice has payments or an allocated credit note recorded — void/unallocate those first." };
+    return { error: t("acctSales.invoice.error.hasPayments") };
   }
 
   try {
@@ -465,10 +493,10 @@ export async function voidInvoiceAction(_prevState: InvoiceFormState, formData: 
         detail: invoice.invoiceNumber,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not void this invoice." };
+  } catch {
+    return { error: t("acctSales.invoice.error.void") };
   }
 
   revalidateAccounting();
-  return { success: "Invoice voided." };
+  return { success: t("acctSales.invoice.success.voided") };
 }

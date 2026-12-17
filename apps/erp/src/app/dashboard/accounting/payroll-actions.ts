@@ -10,6 +10,7 @@ import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { calculatePph21MonthlyCents, type PtkpStatus } from "@/lib/pph21";
+import { getServerI18n } from "@/lib/lang-server";
 
 const PPH21_PAYABLE_CODE = "2104"; // Income Tax Payable — Art. 21 (Employee)
 
@@ -33,6 +34,13 @@ export type PayrollFormState = { error?: string; success?: string } | undefined;
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
+}
+
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -59,25 +67,26 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 // ---------- Employees ----------
 
 export async function createEmployeeAction(_prevState: PayrollFormState, formData: FormData): Promise<PayrollFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const position = String(formData.get("position") ?? "").trim();
-  if (!name) return { error: "Employee name is required." };
+  if (!name) return { error: t("acctOps.payroll.error.nameRequired") };
 
   const baseSalaryCents = parseAmountToCents(String(formData.get("baseSalary") ?? ""));
-  if (baseSalaryCents === null || baseSalaryCents < 0) return { error: "Enter a valid base salary." };
+  if (baseSalaryCents === null || baseSalaryCents < 0) return { error: t("acctOps.payroll.error.invalidBaseSalary") };
 
   const npwp = String(formData.get("npwp") ?? "").trim();
   const ptkpStatus = String(formData.get("ptkpStatus") ?? "TK0").trim() as PtkpStatus;
   const validPtkp: PtkpStatus[] = ["TK0", "TK1", "TK2", "TK3", "K0", "K1", "K2", "K3"];
-  if (!validPtkp.includes(ptkpStatus)) return { error: "Choose a valid PTKP status." };
+  if (!validPtkp.includes(ptkpStatus)) return { error: t("acctOps.payroll.error.invalidPtkp") };
 
   await db.transaction(async (tx) => {
     await tx.insert(employees).values({
@@ -93,22 +102,23 @@ export async function createEmployeeAction(_prevState: PayrollFormState, formDat
   });
 
   revalidateAccounting();
-  return { success: "Employee added." };
+  return { success: t("acctOps.payroll.success.employeeAdded") };
 }
 
 export async function toggleEmployeeActiveAction(_prevState: PayrollFormState, formData: FormData): Promise<PayrollFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const employeeId = Number(formData.get("employeeId"));
-  if (!Number.isInteger(employeeId)) return { error: "Invalid request." };
+  if (!Number.isInteger(employeeId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [employee] = await db.select().from(employees).where(and(eq(employees.id, employeeId), eq(employees.companyId, companyId))).limit(1);
-  if (!employee) return { error: "Employee not found." };
+  if (!employee) return { error: t("acctOps.payroll.error.employeeNotFound") };
   const nextActive = !employee.isActive;
 
   await db.transaction(async (tx) => {
@@ -127,21 +137,22 @@ export async function toggleEmployeeActiveAction(_prevState: PayrollFormState, f
 // ---------- Pay runs ----------
 
 export async function createPayRunAction(_prevState: PayrollFormState, formData: FormData): Promise<PayrollFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: creating a pay run requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.payroll.error.forbiddenCreateRun", { role: roleLabel(session.user.role) }) };
   }
 
   const periodLabel = String(formData.get("periodLabel") ?? "").trim();
   const payDate = String(formData.get("payDate") ?? "");
-  if (!periodLabel) return { error: "Period label is required (e.g. \"September 2026\")." };
-  if (!payDate) return { error: "Pay date is required." };
+  if (!periodLabel) return { error: t("acctOps.payroll.error.periodRequired") };
+  if (!payDate) return { error: t("acctOps.payroll.error.payDateRequired") };
 
   const employeeIdsRaw = formData.getAll("rowEmployeeId").map(String);
   const grossRaw = formData.getAll("rowGross").map(String);
@@ -158,22 +169,22 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
     if (!rawEmployeeId) continue; // an unselected row — skip silently
 
     const employeeId = Number(rawEmployeeId);
-    if (!Number.isInteger(employeeId)) return { error: `Row ${i + 1}: invalid employee.` };
+    if (!Number.isInteger(employeeId)) return { error: t("acctOps.payroll.error.rowEmployee", { row: i + 1 }) };
 
     const grossCents = parseAmountToCents(grossRaw[i] ?? "");
-    if (grossCents === null || grossCents <= 0) return { error: `Row ${i + 1}: enter a valid gross pay.` };
+    if (grossCents === null || grossCents <= 0) return { error: t("acctOps.payroll.error.rowGross", { row: i + 1 }) };
 
     const deductionsInput = (deductionsRaw[i] ?? "").trim();
     const deductionsCents = deductionsInput ? parseAmountToCents(deductionsInput) : 0;
-    if (deductionsCents === null || deductionsCents < 0) return { error: `Row ${i + 1}: enter a valid deductions amount.` };
-    if (deductionsCents >= grossCents) return { error: `Row ${i + 1}: deductions can't be greater than or equal to gross pay.` };
+    if (deductionsCents === null || deductionsCents < 0) return { error: t("acctOps.payroll.error.rowDeductions", { row: i + 1 }) };
+    if (deductionsCents >= grossCents) return { error: t("acctOps.payroll.error.rowDeductionsTooHigh", { row: i + 1 }) };
 
     rows.push({ employeeId, grossCents, deductionsCents, notes: notesRaw[i]?.trim() || null });
   }
-  if (rows.length === 0) return { error: "Add at least one employee to this pay run." };
+  if (rows.length === 0) return { error: t("acctOps.payroll.error.noEmployees") };
 
   const duplicateIds = rows.map((r) => r.employeeId).filter((id, i, arr) => arr.indexOf(id) !== i);
-  if (duplicateIds.length > 0) return { error: "The same employee appears more than once in this pay run." };
+  if (duplicateIds.length > 0) return { error: t("acctOps.payroll.error.duplicateEmployee") };
 
   const employeeIds = rows.map((r) => r.employeeId);
   const employeeRows = await db
@@ -182,7 +193,7 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
     .where(and(eq(employees.companyId, companyId), inArray(employees.id, employeeIds)));
   const employeeById = new Map(employeeRows.map((e) => [e.id, e]));
   for (const r of rows) {
-    if (!employeeById.has(r.employeeId)) return { error: "One of the selected employees wasn't found." };
+    if (!employeeById.has(r.employeeId)) return { error: t("acctOps.payroll.error.employeeMissing") };
   }
 
   const fullRows = rows.map((r) => {
@@ -193,7 +204,7 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
     return { ...r, pph21Cents, netCents: r.grossCents - r.deductionsCents - pph21Cents };
   });
   if (fullRows.some((r) => r.netCents < 0)) {
-    return { error: "PPh 21 + deductions exceed gross pay on one or more rows — check the amounts entered." };
+    return { error: t("acctOps.payroll.error.netNegative") };
   }
 
   const totalGrossCents = fullRows.reduce((sum, r) => sum + r.grossCents, 0);
@@ -204,15 +215,15 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
   const deductionsAccountIdRaw = String(formData.get("deductionsAccountId") ?? "").trim();
   let deductionsAccountId: number | null = null;
   if (totalDeductionsCents > 0) {
-    if (!deductionsAccountIdRaw) return { error: "Choose which liability account the deductions are payable to." };
+    if (!deductionsAccountIdRaw) return { error: t("acctOps.payroll.error.deductionsAccountRequired") };
     deductionsAccountId = Number(deductionsAccountIdRaw);
-    if (!Number.isInteger(deductionsAccountId)) return { error: "Choose a valid deductions account." };
+    if (!Number.isInteger(deductionsAccountId)) return { error: t("acctOps.payroll.error.deductionsAccountInvalid") };
   }
 
   const expenseAccount = await findAccountByCode(companyId, SALARY_EXPENSE_CODE);
-  if (!expenseAccount) return { error: `No "Salaries & Wages Expense" account found (code ${SALARY_EXPENSE_CODE}).` };
+  if (!expenseAccount) return { error: t("acctOps.payroll.error.noSalaryExpenseAccount") };
   const payableAccount = await findAccountByCode(companyId, SALARIES_PAYABLE_CODE);
-  if (!payableAccount) return { error: `No salaries-payable account found (code ${SALARIES_PAYABLE_CODE}).` };
+  if (!payableAccount) return { error: t("acctOps.payroll.error.noSalariesPayableAccount") };
 
   if (deductionsAccountId !== null) {
     const [account] = await db
@@ -220,13 +231,13 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
       .from(chartOfAccounts)
       .where(and(eq(chartOfAccounts.id, deductionsAccountId), eq(chartOfAccounts.companyId, companyId)))
       .limit(1);
-    if (!account) return { error: "Deductions account not found." };
+    if (!account) return { error: t("acctOps.payroll.error.deductionsAccountNotFound") };
   }
 
   let pph21Account: Awaited<ReturnType<typeof findAccountByCode>> = null;
   if (totalPph21Cents > 0) {
     pph21Account = await findAccountByCode(companyId, PPH21_PAYABLE_CODE);
-    if (!pph21Account) return { error: `No "Income Tax Payable — Art. 21" account found (code ${PPH21_PAYABLE_CODE}).` };
+    if (!pph21Account) return { error: t("acctOps.payroll.error.noPph21Account") };
   }
 
   const journalLines = [
@@ -287,40 +298,41 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
         detail: `${periodLabel}: ${rows.length} employee(s), ${formatCents(totalNetCents)} net.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not create this pay run." };
+  } catch {
+    return { error: t("acctOps.payroll.error.createRun") };
   }
 
   revalidateAccounting();
-  return { success: "Pay run created." };
+  return { success: t("acctOps.payroll.success.payRunCreated") };
 }
 
 export async function recordPayRunPaymentAction(_prevState: PayrollFormState, formData: FormData): Promise<PayrollFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: recording a pay run payment requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.payroll.error.forbiddenPayment", { role: roleLabel(session.user.role) }) };
   }
 
   const payRunId = Number(formData.get("payRunId"));
   const paymentDate = String(formData.get("paymentDate") ?? "");
   const paidFromAccountId = Number(formData.get("paidFromAccountId"));
-  if (!Number.isInteger(payRunId)) return { error: "Invalid request." };
-  if (!paymentDate) return { error: "Payment date is required." };
-  if (!Number.isInteger(paidFromAccountId)) return { error: "Choose which account this was paid from." };
+  if (!Number.isInteger(payRunId)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!paymentDate) return { error: t("acctOps.error.paymentDateRequired") };
+  if (!Number.isInteger(paidFromAccountId)) return { error: t("acctOps.error.choosePaidFrom") };
 
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
+  if (amountCents === null || amountCents <= 0) return { error: t("acctOps.error.validPositiveAmount") };
 
   const [payRun] = await db.select().from(payRuns).where(and(eq(payRuns.id, payRunId), eq(payRuns.companyId, companyId))).limit(1);
-  if (!payRun) return { error: "Pay run not found." };
-  if (payRun.status === "Voided") return { error: "This pay run was voided." };
-  if (payRun.status === "Paid") return { error: "This pay run is already fully paid." };
+  if (!payRun) return { error: t("acctOps.payroll.error.payRunNotFound") };
+  if (payRun.status === "Voided") return { error: t("acctOps.payroll.error.runVoided") };
+  if (payRun.status === "Paid") return { error: t("acctOps.payroll.error.runPaid") };
 
   const [{ paidSoFar }] = await db
     .select({ paidSoFar: sql<string>`COALESCE(SUM(${payRunPayments.amountCents}), 0)` })
@@ -328,7 +340,7 @@ export async function recordPayRunPaymentAction(_prevState: PayrollFormState, fo
     .where(eq(payRunPayments.payRunId, payRunId));
   const remainingCents = payRun.totalNetCents - Number(paidSoFar);
   if (amountCents > remainingCents) {
-    return { error: `That's more than the remaining balance of ${formatCents(remainingCents)}.` };
+    return { error: t("acctOps.error.exceedsRemaining", { amount: formatCents(remainingCents) }) };
   }
 
   const [paidFromAccount] = await db
@@ -336,10 +348,10 @@ export async function recordPayRunPaymentAction(_prevState: PayrollFormState, fo
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, paidFromAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!paidFromAccount) return { error: "Paid-from account not found." };
+  if (!paidFromAccount) return { error: t("acctOps.error.paidFromAccountNotFound") };
 
   const payableAccount = await findAccountByCode(companyId, SALARIES_PAYABLE_CODE);
-  if (!payableAccount) return { error: `No salaries-payable account found (code ${SALARIES_PAYABLE_CODE}).` };
+  if (!payableAccount) return { error: t("acctOps.payroll.error.noSalariesPayableAccount") };
 
   try {
     await db.transaction(async (tx) => {
@@ -376,39 +388,40 @@ export async function recordPayRunPaymentAction(_prevState: PayrollFormState, fo
         detail: `${payRun.periodLabel}: ${formatCents(amountCents)} paid, now ${newStatus}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not record this payment." };
+  } catch {
+    return { error: t("acctOps.payroll.error.recordPayment") };
   }
 
   revalidateAccounting();
-  return { success: "Payment recorded." };
+  return { success: t("acctOps.common.paymentRecorded") };
 }
 
 export async function voidPayRunAction(_prevState: PayrollFormState, formData: FormData): Promise<PayrollFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: voiding a pay run requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.payroll.error.forbiddenVoid", { role: roleLabel(session.user.role) }) };
   }
 
   const payRunId = Number(formData.get("payRunId"));
-  if (!Number.isInteger(payRunId)) return { error: "Invalid request." };
+  if (!Number.isInteger(payRunId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [payRun] = await db.select().from(payRuns).where(and(eq(payRuns.id, payRunId), eq(payRuns.companyId, companyId))).limit(1);
-  if (!payRun) return { error: "Pay run not found." };
-  if (payRun.status === "Voided") return { error: "This pay run is already voided." };
+  if (!payRun) return { error: t("acctOps.payroll.error.payRunNotFound") };
+  if (payRun.status === "Voided") return { error: t("acctOps.payroll.error.runAlreadyVoided") };
 
   const [{ paymentCount }] = await db
     .select({ paymentCount: sql<string>`COUNT(*)` })
     .from(payRunPayments)
     .where(eq(payRunPayments.payRunId, payRunId));
   if (Number(paymentCount) > 0) {
-    return { error: "This pay run has payments recorded — void those first." };
+    return { error: t("acctOps.payroll.error.runHasPayments") };
   }
 
   try {
@@ -427,10 +440,10 @@ export async function voidPayRunAction(_prevState: PayrollFormState, formData: F
         detail: payRun.periodLabel,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not void this pay run." };
+  } catch {
+    return { error: t("acctOps.payroll.error.voidRun") };
   }
 
   revalidateAccounting();
-  return { success: "Pay run voided." };
+  return { success: t("acctOps.payroll.success.payRunVoided") };
 }

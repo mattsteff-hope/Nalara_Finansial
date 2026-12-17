@@ -58,10 +58,12 @@ import {
   warehouses,
 } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
+import { translate } from "@nalara/i18n/messages";
 import type { AccountType } from "@nalara/accounting-core";
 import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { loadFinancialStatements } from "@/lib/financial-statements";
 import { loadSakEmkmNotesText } from "@/lib/sak-emkm-pdf-data";
+import { getServerI18n } from "@/lib/lang-server";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { AccountingWorkspace } from "./accounting-workspace";
@@ -109,6 +111,7 @@ export default async function AccountingPage({
   const { fy } = await searchParams;
   const session = await requireSession();
   const { companyId } = session.user;
+  const { lang, t } = await getServerI18n();
   const fiscalYear = fy && /^\d{4}$/.test(fy) ? fy : String(new Date().getFullYear());
 
   const allAccounts = companyId
@@ -120,6 +123,8 @@ export default async function AccountingPage({
     : [];
   const accounts = allAccounts.filter((a) => a.isActive);
   const accountById = new Map(allAccounts.map((a) => [a.id, a]));
+  const localizedAccountName = (account: { nameEn: string; nameId: string }) =>
+    lang === "id" ? account.nameId : account.nameEn;
 
   const accountOptions: AccountOption[] = accounts.map((a) => ({
     id: a.id,
@@ -161,7 +166,8 @@ export default async function AccountingPage({
       return {
         coaAccountId: l.coaAccountId,
         code: account?.code ?? "?",
-        nameEn: account?.nameEn ?? "Unknown account",
+        nameEn: account?.nameEn ?? translate("en", "acctCore.fallback.unknownAccount"),
+        nameId: account?.nameId ?? translate("id", "acctCore.fallback.unknownAccount"),
         debitCents: l.debitCents,
         creditCents: l.creditCents,
         memo: l.memo,
@@ -273,9 +279,9 @@ export default async function AccountingPage({
       unit: i.unit,
       isActive: i.isActive,
       inventoryAccountCode: invAccount?.code ?? "?",
-      inventoryAccountName: invAccount?.nameEn ?? "Unknown account",
+      inventoryAccountName: invAccount ? localizedAccountName(invAccount) : t("acctCore.fallback.unknownAccount"),
       cogsAccountCode: cogsAccount?.code ?? "?",
-      cogsAccountName: cogsAccount?.nameEn ?? "Unknown account",
+      cogsAccountName: cogsAccount ? localizedAccountName(cogsAccount) : t("acctCore.fallback.unknownAccount"),
     };
   });
 
@@ -291,10 +297,10 @@ export default async function AccountingPage({
       return {
         itemId: s.itemId,
         itemSku: item?.sku ?? "?",
-        itemName: item?.name ?? "Unknown item",
+        itemName: item?.name ?? t("acctCore.fallback.unknownItem"),
         unit: item?.unit ?? "pcs",
         warehouseId: s.warehouseId,
-        warehouseName: warehouse?.name ?? "Unknown warehouse",
+        warehouseName: warehouse?.name ?? t("acctCore.fallback.unknownWarehouse"),
         quantityOnHand: s.quantityOnHand,
         averageCostCents: s.averageCostCents,
       };
@@ -315,7 +321,7 @@ export default async function AccountingPage({
       id: m.id,
       createdAt: m.createdAt.toISOString(),
       itemSku: item?.sku ?? "?",
-      warehouseName: warehouse?.name ?? "Unknown warehouse",
+      warehouseName: warehouse?.name ?? t("acctCore.fallback.unknownWarehouse"),
       movementType: m.movementType,
       quantity: m.quantity,
       unitCostCents: m.unitCostCents,
@@ -393,7 +399,9 @@ export default async function AccountingPage({
       return {
         id: d.id,
         invoiceNumber: invoice?.invoiceNumber ?? "?",
-        customerName: invoice ? customerById.get(invoice.customerId)?.name ?? "Unknown customer" : "Unknown customer",
+        customerName: invoice
+          ? (customerById.get(invoice.customerId)?.name ?? t("acctCore.fallback.unknownCustomer"))
+          : t("acctCore.fallback.unknownCustomer"),
         status: d.status,
         transactionCode: d.transactionCode,
         fakturNumber: d.fakturNumber,
@@ -407,7 +415,7 @@ export default async function AccountingPage({
   const invoiceRows: InvoiceRow[] = invoicesRaw.map((inv) => ({
     id: inv.id,
     invoiceNumber: inv.invoiceNumber,
-    customerName: customerById.get(inv.customerId)?.name ?? "Unknown customer",
+    customerName: customerById.get(inv.customerId)?.name ?? t("acctCore.fallback.unknownCustomer"),
     customerEmail: customerById.get(inv.customerId)?.email ?? null,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
@@ -451,7 +459,14 @@ export default async function AccountingPage({
         unitPriceCents: l.unitPriceCents,
         amountCents: l.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: item ? `${account?.nameEn ?? "Revenue"} (item: ${item.sku})` : account?.nameEn ?? "Unknown account",
+        accountName: item
+          ? t("acctCore.line.accountWithItem", {
+              account: account ? localizedAccountName(account) : t("accountType.Revenue"),
+              sku: item.sku,
+            })
+          : account
+            ? localizedAccountName(account)
+            : t("acctCore.fallback.unknownAccount"),
       };
     }),
     payments: (invoicePaymentsByInvoice.get(inv.id) ?? []).map((p) => {
@@ -461,7 +476,7 @@ export default async function AccountingPage({
         paymentDate: p.paymentDate,
         amountCents: p.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: account?.nameEn ?? "Unknown account",
+        accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -496,7 +511,7 @@ export default async function AccountingPage({
   const billRows: BillRow[] = billsRaw.map((bill) => ({
     id: bill.id,
     billNumber: bill.billNumber,
-    vendorName: vendorById.get(bill.vendorId)?.name ?? "Unknown vendor",
+    vendorName: vendorById.get(bill.vendorId)?.name ?? t("acctCore.fallback.unknownVendor"),
     vendorEmail: vendorById.get(bill.vendorId)?.email ?? null,
     billDate: bill.billDate,
     dueDate: bill.dueDate,
@@ -522,7 +537,12 @@ export default async function AccountingPage({
           unitPriceCents: l.unitPriceCents,
           amountCents: l.amountCents,
           accountCode: invAccount?.code ?? "?",
-          accountName: item ? `${invAccount?.nameEn ?? "Inventory"} (item: ${item.sku})` : "Unknown item",
+          accountName: item
+            ? t("acctCore.line.accountWithItem", {
+                account: invAccount ? localizedAccountName(invAccount) : t("acctCore.fallback.inventoryAccount"),
+                sku: item.sku,
+              })
+            : t("acctCore.fallback.unknownItem"),
         };
       }
       const account = l.expenseAccountId ? accountById.get(l.expenseAccountId) : undefined;
@@ -532,7 +552,7 @@ export default async function AccountingPage({
         unitPriceCents: l.unitPriceCents,
         amountCents: l.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: account?.nameEn ?? "Unknown account",
+        accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       };
     }),
     payments: (billPaymentsByBill.get(bill.id) ?? []).map((p) => {
@@ -542,7 +562,7 @@ export default async function AccountingPage({
         paymentDate: p.paymentDate,
         amountCents: p.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: account?.nameEn ?? "Unknown account",
+        accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -602,7 +622,7 @@ export default async function AccountingPage({
     return {
       id: h.id,
       accountCode: account?.code ?? "?",
-      accountName: account?.nameEn ?? "Unknown account",
+      accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       statementDate: h.statementDate,
       statementEndingBalanceCents: h.statementEndingBalanceCents,
       clearedCount: h.clearedCount,
@@ -664,11 +684,17 @@ export default async function AccountingPage({
       id: a.id,
       name: a.name,
       assetAccountCode: assetAccount?.code ?? "?",
-      assetAccountName: assetAccount?.nameEn ?? "Unknown account",
+      assetAccountName: assetAccount
+        ? localizedAccountName(assetAccount)
+        : t("acctCore.fallback.unknownAccount"),
       accumulatedDepreciationAccountCode: accumAccount?.code ?? "?",
-      accumulatedDepreciationAccountName: accumAccount?.nameEn ?? "Unknown account",
+      accumulatedDepreciationAccountName: accumAccount
+        ? localizedAccountName(accumAccount)
+        : t("acctCore.fallback.unknownAccount"),
       depreciationExpenseAccountCode: expenseAccount?.code ?? "?",
-      depreciationExpenseAccountName: expenseAccount?.nameEn ?? "Unknown account",
+      depreciationExpenseAccountName: expenseAccount
+        ? localizedAccountName(expenseAccount)
+        : t("acctCore.fallback.unknownAccount"),
       acquisitionDate: a.acquisitionDate,
       acquisitionCostCents: a.acquisitionCostCents,
       usefulLifeMonths: a.usefulLifeMonths,
@@ -726,7 +752,7 @@ export default async function AccountingPage({
     totalNetCents: pr.totalNetCents,
     status: pr.status,
     payslips: (payslipsByRun.get(pr.id) ?? []).map((p) => ({
-      employeeName: employeeById2.get(p.employeeId)?.name ?? "Unknown employee",
+      employeeName: employeeById2.get(p.employeeId)?.name ?? t("acctCore.fallback.unknownEmployee"),
       grossCents: p.grossCents,
       deductionsCents: p.deductionsCents,
       pph21Cents: p.pph21Cents,
@@ -740,7 +766,7 @@ export default async function AccountingPage({
         paymentDate: p.paymentDate,
         amountCents: p.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: account?.nameEn ?? "Unknown account",
+        accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -782,7 +808,11 @@ export default async function AccountingPage({
     const start = d.toISOString().slice(0, 10);
     const endDate = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
     const end = endDate.toISOString().slice(0, 10);
-    const label = d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+    const label = d.toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
     return { start, end, label };
   }
   const month0 = monthBounds(0);
@@ -791,12 +821,12 @@ export default async function AccountingPage({
   const month3 = monthBounds(3);
 
   const buckets: { key: string; label: string; inflowCents: number; outflowCents: number }[] = [
-    { key: "overdue", label: "Overdue", inflowCents: 0, outflowCents: 0 },
+    { key: "overdue", label: t("acctCore.cashflow.overdue"), inflowCents: 0, outflowCents: 0 },
     { key: "month0", label: month0.label, inflowCents: 0, outflowCents: 0 },
     { key: "month1", label: month1.label, inflowCents: 0, outflowCents: 0 },
     { key: "month2", label: month2.label, inflowCents: 0, outflowCents: 0 },
     { key: "month3", label: month3.label, inflowCents: 0, outflowCents: 0 },
-    { key: "beyond", label: "Beyond", inflowCents: 0, outflowCents: 0 },
+    { key: "beyond", label: t("acctCore.cashflow.beyond"), inflowCents: 0, outflowCents: 0 },
   ];
   function bucketForDate(dueDate: string) {
     if (dueDate < todayStr) return buckets[0];
@@ -856,7 +886,7 @@ export default async function AccountingPage({
   const quoteRows: QuoteRow[] = quotesRaw.map((q) => ({
     id: q.id,
     quoteNumber: q.quoteNumber,
-    customerName: customerById.get(q.customerId)?.name ?? "Unknown customer",
+    customerName: customerById.get(q.customerId)?.name ?? t("acctCore.fallback.unknownCustomer"),
     issueDate: q.issueDate,
     expiryDate: q.expiryDate,
     memo: q.memo,
@@ -876,7 +906,14 @@ export default async function AccountingPage({
         unitPriceCents: l.unitPriceCents,
         amountCents: l.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: item ? `${account?.nameEn ?? "Revenue"} (item: ${item.sku})` : (account?.nameEn ?? "Unknown account"),
+        accountName: item
+          ? t("acctCore.line.accountWithItem", {
+              account: account ? localizedAccountName(account) : t("accountType.Revenue"),
+              sku: item.sku,
+            })
+          : account
+            ? localizedAccountName(account)
+            : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -904,7 +941,7 @@ export default async function AccountingPage({
   const recurringInvoiceRows: RecurringInvoiceRow[] = recurringInvoicesRaw.map((r) => ({
     id: r.id,
     templateName: r.templateName,
-    customerName: customerById.get(r.customerId)?.name ?? "Unknown customer",
+    customerName: customerById.get(r.customerId)?.name ?? t("acctCore.fallback.unknownCustomer"),
     frequency: r.frequency,
     nextRunDate: r.nextRunDate,
     endDate: r.endDate,
@@ -913,7 +950,7 @@ export default async function AccountingPage({
     runsCount: riRunCountById.get(r.id) ?? 0,
     lines: (riLinesByTemplate.get(r.id) ?? []).map((l) => {
       const account = accountById.get(l.revenueAccountId);
-      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
   }));
 
@@ -939,7 +976,7 @@ export default async function AccountingPage({
   const recurringBillRows: RecurringBillRow[] = recurringBillsRaw.map((r) => ({
     id: r.id,
     templateName: r.templateName,
-    vendorName: vendorById.get(r.vendorId)?.name ?? "Unknown vendor",
+    vendorName: vendorById.get(r.vendorId)?.name ?? t("acctCore.fallback.unknownVendor"),
     frequency: r.frequency,
     nextRunDate: r.nextRunDate,
     endDate: r.endDate,
@@ -948,7 +985,7 @@ export default async function AccountingPage({
     runsCount: rbRunCountById.get(r.id) ?? 0,
     lines: (rbLinesByTemplate.get(r.id) ?? []).map((l) => {
       const account = accountById.get(l.expenseAccountId);
-      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
   }));
 
@@ -982,7 +1019,7 @@ export default async function AccountingPage({
     id: cn.id,
     creditNoteNumber: cn.creditNoteNumber,
     customerId: cn.customerId,
-    customerName: customerById.get(cn.customerId)?.name ?? "Unknown customer",
+    customerName: customerById.get(cn.customerId)?.name ?? t("acctCore.fallback.unknownCustomer"),
     issueDate: cn.issueDate,
     memo: cn.memo,
     relatedInvoiceNumber: cn.relatedInvoiceId ? (invoiceById.get(cn.relatedInvoiceId)?.invoiceNumber ?? null) : null,
@@ -992,17 +1029,17 @@ export default async function AccountingPage({
     status: cn.status,
     lines: (cnLinesByNote.get(cn.id) ?? []).map((l) => {
       const account = accountById.get(l.revenueAccountId);
-      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, amountCents: l.amountCents, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { description: l.description, quantity: l.quantity, unitPriceCents: l.unitPriceCents, amountCents: l.amountCents, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
     applications: (cnApplicationsByNote.get(cn.id) ?? []).map((a) => ({
       id: a.id,
-      invoiceNumber: invoiceById.get(a.invoiceId)?.invoiceNumber ?? "Unknown invoice",
+      invoiceNumber: invoiceById.get(a.invoiceId)?.invoiceNumber ?? t("acctCore.fallback.unknownInvoice"),
       amountCents: a.amountCents,
       appliedDate: a.appliedDate,
     })),
     refunds: (cnRefundsByNote.get(cn.id) ?? []).map((r) => {
       const account = accountById.get(r.paidFromAccountId);
-      return { id: r.id, amountCents: r.amountCents, refundDate: r.refundDate, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { id: r.id, amountCents: r.amountCents, refundDate: r.refundDate, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
   }));
 
@@ -1037,7 +1074,7 @@ export default async function AccountingPage({
   const purchaseOrderRows: PurchaseOrderRow[] = purchaseOrdersRaw.map((po) => ({
     id: po.id,
     poNumber: po.poNumber,
-    vendorName: vendorById.get(po.vendorId)?.name ?? "Unknown vendor",
+    vendorName: vendorById.get(po.vendorId)?.name ?? t("acctCore.fallback.unknownVendor"),
     issueDate: po.issueDate,
     expectedDate: po.expectedDate,
     memo: po.memo,
@@ -1057,7 +1094,12 @@ export default async function AccountingPage({
           quantity: l.quantity,
           unitPriceCents: l.unitPriceCents,
           amountCents: l.amountCents,
-          accountLabel: item ? `${invAccount?.nameEn ?? "Inventory"} (item: ${item.sku})` : "Unknown item",
+          accountLabel: item
+            ? t("acctCore.line.accountWithItem", {
+                account: invAccount ? localizedAccountName(invAccount) : t("acctCore.fallback.inventoryAccount"),
+                sku: item.sku,
+              })
+            : t("acctCore.fallback.unknownItem"),
         };
       }
       const account = l.expenseAccountId ? accountById.get(l.expenseAccountId) : undefined;
@@ -1066,7 +1108,9 @@ export default async function AccountingPage({
         quantity: l.quantity,
         unitPriceCents: l.unitPriceCents,
         amountCents: l.amountCents,
-        accountLabel: account ? `${account.code} ${account.nameEn}` : "Unknown account",
+        accountLabel: account
+          ? `${account.code} ${localizedAccountName(account)}`
+          : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -1095,7 +1139,7 @@ export default async function AccountingPage({
   const expenseClaimRows: ExpenseClaimRow[] = expenseClaimsRaw.map((c) => ({
     id: c.id,
     claimNumber: c.claimNumber,
-    employeeName: employeeById2.get(c.employeeId)?.name ?? "Unknown employee",
+    employeeName: employeeById2.get(c.employeeId)?.name ?? t("acctCore.fallback.unknownEmployee"),
     employeeEmail: employeeById2.get(c.employeeId)?.email ?? null,
     claimDate: c.claimDate,
     memo: c.memo,
@@ -1103,11 +1147,11 @@ export default async function AccountingPage({
     status: c.status,
     lines: (ecLinesByClaim.get(c.id) ?? []).map((l) => {
       const account = accountById.get(l.expenseAccountId);
-      return { description: l.description, amountCents: l.amountCents, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { description: l.description, amountCents: l.amountCents, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
     reimbursements: (ecReimbursementsByClaim.get(c.id) ?? []).map((r) => {
       const account = accountById.get(r.paidFromAccountId);
-      return { id: r.id, paymentDate: r.paymentDate, amountCents: r.amountCents, accountCode: account?.code ?? "?", accountName: account?.nameEn ?? "Unknown account" };
+      return { id: r.id, paymentDate: r.paymentDate, amountCents: r.amountCents, accountCode: account?.code ?? "?", accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount") };
     }),
   }));
 
@@ -1178,7 +1222,7 @@ export default async function AccountingPage({
         paymentDate: p.paymentDate,
         amountCents: p.amountCents,
         accountCode: account?.code ?? "?",
-        accountName: account?.nameEn ?? "Unknown account",
+        accountName: account ? localizedAccountName(account) : t("acctCore.fallback.unknownAccount"),
       };
     }),
   }));
@@ -1272,11 +1316,11 @@ export default async function AccountingPage({
 
       {accounts.length === 0 ? (
         <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">
-          Set up your Chart of Accounts on{" "}
+          {t("acctCore.page.chartSetupPrefix")}
           <Link href="/dashboard/annual-budget" className="text-primary underline">
-            Company Budget Level
-          </Link>{" "}
-          before posting journal entries.
+            {t("acctCore.companyBudgetLevel")}
+          </Link>
+          {t("acctCore.page.chartSetupSuffix")}
         </p>
       ) : (
         <AccountingWorkspace

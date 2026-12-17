@@ -10,6 +10,7 @@ import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { getMarketplaceConnector, MARKETPLACE_LABELS, type MarketplaceName, type MarketplaceProviderName } from "@/lib/marketplace-connector";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Marketplace settlement sync (Tier 2) — Shopee, Tokopedia, TikTok Shop.
@@ -32,6 +33,13 @@ function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
 }
 
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
+}
+
 async function requireCompanyId() {
   const session = await requireAccountingWrite();
   const companyId = session.user.companyId;
@@ -44,28 +52,29 @@ function revalidateAccounting() {
 }
 
 export async function saveMarketplaceConnectorConfigAction(_prevState: MarketplaceFormState, formData: FormData): Promise<MarketplaceFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: changing marketplace connector settings requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.marketplace.error.forbiddenSettings", { role: roleLabel(session.user.role) }) };
   }
 
   const marketplace = String(formData.get("marketplace") ?? "");
-  if (!MARKETPLACES.includes(marketplace as MarketplaceName)) return { error: "Choose a valid marketplace." };
+  if (!MARKETPLACES.includes(marketplace as MarketplaceName)) return { error: t("acctOps.marketplace.error.invalid") };
   const storeName = String(formData.get("storeName") ?? "").trim();
   const revenueAccountId = Number(formData.get("revenueAccountId"));
   const feeExpenseAccountId = Number(formData.get("feeExpenseAccountId"));
   const depositAccountId = Number(formData.get("depositAccountId"));
   const isActive = formData.get("isActive") === "on";
 
-  if (!Number.isInteger(revenueAccountId)) return { error: "Choose a revenue account." };
-  if (!Number.isInteger(feeExpenseAccountId)) return { error: "Choose a platform-fee expense account." };
-  if (!Number.isInteger(depositAccountId)) return { error: "Choose a deposit account." };
+  if (!Number.isInteger(revenueAccountId)) return { error: t("acctOps.error.chooseRevenueAccount") };
+  if (!Number.isInteger(feeExpenseAccountId)) return { error: t("acctOps.error.chooseFeeExpenseAccount") };
+  if (!Number.isInteger(depositAccountId)) return { error: t("acctOps.error.chooseDepositAccount") };
 
   const accountRows = await db
     .select({ id: chartOfAccounts.id })
@@ -73,7 +82,7 @@ export async function saveMarketplaceConnectorConfigAction(_prevState: Marketpla
     .where(eq(chartOfAccounts.companyId, companyId));
   const validIds = new Set(accountRows.map((a) => a.id));
   if (!validIds.has(revenueAccountId) || !validIds.has(feeExpenseAccountId) || !validIds.has(depositAccountId)) {
-    return { error: "One or more accounts weren't found." };
+    return { error: t("acctOps.error.accountsNotFound") };
   }
 
   try {
@@ -92,42 +101,43 @@ export async function saveMarketplaceConnectorConfigAction(_prevState: Marketpla
         detail: `${MARKETPLACE_LABELS[marketplace as MarketplaceName]}: ${isActive ? "active" : "inactive"}`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not save marketplace connector settings." };
+  } catch {
+    return { error: t("acctOps.marketplace.error.save") };
   }
 
   revalidateAccounting();
-  return { success: "Marketplace connector settings saved." };
+  return { success: t("acctOps.marketplace.success.saved") };
 }
 
 export async function pullMarketplaceSettlementsAction(_prevState: MarketplaceFormState, formData: FormData): Promise<MarketplaceFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const marketplace = String(formData.get("marketplace") ?? "");
-  if (!MARKETPLACES.includes(marketplace as MarketplaceName)) return { error: "Invalid request." };
+  if (!MARKETPLACES.includes(marketplace as MarketplaceName)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [config] = await db
     .select()
     .from(marketplaceConnectorConfigs)
     .where(and(eq(marketplaceConnectorConfigs.companyId, companyId), eq(marketplaceConnectorConfigs.marketplace, marketplace)))
     .limit(1);
-  if (!config) return { error: "No connector configured for this marketplace yet — set one up above." };
-  if (!config.isActive) return { error: "This marketplace connector is turned off in Settings." };
+  if (!config) return { error: t("acctOps.marketplace.error.notConfigured") };
+  if (!config.isActive) return { error: t("acctOps.marketplace.error.inactive") };
 
   let connector;
   try {
     connector = getMarketplaceConnector(config.provider as MarketplaceProviderName);
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Marketplace connector not available." };
+  } catch {
+    return { error: t("acctOps.marketplace.error.provider") };
   }
 
   const fetched = await connector.fetchSettlements({ marketplace: marketplace as MarketplaceName, storeName: config.storeName });
-  if (fetched.length === 0) return { success: "No new settlements right now." };
+  if (fetched.length === 0) return { success: t("acctOps.marketplace.success.noNew") };
 
   try {
     await db.transaction(async (tx) => {
@@ -161,43 +171,44 @@ export async function pullMarketplaceSettlementsAction(_prevState: MarketplaceFo
         detail: `${MARKETPLACE_LABELS[marketplace as MarketplaceName]}: ${inserted} new settlement(s).`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not pull settlements." };
+  } catch {
+    return { error: t("acctOps.marketplace.error.pull") };
   }
 
   revalidateAccounting();
-  return { success: "Settlements pulled." };
+  return { success: t("acctOps.marketplace.success.pulled") };
 }
 
 export async function postMarketplaceSettlementAction(_prevState: MarketplaceFormState, formData: FormData): Promise<MarketplaceFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: posting a marketplace settlement requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.marketplace.error.forbiddenPost", { role: roleLabel(session.user.role) }) };
   }
 
   const settlementId = Number(formData.get("settlementId"));
-  if (!Number.isInteger(settlementId)) return { error: "Invalid request." };
+  if (!Number.isInteger(settlementId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [settlement] = await db
     .select()
     .from(marketplaceSettlements)
     .where(and(eq(marketplaceSettlements.id, settlementId), eq(marketplaceSettlements.companyId, companyId)))
     .limit(1);
-  if (!settlement) return { error: "Settlement not found." };
-  if (settlement.status !== "Pending") return { error: `Already ${settlement.status}.` };
+  if (!settlement) return { error: t("acctOps.marketplace.error.settlementNotFound") };
+  if (settlement.status !== "Pending") return { error: t("acctOps.common.alreadyStatus", { status: t(`acctOps.status.${settlement.status}`) }) };
 
   const [config] = await db
     .select()
     .from(marketplaceConnectorConfigs)
     .where(and(eq(marketplaceConnectorConfigs.companyId, companyId), eq(marketplaceConnectorConfigs.marketplace, settlement.marketplace)))
     .limit(1);
-  if (!config) return { error: "Marketplace connector settings not found — configure revenue/fee/deposit accounts first." };
+  if (!config) return { error: t("acctOps.marketplace.error.noConnectorConfig") };
 
   const feeTotalCents = settlement.commissionFeeCents + settlement.otherFeeCents;
 
@@ -229,32 +240,33 @@ export async function postMarketplaceSettlementAction(_prevState: MarketplaceFor
         detail: `${settlement.orderReference}: gross ${formatCents(settlement.grossSalesCents)}, fees ${formatCents(feeTotalCents)}, net ${formatCents(settlement.netPayoutCents)}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not post this settlement." };
+  } catch {
+    return { error: t("acctOps.marketplace.error.post") };
   }
 
   revalidateAccounting();
-  return { success: "Settlement posted." };
+  return { success: t("acctOps.marketplace.success.posted") };
 }
 
 export async function ignoreMarketplaceSettlementAction(_prevState: MarketplaceFormState, formData: FormData): Promise<MarketplaceFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const settlementId = Number(formData.get("settlementId"));
-  if (!Number.isInteger(settlementId)) return { error: "Invalid request." };
+  if (!Number.isInteger(settlementId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [settlement] = await db
     .select()
     .from(marketplaceSettlements)
     .where(and(eq(marketplaceSettlements.id, settlementId), eq(marketplaceSettlements.companyId, companyId)))
     .limit(1);
-  if (!settlement) return { error: "Settlement not found." };
-  if (settlement.status !== "Pending") return { error: `Already ${settlement.status}.` };
+  if (!settlement) return { error: t("acctOps.marketplace.error.settlementNotFound") };
+  if (settlement.status !== "Pending") return { error: t("acctOps.common.alreadyStatus", { status: t(`acctOps.status.${settlement.status}`) }) };
 
   await db.transaction(async (tx) => {
     await tx.update(marketplaceSettlements).set({ status: "Ignored" }).where(eq(marketplaceSettlements.id, settlementId));
@@ -262,5 +274,5 @@ export async function ignoreMarketplaceSettlementAction(_prevState: MarketplaceF
   });
 
   revalidateAccounting();
-  return { success: "Ignored." };
+  return { success: t("acctOps.marketplace.success.ignored") };
 }

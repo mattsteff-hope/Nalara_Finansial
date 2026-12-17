@@ -28,7 +28,12 @@ export default function NewProjectPage() {
           <form action={formAction} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="name">{t("projects.form.name")}</Label>
-              <Input id="name" name="name" placeholder="Regional Fieldwork Study, NTT" required />
+              <Input
+                id="name"
+                name="name"
+                placeholder={t("projectAdmin.projects.form.namePlaceholder")}
+                required
+              />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="periodLabel">{t("projects.form.period")}</Label>

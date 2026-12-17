@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { auth } from "@nalara/auth";
 import { buildSakEmkmPdf } from "@/lib/sak-emkm-pdf";
 import { loadSakEmkmPdfData } from "@/lib/sak-emkm-pdf-data";
+import { getServerI18n } from "@/lib/lang-server";
 
 const FISCAL_YEAR_RE = /^\d{4}$/;
 
@@ -19,18 +20,19 @@ const FISCAL_YEAR_RE = /^\d{4}$/;
  * is scoped to the session's own companyId, never a param.
  */
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/reports/sak-emkm/[fiscalYear]/pdf">) {
+  const { t } = await getServerI18n();
   const { fiscalYear } = await ctx.params;
   if (!FISCAL_YEAR_RE.test(fiscalYear)) {
-    return new Response("Not found", { status: 404 });
+    return new Response(t("errors.notFound"), { status: 404 });
   }
 
   const session = await auth();
   if (!session?.user) {
-    return new Response("Unauthorized", { status: 401 });
+    return new Response(t("errors.unauthorized"), { status: 401 });
   }
   const companyId = session.user.companyId;
   if (!companyId) {
-    return new Response("Your account isn't linked to a company.", { status: 403 });
+    return new Response(t("errors.accountNotLinked"), { status: 403 });
   }
 
   const input = await loadSakEmkmPdfData(companyId, fiscalYear);

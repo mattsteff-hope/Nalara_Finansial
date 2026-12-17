@@ -65,7 +65,7 @@ export function BankFeedPanel({
   configs: BankFeedConfigRow[];
   transactionsByAccount: Record<number, BankFeedTransactionRow[]>;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t, tCount } = useLanguage();
   const canApprove = useCanApprove();
   const [accountId, setAccountId] = useState<string>(bankAccounts[0] ? String(bankAccounts[0].id) : "");
 
@@ -136,10 +136,10 @@ export function BankFeedPanel({
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">Live Bank Feed</h3>
+      <h3 className="font-heading font-semibold">{t("acctOps.bankFeed.title")}</h3>
 
       <div className="flex flex-col gap-1.5 sm:w-64">
-        <Label htmlFor="feedAccount">Account</Label>
+        <Label htmlFor="feedAccount">{t("coa.account")}</Label>
         <Select id="feedAccount" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
           {bankAccounts.map((a) => (
             <option key={a.id} value={a.id}>
@@ -150,38 +150,37 @@ export function BankFeedPanel({
       </div>
 
       <details className="rounded-md border border-border/60 p-3" open={!config}>
-        <summary className="cursor-pointer text-sm font-medium transition-opacity hover:opacity-70">Feed settings for this account</summary>
+        <summary className="cursor-pointer text-sm font-medium transition-opacity hover:opacity-70">{t("acctOps.bankFeed.settingsHeading")}</summary>
         <fieldset disabled={!canApprove} className="mt-3">
           <form action={settingsAction} className="flex flex-col gap-3">
             <input type="hidden" name="coaAccountId" value={accountId} />
             <p className="text-xs text-muted-foreground">
-              Provider-agnostic by design — only the sandbox &quot;Mock&quot; feed is wired up today. Choosing Brick or Moota here doesn&apos;t connect
-              anything yet; it&apos;s a placeholder for when a live aggregator is added.
+              {t("acctOps.bankFeed.providerNote")}
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="feedProvider">Provider</Label>
+                <Label htmlFor="feedProvider">{t("acctOps.common.provider")}</Label>
                 <Select id="feedProvider" name="provider" defaultValue={config?.provider ?? "mock"}>
-                  <option value="mock">Mock (sandbox — works now)</option>
-                  <option value="brick">Brick (not yet connected)</option>
-                  <option value="moota">Moota (not yet connected)</option>
+                  <option value="mock">{t("acctOps.bankFeed.provider.mock")}</option>
+                  <option value="brick">{t("acctOps.bankFeed.provider.brick")}</option>
+                  <option value="moota">{t("acctOps.bankFeed.provider.moota")}</option>
                 </Select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="feedBankName">Bank name</Label>
-                <Input id="feedBankName" name="bankName" defaultValue={config?.bankName ?? ""} placeholder="e.g. BCA" />
+                <Label htmlFor="feedBankName">{t("acctOps.bankFeed.bankName")}</Label>
+                <Input id="feedBankName" name="bankName" defaultValue={config?.bankName ?? ""} placeholder={t("acctOps.bankFeed.bankNamePlaceholder")} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="feedAccountNumber">Account number (masked)</Label>
+                <Label htmlFor="feedAccountNumber">{t("acctOps.bankFeed.accountNumber")}</Label>
                 <Input id="feedAccountNumber" name="accountNumberMasked" defaultValue={config?.accountNumberMasked ?? ""} placeholder="••••1234" />
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="isActive" defaultChecked={config?.isActive ?? true} />
-              Feed active for this account
+              {t("acctOps.bankFeed.active")}
             </label>
             <Button type="submit" size="sm" disabled={settingsPending} className="w-fit">
-              {settingsPending ? "…" : "Save feed settings"}
+              {settingsPending ? "…" : t("acctOps.bankFeed.save")}
             </Button>
             {settingsState?.error && <p className="text-sm text-destructive">{settingsState.error}</p>}
             {settingsState?.success && <p className="text-sm text-status-positive-fg">{settingsState.success}</p>}
@@ -195,24 +194,28 @@ export function BankFeedPanel({
             <form action={pullAction}>
               <input type="hidden" name="coaAccountId" value={accountId} />
               <Button type="submit" variant="outline" size="sm" disabled={pullPending}>
-                {pullPending ? "…" : "Pull feed"}
+                {pullPending ? "…" : t("acctOps.bankFeed.pull")}
               </Button>
             </form>
             <p className="text-xs text-muted-foreground">
-              {config.lastSyncedAt ? `Last synced ${new Date(config.lastSyncedAt).toLocaleString("id-ID")}` : "Never synced yet."}
+              {config.lastSyncedAt
+                        ? t("acctOps.common.lastSynced", {
+                            date: new Date(config.lastSyncedAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"),
+                          })
+                : t("acctOps.common.neverSynced")}
             </p>
           </div>
           {pullState?.error && <p className="text-sm text-destructive">{pullState.error}</p>}
           {pullState?.success && <p className="text-sm text-status-positive-fg">{pullState.success}</p>}
 
           {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No unmatched feed transactions on this account.</p>
+            <p className="text-sm text-muted-foreground">{t("acctOps.bankFeed.empty")}</p>
           ) : (
             <form action={confirmAction} className="flex flex-col gap-3">
               <input type="hidden" name="coaAccountId" value={accountId} />
               <input type="hidden" name="resolutions" value={JSON.stringify(resolutions)} />
               <p className="text-xs text-muted-foreground">
-                {feedTransactions.length} unmatched transaction{feedTransactions.length === 1 ? "" : "s"} on the feed.
+                {tCount("acctOps.bankFeed.unmatched", feedTransactions.length)}
               </p>
               <div className="flex flex-col gap-2">
                 {rows.map((row) => (
@@ -226,15 +229,15 @@ export function BankFeedPanel({
                     <div className="text-right text-sm font-medium">{formatCents(row.amountCents)}</div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Select value={row.action} onChange={(e) => updateRow(row.id, { action: e.target.value as ResolveRow["action"] })} className="w-auto">
-                        <option value="skip">Skip for now</option>
-                        <option value="match">Match existing entry</option>
-                        <option value="new">Create new entry</option>
-                        <option value="ignore">Ignore (not a real transaction)</option>
+                        <option value="skip">{t("acctOps.common.actionSkipForNow")}</option>
+                        <option value="match">{t("acctOps.common.actionMatchExisting")}</option>
+                        <option value="new">{t("acctOps.common.actionCreateNew")}</option>
+                        <option value="ignore">{t("acctOps.common.actionIgnore")}</option>
                       </Select>
                       {row.action === "match" && (
                         <Select value={row.matchedLineId} onChange={(e) => updateRow(row.id, { matchedLineId: e.target.value })} className="w-auto">
                           <option value="" disabled>
-                            Choose transaction…
+                            {t("acctOps.common.chooseTransaction")}
                           </option>
                           {unclearedLines
                             .filter((l) => l.amountCents === row.amountCents)
@@ -248,7 +251,7 @@ export function BankFeedPanel({
                       {row.action === "new" && (
                         <Select value={row.offsetAccountId} onChange={(e) => updateRow(row.id, { offsetAccountId: e.target.value })} className="w-auto">
                           <option value="" disabled>
-                            Offset account…
+                            {t("acctOps.common.offsetAccount")}
                           </option>
                           {offsetAccounts.map((a) => (
                             <option key={a.id} value={a.id}>
@@ -264,10 +267,10 @@ export function BankFeedPanel({
 
               {canApprove ? (
                 <Button type="submit" disabled={confirmPending || resolutions.length === 0} className="w-fit">
-                  {confirmPending ? "…" : "Confirm feed matches"}
+                  {confirmPending ? "…" : t("acctOps.bankFeed.confirm")}
                 </Button>
               ) : (
-                <p className="text-xs text-muted-foreground">Confirming bank feed matches requires Accountant or Client Admin access.</p>
+                <p className="text-xs text-muted-foreground">{t("acctOps.bankFeed.confirmRequires")}</p>
               )}
               {confirmState?.error && <p className="text-sm text-destructive">{confirmState.error}</p>}
               {confirmState?.success && <p className="text-sm text-status-positive-fg">{confirmState.success}</p>}

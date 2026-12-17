@@ -21,12 +21,6 @@ export const BUDGET_HEALTH_COLORS = {
   "over-budget": "var(--status-critical-fg)",
 } as const;
 
-export const BUDGET_HEALTH_LABELS = {
-  "on-track": "On Track",
-  "near-limit": "Near Limit",
-  "over-budget": "Over Budget",
-} as const;
-
 /** Line-item workflow status colours (Approved/Pending/Review/Rejected). */
 export const LINE_STATUS_STYLES: Record<string, { bg: string; fg: string }> = {
   Approved: { bg: "var(--status-positive-bg)", fg: "var(--status-positive-fg)" },

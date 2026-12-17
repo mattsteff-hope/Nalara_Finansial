@@ -10,6 +10,7 @@ import { logAudit } from "@nalara/accounting-core";
 import { DEFAULT_PPN_RATE, postJournalEntry } from "@nalara/accounting-core";
 import { parseAmountToCents } from "@nalara/accounting-core";
 import { addDays, addInterval, RECURRING_DUE_DAYS } from "@/lib/recurring";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Recurring Bills (Phase 18) — the purchase-side mirror of Recurring
@@ -20,6 +21,13 @@ export type RecurringBillFormState = { error?: string; success?: string } | unde
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
+}
+
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -44,11 +52,12 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 }
 
 export async function createRecurringBillAction(_prevState: RecurringBillFormState, formData: FormData): Promise<RecurringBillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const vendorId = Number(formData.get("vendorId"));
@@ -57,13 +66,13 @@ export async function createRecurringBillAction(_prevState: RecurringBillFormSta
   const startDate = String(formData.get("startDate") ?? "");
   const endDateRaw = String(formData.get("endDate") ?? "").trim();
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(vendorId)) return { error: "Choose a vendor." };
-  if (!templateName) return { error: "Give this template a name." };
-  if (!["Weekly", "Monthly", "Quarterly", "Yearly"].includes(frequency)) return { error: "Choose a frequency." };
-  if (!startDate) return { error: "Start date is required." };
+  if (!Number.isInteger(vendorId)) return { error: t("acctOps.error.chooseVendor") };
+  if (!templateName) return { error: t("acctOps.recurring.error.templateName") };
+  if (!["Weekly", "Monthly", "Quarterly", "Yearly"].includes(frequency)) return { error: t("acctOps.error.chooseFrequency") };
+  if (!startDate) return { error: t("acctOps.recurring.error.startDate") };
 
   const [vendor] = await db.select().from(vendors).where(and(eq(vendors.id, vendorId), eq(vendors.companyId, companyId))).limit(1);
-  if (!vendor) return { error: "Vendor not found." };
+  if (!vendor) return { error: t("acctOps.error.vendorNotFound") };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -75,16 +84,16 @@ export async function createRecurringBillAction(_prevState: RecurringBillFormSta
     const description = descriptions[i]?.trim();
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
-    if (!description) return { error: `Line ${i + 1}: enter a description.` };
+    if (!description) return { error: t("acctOps.recurring.error.lineDescription", { line: i + 1 }) };
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: t("acctOps.recurring.error.lineQuantity", { line: i + 1 }) };
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
+    if (unitPriceCents === null || unitPriceCents <= 0) return { error: t("acctOps.recurring.error.lineUnitPrice", { line: i + 1 }) };
     const expenseAccountId = Number(expenseAccountIds[i]);
-    if (!Number.isInteger(expenseAccountId)) return { error: `Line ${i + 1}: choose an expense account.` };
+    if (!Number.isInteger(expenseAccountId)) return { error: t("acctOps.recurring.error.lineExpenseAccount", { line: i + 1 }) };
     lines.push({ description, quantity, unitPriceCents, expenseAccountId });
   }
-  if (lines.length === 0) return { error: "Add at least one line item." };
+  if (lines.length === 0) return { error: t("acctOps.recurring.error.noLines") };
 
   const includePpn = formData.get("includePpn") === "on";
   let ppnRatePercent: number | null = null;
@@ -131,72 +140,79 @@ export async function createRecurringBillAction(_prevState: RecurringBillFormSta
         detail: `${templateName} — ${vendor.name}, ${frequency}, starting ${startDate}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not create this template." };
+  } catch {
+    return { error: t("acctOps.recurring.error.createTemplate") };
   }
 
   revalidateAccounting();
-  return { success: "Recurring bill template saved." };
+  return { success: t("acctOps.recurring.success.billSaved") };
 }
 
 async function setRecurringBillStatus(companyId: number, session: Awaited<ReturnType<typeof requireSession>>, recurringBillId: number, allowedFrom: string[], newStatus: string) {
+  const { t } = await getServerI18n();
   const [template] = await db.select().from(recurringBills).where(and(eq(recurringBills.id, recurringBillId), eq(recurringBills.companyId, companyId))).limit(1);
-  if (!template) return { error: "Template not found." };
-  if (!allowedFrom.includes(template.status)) return { error: `This template is already ${template.status.toLowerCase()}.` };
+  if (!template) return { error: t("acctOps.error.templateNotFound") };
+  if (!allowedFrom.includes(template.status)) {
+    return { error: t("acctOps.recurring.error.alreadyStatus", { status: t(`acctOps.status.${template.status}`).toLowerCase() }) };
+  }
   await db.transaction(async (tx) => {
     await tx.update(recurringBills).set({ status: newStatus }).where(eq(recurringBills.id, recurringBillId));
     await logAudit(tx, { companyId, userName: actorName(session), action: `Recurring bill ${newStatus.toLowerCase()}`, detail: template.templateName });
   });
   revalidateAccounting();
-  return { success: `Template ${newStatus.toLowerCase()}.` };
+  return { success: t("acctOps.recurring.success.status", { status: t(`acctOps.status.${newStatus}`).toLowerCase() }) };
 }
 
 export async function pauseRecurringBillAction(_prevState: RecurringBillFormState, formData: FormData): Promise<RecurringBillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
   const id = Number(formData.get("recurringBillId"));
-  if (!Number.isInteger(id)) return { error: "Invalid request." };
+  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
   return setRecurringBillStatus(companyId, session, id, ["Active"], "Paused");
 }
 
 export async function resumeRecurringBillAction(_prevState: RecurringBillFormState, formData: FormData): Promise<RecurringBillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
   const id = Number(formData.get("recurringBillId"));
-  if (!Number.isInteger(id)) return { error: "Invalid request." };
+  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
   return setRecurringBillStatus(companyId, session, id, ["Paused"], "Active");
 }
 
 export async function endRecurringBillAction(_prevState: RecurringBillFormState, formData: FormData): Promise<RecurringBillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
   const id = Number(formData.get("recurringBillId"));
-  if (!Number.isInteger(id)) return { error: "Invalid request." };
+  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
   return setRecurringBillStatus(companyId, session, id, ["Active", "Paused"], "Ended");
 }
 
 export async function generateDueRecurringBillsAction(_prevState: RecurringBillFormState, formData: FormData): Promise<RecurringBillFormState> {
+  const { t, tCount, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: generating recurring bills requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.recurring.error.forbiddenGenerateBills", { role: roleLabel(session.user.role) }) };
   }
 
   const asOfDate = String(formData.get("asOfDate") ?? "").trim() || new Date().toISOString().slice(0, 10);
@@ -205,13 +221,13 @@ export async function generateDueRecurringBillsAction(_prevState: RecurringBillF
     .select()
     .from(recurringBills)
     .where(and(eq(recurringBills.companyId, companyId), eq(recurringBills.status, "Active"), lte(recurringBills.nextRunDate, asOfDate)));
-  if (due.length === 0) return { error: "Nothing is due as of that date." };
+  if (due.length === 0) return { error: t("acctOps.recurring.error.nothingDue") };
 
   const apAccount = await findAccountByCode(companyId, "2101");
-  if (!apAccount) return { error: 'No "Accounts Payable" account found on your Chart of Accounts (code 2101).' };
+  if (!apAccount) return { error: t("acctOps.recurring.error.noApAccount") };
   const ppnAccount = due.some((t) => t.includePpn) ? await findAccountByCode(companyId, "1107") : null;
   if (due.some((t) => t.includePpn) && !ppnAccount) {
-    return { error: 'No "VAT Input (PPN Masukan)" account found on your Chart of Accounts (code 1107).' };
+    return { error: t("acctOps.recurring.error.noVatInAccount") };
   }
 
   let postedCount = 0;
@@ -302,11 +318,11 @@ export async function generateDueRecurringBillsAction(_prevState: RecurringBillF
         });
       }
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not generate due bills." };
+  } catch {
+    return { error: t("acctOps.recurring.error.generateBills") };
   }
 
   revalidateAccounting();
-  if (postedCount === 0) return { error: "Nothing to generate — every due template had no lines or an inactive vendor." };
-  return { success: `${postedCount} bill(s) generated.` };
+  if (postedCount === 0) return { error: t("acctOps.recurring.error.nothingGeneratedBills") };
+  return { success: tCount("acctOps.recurring.generatedBills", postedCount) };
 }

@@ -6,27 +6,36 @@ import { signIn } from "@nalara/auth";
 import { hashPassword, resetPasswordSchema } from "@nalara/auth";
 import { db } from "@nalara/db";
 import { users, verificationTokens } from "@nalara/db/schema";
+import { getServerI18n } from "@/lib/lang-server";
 
 export type ResetPasswordState = { error?: string } | undefined;
 
+const FIELD_ERROR_KEYS: Record<string, string> = {
+  token: "reset.invalid",
+  password: "authFlow.error.passwordTooShort",
+};
+
 export async function resetPasswordAction(_prevState: ResetPasswordState, formData: FormData): Promise<ResetPasswordState> {
+  const { t } = await getServerI18n();
   const parsed = resetPasswordSchema.safeParse({
     token: formData.get("token"),
     password: formData.get("password"),
   });
 
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+    const field = parsed.error.issues[0]?.path[0];
+    const key = typeof field === "string" ? FIELD_ERROR_KEYS[field] : undefined;
+    return { error: t(key ?? "authFlow.error.invalidInput") };
   }
 
   const { token, password } = parsed.data;
 
   const [row] = await db.select().from(verificationTokens).where(eq(verificationTokens.token, token)).limit(1);
-  if (!row) return { error: "This reset link is invalid. Request a new one." };
-  if (row.expires < new Date()) return { error: "This reset link has expired. Request a new one." };
+  if (!row) return { error: t("reset.invalid") };
+  if (row.expires < new Date()) return { error: t("reset.expired") };
 
   const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, row.identifier)).limit(1);
-  if (!user) return { error: "We couldn't find an account for this reset link." };
+  if (!user) return { error: t("authFlow.reset.accountNotFound") };
 
   const passwordHash = await hashPassword(password);
 
@@ -46,7 +55,7 @@ export async function resetPasswordAction(_prevState: ResetPasswordState, formDa
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return { error: "Password updated, but automatic sign-in failed. Please sign in manually." };
+      return { error: t("authFlow.error.autoSignInAfterResetFailed") };
     }
     throw error;
   }

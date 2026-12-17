@@ -11,6 +11,7 @@ import { TeammateRoleForm } from "./teammate-role-form";
 import { CompanyProfileForm } from "./company-profile-form";
 import { LoyaltySettingsForm } from "./loyalty-settings-form";
 import { formatCents } from "@nalara/accounting-core";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Company settings: teammates, company profile, loyalty, logo, and
@@ -21,6 +22,7 @@ export default async function SettingsPage() {
   const session = await requireSession();
   const { companyId, role } = session.user;
   const isClientAdmin = role === ROLES.CLIENT_ADMIN;
+  const { t, roleLabel } = await getServerI18n();
 
   const company = companyId
     ? (await db.select().from(companies).where(eq(companies.id, companyId)).limit(1))[0]
@@ -41,7 +43,7 @@ export default async function SettingsPage() {
   if (!company) {
     return (
       <main className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground">Your account isn&apos;t linked to a company.</p>
+        <p className="text-sm text-muted-foreground">{t("settingsAuth.error.notLinked")}</p>
       </main>
     );
   }
@@ -56,8 +58,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Teammates</CardTitle>
-          <CardDescription>Everyone on {company.name}&apos;s account.</CardDescription>
+          <CardTitle>{t("settingsAuth.teammates.title")}</CardTitle>
+          <CardDescription>{t("settingsAuth.teammates.description", { company: company.name })}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ul className="flex flex-col gap-2 text-sm">
@@ -73,7 +75,7 @@ export default async function SettingsPage() {
                   />
                 ) : (
                   <span className="shrink-0 text-right text-muted-foreground">
-                    {teammate.role}
+                    {roleLabel(teammate.role)}
                     {teammate.warehouseId && outletName.get(teammate.warehouseId) && (
                       <span className="block text-xs">{outletName.get(teammate.warehouseId)}</span>
                     )}
@@ -88,8 +90,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Company profile</CardTitle>
-          <CardDescription>Address, phone, and contact email — shown on invoice &amp; bill PDFs.</CardDescription>
+          <CardTitle>{t("settingsAuth.profile.title")}</CardTitle>
+          <CardDescription>{t("settingsAuth.profile.description")}</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
@@ -100,10 +102,12 @@ export default async function SettingsPage() {
             />
           ) : (
             <div className="flex flex-col gap-1 text-sm">
-              <p className="whitespace-pre-line text-foreground">{company.address || "No address on file yet."}</p>
+              <p className="whitespace-pre-line text-foreground">
+                {company.address || t("settingsAuth.profile.noAddress")}
+              </p>
               {company.phone && <p className="text-muted-foreground">{company.phone}</p>}
               {company.contactEmail && <p className="text-muted-foreground">{company.contactEmail}</p>}
-              <p className="mt-2 text-xs text-muted-foreground">Only a Client Admin can update the company profile.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t("settingsAuth.profile.readOnly")}</p>
             </div>
           )}
         </CardContent>
@@ -111,8 +115,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Loyalty program</CardTitle>
-          <CardDescription>Points earned per sale, and their value when redeemed as a discount.</CardDescription>
+          <CardTitle>{t("settingsAuth.loyalty.title")}</CardTitle>
+          <CardDescription>{t("settingsAuth.loyalty.description")}</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
@@ -126,13 +130,16 @@ export default async function SettingsPage() {
               {company.loyaltyEnabled ? (
                 <>
                   <p className="text-foreground">
-                    1 point per {formatCents(company.loyaltyEarnRateCents)} spent, worth {formatCents(company.loyaltyRedeemValueCents)} per point redeemed.
+                    {t("settingsAuth.loyalty.summary", {
+                      earn: formatCents(company.loyaltyEarnRateCents),
+                      value: formatCents(company.loyaltyRedeemValueCents),
+                    })}
                   </p>
                 </>
               ) : (
-                <p className="text-muted-foreground">The loyalty program isn&apos;t enabled for this company.</p>
+                <p className="text-muted-foreground">{t("settingsAuth.loyalty.disabled")}</p>
               )}
-              <p className="mt-2 text-xs text-muted-foreground">Only a Client Admin can change loyalty program settings.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{t("settingsAuth.loyalty.readOnly")}</p>
             </div>
           )}
         </CardContent>
@@ -140,8 +147,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Company logo</CardTitle>
-          <CardDescription>Shown in the sidebar and on documents issued from {company.name}.</CardDescription>
+          <CardTitle>{t("settings.brandingCard")}</CardTitle>
+          <CardDescription>{t("settingsAuth.logo.cardDescription", { company: company.name })}</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
@@ -155,12 +162,16 @@ export default async function SettingsPage() {
               <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                 {company.logoDataUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={company.logoDataUrl} alt={`${company.name} logo`} className="size-full object-contain p-2" />
+                  <img
+                    src={company.logoDataUrl}
+                    alt={t("settingsAuth.logo.alt", { company: company.name })}
+                    className="size-full object-contain p-2"
+                  />
                 ) : (
                   <ImagePlus className="size-5 text-muted-foreground" aria-hidden />
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">Only a Client Admin can change the company logo.</p>
+              <p className="text-xs text-muted-foreground">{t("settings.readOnlyNote")}</p>
             </div>
           )}
         </CardContent>
@@ -168,10 +179,9 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Data backup</CardTitle>
+          <CardTitle>{t("settingsAuth.backup.title")}</CardTitle>
           <CardDescription>
-            Download a full logical SQL backup of {company.name}: every company table plus its users, in
-            restore order. Run it into an empty database (psql/Supabase SQL editor) when you need it.
+            {t("settingsAuth.backup.description", { company: company.name })}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -181,10 +191,10 @@ export default async function SettingsPage() {
               download
               className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              Download backup (.sql)
+              {t("settingsAuth.backup.download")}
             </a>
             <p className="text-xs text-muted-foreground">
-              Generated on demand — keep the file somewhere safe (cloud drive or external disk).
+              {t("settingsAuth.backup.hint")}
             </p>
           </div>
         </CardContent>

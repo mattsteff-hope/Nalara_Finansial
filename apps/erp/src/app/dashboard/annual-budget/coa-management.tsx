@@ -272,11 +272,11 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-nameEn">{t("coa.nameEnLabel")}</Label>
-          <Input id="new-nameEn" name="nameEn" placeholder="IT Subscriptions Expense" required />
+          <Input id="new-nameEn" name="nameEn" placeholder={t("budgetOps.coa.nameEnPlaceholder")} required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-nameId">{t("coa.nameIdLabel")}</Label>
-          <Input id="new-nameId" name="nameId" placeholder="Beban Langganan TI" required />
+          <Input id="new-nameId" name="nameId" placeholder={t("budgetOps.coa.nameIdPlaceholder")} required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-accountType">{t("coa.accountType")}</Label>
@@ -290,7 +290,13 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-category">{t("coa.category")}</Label>
-          <Input id="new-category" name="category" placeholder="Operating Expense" list="coa-categories" required />
+          <Input
+            id="new-category"
+            name="category"
+            placeholder={t("budgetOps.coa.categoryPlaceholder")}
+            list="coa-categories"
+            required
+          />
         </div>
       </div>
       <datalist id="coa-categories">

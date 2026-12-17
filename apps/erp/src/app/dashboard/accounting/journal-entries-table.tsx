@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
-import { useLanguage } from "@nalara/i18n";
+import { accountDisplayName, useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { voidJournalEntryAction, type AccountingFormState } from "./actions";
 import { useCanApprove } from "./role-context";
@@ -11,6 +11,7 @@ export type JournalEntryLineRow = {
   coaAccountId: number;
   code: string;
   nameEn: string;
+  nameId: string;
   debitCents: number;
   creditCents: number;
   memo: string | null;
@@ -51,7 +52,7 @@ function VoidButton({ entryId }: { entryId: number }) {
  * pillar, same as the audit log) — it posts an automatic reversing entry
  * and marks the original "Voided", both visible here. */
 export function JournalEntriesTable({ entries }: { entries: JournalEntryRow[] }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const canApprove = useCanApprove();
   if (entries.length === 0) {
     return (
@@ -94,7 +95,7 @@ export function JournalEntriesTable({ entries }: { entries: JournalEntryRow[] })
                 {entry.lines.map((line, i) => (
                   <tr key={i} className="border-t border-border/50">
                     <td className="py-1 pr-2 text-muted-foreground">
-                      {line.code} {line.nameEn}
+                      {line.code} {accountDisplayName(line, lang)}
                       {line.memo && <span className="ml-1 italic">— {line.memo}</span>}
                     </td>
                     <td className="w-24 py-1 text-right">{line.debitCents > 0 ? formatCents(line.debitCents) : ""}</td>

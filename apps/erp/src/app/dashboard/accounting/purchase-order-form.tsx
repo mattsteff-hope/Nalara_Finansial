@@ -45,7 +45,7 @@ export function PurchaseOrderForm({
   items: ItemRow[];
   warehouses: WarehouseRow[];
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const [state, formAction, pending] = useActionState<PurchaseOrderFormState, FormData>(createPurchaseOrderAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [includePpn, setIncludePpn] = useState(false);
@@ -68,34 +68,36 @@ export function PurchaseOrderForm({
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
-  if (activeVendors.length === 0) return <p className="text-sm text-muted-foreground">Add a vendor on the Bills tab before creating a purchase order.</p>;
-  if (expenseAccounts.length === 0) return <p className="text-sm text-destructive">No Expense account found on your Chart of Accounts.</p>;
+  if (activeVendors.length === 0) return <p className="text-sm text-muted-foreground">{t("acctPurchases.po.noVendor")}</p>;
+  if (expenseAccounts.length === 0) {
+    return <p className="text-sm text-destructive">{t("acctPurchases.common.noExpenseAccount")}</p>;
+  }
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">New purchase order</h3>
+      <h3 className="font-heading font-semibold">{t("acctPurchases.po.new")}</h3>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poVendorId">Vendor</Label>
+          <Label htmlFor="poVendorId">{t("acctPurchases.common.vendor")}</Label>
           <Select id="poVendorId" name="vendorId" required defaultValue="">
-            <option value="" disabled>Choose vendor…</option>
+            <option value="" disabled>{t("acctPurchases.common.chooseVendor")}</option>
             {activeVendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poIssueDate">Issue date</Label>
+          <Label htmlFor="poIssueDate">{t("acctPurchases.po.issueDate")}</Label>
           <Input id="poIssueDate" name="issueDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poExpectedDate">Expected date (optional)</Label>
+          <Label htmlFor="poExpectedDate">{t("acctPurchases.po.expectedDate")}</Label>
           <Input id="poExpectedDate" name="expectedDate" type="date" />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poCurrency">Currency</Label>
+          <Label htmlFor="poCurrency">{t("acctPurchases.common.currency")}</Label>
           <Select id="poCurrency" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="IDR">IDR</option>
             {FOREIGN_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -103,20 +105,26 @@ export function PurchaseOrderForm({
         </div>
         {currency !== "IDR" && (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="poRateDate">Exchange rate date</Label>
+            <Label htmlFor="poRateDate">{t("acctPurchases.common.exchangeRateDate")}</Label>
             <Input id="poRateDate" name="rateDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
           </div>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="poMemo">Memo (optional)</Label>
-        <Input id="poMemo" name="memo" placeholder="e.g. Q4 stock replenishment" />
+        <Label htmlFor="poMemo">{t("acctPurchases.common.memoOptional")}</Label>
+        <Input id="poMemo" name="memo" placeholder={t("acctPurchases.po.memoPlaceholder")} />
       </div>
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>Description</span><span>Qty</span><span>Unit price {currency !== "IDR" && `(${currency})`}</span><span>Expense account</span><span />
+          <span>{t("acctPurchases.common.description")}</span>
+          <span>{t("acctPurchases.common.qty")}</span>
+          <span>
+            {t("acctPurchases.common.unitPrice")} {currency !== "IDR" && `(${currency})`}
+          </span>
+          <span>{t("acctPurchases.common.expenseAccount")}</span>
+          <span />
         </div>
         {rows.map((row) => (
           <div key={row.key} className="flex flex-col gap-1.5 rounded-md border border-transparent p-1 has-[:checked]:border-border/60">
@@ -127,43 +135,43 @@ export function PurchaseOrderForm({
               {row.receivesInventory ? (
                 <div className="flex items-center gap-2">
                   <Select value={row.itemId} onChange={(e) => updateRow(row.key, { itemId: e.target.value })} className="text-xs">
-                    <option value="" disabled>Item…</option>
+                    <option value="" disabled>{t("acctPurchases.common.itemPlaceholder")}</option>
                     {activeItems.map((i) => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}
                   </Select>
                   <Select value={row.warehouseId} onChange={(e) => updateRow(row.key, { warehouseId: e.target.value })} className="text-xs">
-                    <option value="" disabled>Warehouse…</option>
+                    <option value="" disabled>{t("acctPurchases.common.warehousePlaceholder")}</option>
                     {activeWarehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                 </div>
               ) : (
                 <Select name="lineExpenseAccountId" required value={row.expenseAccountId} onChange={(e) => updateRow(row.key, { expenseAccountId: e.target.value })}>
-                  <option value="" disabled>Choose account…</option>
+                  <option value="" disabled>{t("je.chooseAccount")}</option>
                   {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
                 </Select>
               )}
-              <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label="Remove line">×</Button>
+              <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label={t("je.removeLine")}>×</Button>
             </div>
             {activeItems.length > 0 && activeWarehouses.length > 0 && (
               <label className="flex w-fit items-center gap-1.5 pl-1 text-xs text-muted-foreground">
                 <input type="checkbox" checked={row.receivesInventory} onChange={(e) => updateRow(row.key, { receivesInventory: e.target.checked, itemId: "", warehouseId: "", expenseAccountId: "" })} />
-                Receives inventory item (instead of an expense account)
+                {t("acctPurchases.common.receivesInventory")}
               </label>
             )}
             <input type="hidden" name="lineItemId" value={row.receivesInventory ? row.itemId : ""} />
             <input type="hidden" name="lineWarehouseId" value={row.receivesInventory ? row.warehouseId : ""} />
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>+ Add line</Button>
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>{t("je.addLine")}</Button>
       </div>
 
       <div className="flex flex-col gap-3 rounded-md border border-border/60 bg-muted/20 p-3">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="includePpn" checked={includePpn} onChange={(e) => setIncludePpn(e.target.checked)} />
-          Include PPN (VAT Input / PPN Masukan)
+          {t("acctPurchases.common.includePpn")}
         </label>
         {includePpn && (
           <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-            <Label htmlFor="poPpnRatePercent">PPN rate (%)</Label>
+            <Label htmlFor="poPpnRatePercent">{t("acctPurchases.common.ppnRate")}</Label>
             <Input id="poPpnRatePercent" name="ppnRatePercent" placeholder="11" defaultValue="11" />
           </div>
         )}
@@ -171,7 +179,7 @@ export function PurchaseOrderForm({
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
       {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
-      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Save purchase order"}</Button>
+      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : t("acctPurchases.po.save")}</Button>
     </form>
   );
 }

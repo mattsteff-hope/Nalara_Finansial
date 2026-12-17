@@ -9,6 +9,7 @@ import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Bank Reconciliation (Phase 11). Matching itself happens client-side
@@ -26,6 +27,13 @@ export type ReconciliationFormState = { error?: string; success?: string } | und
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
+}
+
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -46,30 +54,31 @@ export async function confirmReconciliationAction(
   _prevState: ReconciliationFormState,
   formData: FormData,
 ): Promise<ReconciliationFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: confirming a bank reconciliation requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.recon.error.forbidden", { role: roleLabel(session.user.role) }) };
   }
 
   const coaAccountId = Number(formData.get("coaAccountId"));
   const statementDate = String(formData.get("statementDate") ?? "");
   const statementEndingBalanceCents = parseAmountToCents(String(formData.get("statementEndingBalance") ?? ""));
-  if (!Number.isInteger(coaAccountId)) return { error: "Choose an account." };
-  if (!statementDate) return { error: "Statement date is required." };
-  if (statementEndingBalanceCents === null) return { error: "Enter a valid statement ending balance." };
+  if (!Number.isInteger(coaAccountId)) return { error: t("acctOps.error.chooseAccount") };
+  if (!statementDate) return { error: t("acctOps.recon.error.statementDateRequired") };
+  if (statementEndingBalanceCents === null) return { error: t("acctOps.recon.error.invalidEndingBalance") };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, coaAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: "Account not found." };
+  if (!account) return { error: t("acctOps.error.accountNotFound") };
 
   const matchedLineIds = formData
     .getAll("matchedLineId")
@@ -98,12 +107,12 @@ export async function confirmReconciliationAction(
           );
       }
     } catch {
-      return { error: "Malformed reconciliation payload." };
+      return { error: t("acctOps.recon.error.malformed") };
     }
   }
 
   if (matchedLineIds.length === 0 && newEntries.length === 0) {
-    return { error: "Nothing to reconcile — match at least one transaction or add one new entry." };
+    return { error: t("acctOps.recon.error.nothing") };
   }
 
   try {
@@ -142,7 +151,7 @@ export async function confirmReconciliationAction(
         const entryId = await postJournalEntry(tx, {
           companyId,
           entryDate: entry.date,
-          memo: entry.description || "Bank statement transaction",
+          memo: entry.description || t("acctOps.recon.defaultDescription"),
           lines: [
             { coaAccountId, direction: bankDirection, amountCents: amount },
             { coaAccountId: entry.offsetAccountId, direction: offsetDirection, amountCents: amount },
@@ -178,10 +187,10 @@ export async function confirmReconciliationAction(
         detail: `${account.code} ${account.nameEn}: statement ${statementDate}, ending balance ${formatCents(statementEndingBalanceCents)}, ${matchedLineIds.length} matched + ${newEntries.length} new transaction(s) cleared.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not complete this reconciliation." };
+  } catch {
+    return { error: t("acctOps.recon.error.failed") };
   }
 
   revalidatePath("/dashboard/accounting");
-  return { success: "Reconciliation saved." };
+  return { success: t("acctOps.recon.success") };
 }

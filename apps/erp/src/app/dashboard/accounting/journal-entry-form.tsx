@@ -161,7 +161,7 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
               className="text-muted-foreground transition-colors hover:text-foreground"
               disabled={rows.length <= 2}
               onClick={() => removeRow(row.key)}
-              aria-label="Remove line"
+              aria-label={t("je.removeLine")}
             >
               ×
             </Button>

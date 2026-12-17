@@ -6,17 +6,11 @@ import { db } from "@nalara/db";
 import { users, verificationTokens } from "@nalara/db/schema";
 import { requestPasswordResetSchema } from "@nalara/auth";
 import { sendPasswordResetEmail } from "@/lib/email";
-import { getServerLang } from "@/lib/lang-server";
+import { getServerI18n } from "@/lib/lang-server";
 
 export type RequestPasswordResetState = { error?: string; success?: string } | undefined;
 
 const RESET_TTL_MINUTES = 60;
-
-// Always returned on a well-formed submission, regardless of whether the
-// email actually has an account — deliberately doesn't confirm or deny
-// account existence to an anonymous requester (the same reasoning as any
-// login-adjacent "forgot password" flow).
-const GENERIC_SUCCESS = "If an account exists for that email, we've sent a link to reset the password.";
 
 /**
  * Requests a password-reset email. Reuses the `verification_tokens`
@@ -30,9 +24,12 @@ export async function requestPasswordResetAction(
   _prevState: RequestPasswordResetState,
   formData: FormData,
 ): Promise<RequestPasswordResetState> {
+  const { t, lang } = await getServerI18n();
   const parsed = requestPasswordResetSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+    const field = parsed.error.issues[0]?.path[0];
+    const key = field === "email" ? "authFlow.error.emailInvalid" : "authFlow.error.invalidInput";
+    return { error: t(key) };
   }
 
   const email = parsed.data.email.toLowerCase();
@@ -41,7 +38,7 @@ export async function requestPasswordResetAction(
   if (!user) {
     // No account for this email — say nothing different, just report
     // the same generic success as the real case above.
-    return { success: GENERIC_SUCCESS };
+    return { success: t("authFlow.forgot.sent") };
   }
 
   // Clear out any earlier unused reset links for this email so a user
@@ -61,12 +58,12 @@ export async function requestPasswordResetAction(
   const resetUrl = `${appUrl}/reset-password/${token}`;
 
   try {
-    await sendPasswordResetEmail({ to: email, resetUrl, lang: await getServerLang() });
+    await sendPasswordResetEmail({ to: email, resetUrl, lang });
   } catch {
     // Swallow the delivery failure rather than surfacing it — an error
     // message that differs from the "email not found" case would leak
     // account existence just as much as a success/failure split would.
   }
 
-  return { success: GENERIC_SUCCESS };
+  return { success: t("authFlow.forgot.sent") };
 }

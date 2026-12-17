@@ -10,6 +10,7 @@ import { logAudit } from "@nalara/accounting-core";
 import { DEFAULT_PPN_RATE, postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { convertForeignCentsToIdrCents, getEffectiveExchangeRate, isForeignCurrency } from "@/lib/exchange-rates";
+import { getServerI18n } from "@/lib/lang-server";
 import { applyStockMovement } from "./inventory-actions";
 
 /**
@@ -22,6 +23,13 @@ import { applyStockMovement } from "./inventory-actions";
  */
 
 export type BillFormState = { error?: string; success?: string } | undefined;
+
+function authErrorKey(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only")) return "acctPurchases.error.readOnly";
+  if (message.includes("linked to a company")) return "acctPurchases.error.notLinked";
+  return "acctPurchases.error.notAuthorized";
+}
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -51,27 +59,28 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 }
 
 export async function createBillAction(_prevState: BillFormState, formData: FormData): Promise<BillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   const vendorId = Number(formData.get("vendorId"));
   const billDate = String(formData.get("billDate") ?? "");
   const dueDate = String(formData.get("dueDate") ?? "");
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(vendorId)) return { error: "Choose a vendor." };
-  if (!billDate) return { error: "Bill date is required." };
-  if (!dueDate) return { error: "Due date is required." };
+  if (!Number.isInteger(vendorId)) return { error: t("acctPurchases.error.chooseVendor") };
+  if (!billDate) return { error: t("acctPurchases.error.billDateRequired") };
+  if (!dueDate) return { error: t("acctPurchases.error.dueDateRequired") };
 
   const [vendor] = await db
     .select()
     .from(vendors)
     .where(and(eq(vendors.id, vendorId), eq(vendors.companyId, companyId)))
     .limit(1);
-  if (!vendor) return { error: "Vendor not found." };
+  if (!vendor) return { error: t("acctPurchases.error.vendorNotFound") };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -98,33 +107,41 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
 
-    if (!description) return { error: `Line ${i + 1}: enter a description.` };
+    if (!description) return { error: t("acctPurchases.line.error.description", { line: i + 1 }) };
 
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return { error: t("acctPurchases.line.error.quantity", { line: i + 1 }) };
+    }
 
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
+    if (unitPriceCents === null || unitPriceCents <= 0) {
+      return { error: t("acctPurchases.line.error.unitPrice", { line: i + 1 }) };
+    }
 
     let itemId: number | null = null;
     let warehouseId: number | null = null;
     const rawItemId = itemIdsRaw[i];
     if (rawItemId && rawItemId.trim()) {
       itemId = Number(rawItemId);
-      if (!Number.isInteger(itemId)) return { error: `Line ${i + 1}: invalid inventory item.` };
+      if (!Number.isInteger(itemId)) return { error: t("acctPurchases.line.error.item", { line: i + 1 }) };
       warehouseId = Number(warehouseIdsRaw[i]);
-      if (!Number.isInteger(warehouseId)) return { error: `Line ${i + 1}: choose a warehouse to receive this item into.` };
+      if (!Number.isInteger(warehouseId)) {
+        return { error: t("acctPurchases.line.error.warehouse", { line: i + 1 }) };
+      }
     }
 
     let expenseAccountId: number | null = null;
     if (itemId === null) {
       expenseAccountId = Number(expenseAccountIds[i]);
-      if (!Number.isInteger(expenseAccountId)) return { error: `Line ${i + 1}: choose an expense account.` };
+      if (!Number.isInteger(expenseAccountId)) {
+        return { error: t("acctPurchases.line.error.expenseAccount", { line: i + 1 }) };
+      }
     }
 
     lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, expenseAccountId, itemId, warehouseId });
   }
-  if (lines.length === 0) return { error: "Add at least one line item." };
+  if (lines.length === 0) return { error: t("acctPurchases.line.error.noLines") };
 
   const itemIdsToFetch = [...new Set(lines.filter((l) => l.itemId !== null).map((l) => l.itemId as number))];
   const itemRows = itemIdsToFetch.length
@@ -132,7 +149,9 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
     : [];
   const itemById = new Map(itemRows.map((it) => [it.id, it]));
   for (const l of lines) {
-    if (l.itemId !== null && !itemById.has(l.itemId)) return { error: "One of the selected inventory items wasn't found." };
+    if (l.itemId !== null && !itemById.has(l.itemId)) {
+      return { error: t("acctPurchases.line.error.itemNotFound") };
+    }
   }
 
   // Phase 15 (Multi-currency): line unit prices above were entered in
@@ -145,11 +164,13 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
   let exchangeRateMicros = 1_000_000;
   let foreignSubtotalCents: number | null = null;
   if (currency !== "IDR") {
-    if (!isForeignCurrency(currency)) return { error: "Unsupported currency." };
+    if (!isForeignCurrency(currency)) return { error: t("acctPurchases.error.unsupportedCurrency") };
     const rateDateInput = String(formData.get("rateDate") ?? "").trim() || billDate;
     const rate = await getEffectiveExchangeRate(db, { companyId, currency, onOrBeforeDate: rateDateInput });
     if (!rate) {
-      return { error: `No exchange rate on file for ${currency} on or before ${rateDateInput} — add one on the Exchange Rates tab first.` };
+      return {
+        error: t("acctPurchases.error.noExchangeRate", { currency, date: rateDateInput }),
+      };
     }
     exchangeRateMicros = rate.rateToIdrMicros;
     foreignSubtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
@@ -167,7 +188,7 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
   let ppnRateUsed = 0;
   if (includePpn) {
     ppnAccount = await findAccountByCode(companyId, "1107");
-    if (!ppnAccount) return { error: 'No "VAT Input (PPN Masukan)" account found on your Chart of Accounts (code 1107).' };
+    if (!ppnAccount) return { error: t("acctPurchases.error.noVatInputAccount") };
     const ratePercent = Number(String(formData.get("ppnRatePercent") ?? ""));
     ppnRateUsed = Number.isFinite(ratePercent) && ratePercent > 0 ? ratePercent / 100 : DEFAULT_PPN_RATE;
     ppnCents = Math.round(subtotalCents * ppnRateUsed);
@@ -178,7 +199,7 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
   const foreignTotalCents = foreignSubtotalCents !== null ? foreignSubtotalCents + (foreignPpnCents ?? 0) : null;
 
   const apAccount = await findAccountByCode(companyId, "2101");
-  if (!apAccount) return { error: 'No "Accounts Payable" account found on your Chart of Accounts (code 2101).' };
+  if (!apAccount) return { error: t("acctPurchases.error.noApAccount") };
 
   // Phase 20 (PPh 23 withholding): when the vendor's services are subject
   // to Art. 23, the company withholds pph23RateBps of the subtotal
@@ -196,7 +217,7 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
     pph23RateBps = Number.isFinite(rawRatePercent) && rawRatePercent > 0 ? Math.round(rawRatePercent * 100) : 200;
     pph23Cents = Math.round((subtotalCents * pph23RateBps) / 10000);
     pph23Account = await findAccountByCode(companyId, "2105");
-    if (!pph23Account) return { error: 'No "Income Tax Payable — Art. 23" account found on your Chart of Accounts (code 2105).' };
+    if (!pph23Account) return { error: t("acctPurchases.error.noPph23Account") };
   }
   const netPayableCents = totalCents - pph23Cents;
 
@@ -303,40 +324,41 @@ export async function createBillAction(_prevState: BillFormState, formData: Form
         detail: `${billNumber} from ${vendor.name}, ${formatCents(totalCents)}, due ${dueDate}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not create this bill." };
+  } catch {
+    return { error: t("acctPurchases.bill.error.createFailed") };
   }
 
   revalidateAccounting();
-  return { success: "Bill entered." };
+  return { success: t("acctPurchases.bill.success.entered") };
 }
 
 export async function recordBillPaymentAction(_prevState: BillFormState, formData: FormData): Promise<BillFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   const billId = Number(formData.get("billId"));
   const paymentDate = String(formData.get("paymentDate") ?? "");
   const paidFromAccountId = Number(formData.get("paidFromAccountId"));
-  if (!Number.isInteger(billId)) return { error: "Invalid request." };
-  if (!paymentDate) return { error: "Payment date is required." };
-  if (!Number.isInteger(paidFromAccountId)) return { error: "Choose which account this was paid from." };
+  if (!Number.isInteger(billId)) return { error: t("acctPurchases.error.invalidRequest") };
+  if (!paymentDate) return { error: t("acctPurchases.error.paymentDateRequired") };
+  if (!Number.isInteger(paidFromAccountId)) return { error: t("acctPurchases.error.choosePaidFrom") };
 
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
+  if (amountCents === null || amountCents <= 0) return { error: t("acctPurchases.error.invalidAmount") };
 
   const [bill] = await db
     .select()
     .from(bills)
     .where(and(eq(bills.id, billId), eq(bills.companyId, companyId)))
     .limit(1);
-  if (!bill) return { error: "Bill not found." };
-  if (bill.status === "Voided") return { error: "This bill was voided." };
-  if (bill.status === "Paid") return { error: "This bill is already fully paid." };
+  if (!bill) return { error: t("acctPurchases.bill.error.billNotFound") };
+  if (bill.status === "Voided") return { error: t("acctPurchases.bill.error.voided") };
+  if (bill.status === "Paid") return { error: t("acctPurchases.bill.error.fullyPaid") };
 
   const [{ paidSoFar }] = await db
     .select({ paidSoFar: sql<string>`COALESCE(SUM(${billPayments.amountCents}), 0)` })
@@ -347,7 +369,7 @@ export async function recordBillPaymentAction(_prevState: BillFormState, formDat
   // the withheld portion was never going to be paid to the vendor.
   const remainingCents = bill.netPayableCents - Number(paidSoFar);
   if (amountCents > remainingCents) {
-    return { error: `That's more than the remaining balance of ${formatCents(remainingCents)}.` };
+    return { error: t("acctPurchases.error.overRemaining", { amount: formatCents(remainingCents) }) };
   }
 
   const [paidFromAccount] = await db
@@ -355,14 +377,14 @@ export async function recordBillPaymentAction(_prevState: BillFormState, formDat
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, paidFromAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!paidFromAccount) return { error: "Paid-from account not found." };
+  if (!paidFromAccount) return { error: t("acctPurchases.error.paidFromNotFound") };
 
   const [apAccount] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, "2101")))
     .limit(1);
-  if (!apAccount) return { error: 'No "Accounts Payable" account found (code 2101).' };
+  if (!apAccount) return { error: t("acctPurchases.error.noApAccountShort") };
 
   try {
     await db.transaction(async (tx) => {
@@ -399,43 +421,44 @@ export async function recordBillPaymentAction(_prevState: BillFormState, formDat
         detail: `${bill.billNumber}: ${formatCents(amountCents)} paid, now ${newStatus}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not record this payment." };
+  } catch {
+    return { error: t("acctPurchases.bill.error.paymentFailed") };
   }
 
   revalidateAccounting();
-  return { success: "Payment recorded." };
+  return { success: t("acctPurchases.bill.success.paymentRecorded") };
 }
 
 export async function voidBillAction(_prevState: BillFormState, formData: FormData): Promise<BillFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: voiding a bill requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctPurchases.bill.error.voidForbidden", { role: roleLabel(session.user.role) }) };
   }
 
   const billId = Number(formData.get("billId"));
-  if (!Number.isInteger(billId)) return { error: "Invalid request." };
+  if (!Number.isInteger(billId)) return { error: t("acctPurchases.error.invalidRequest") };
 
   const [bill] = await db
     .select()
     .from(bills)
     .where(and(eq(bills.id, billId), eq(bills.companyId, companyId)))
     .limit(1);
-  if (!bill) return { error: "Bill not found." };
-  if (bill.status === "Voided") return { error: "This bill is already voided." };
+  if (!bill) return { error: t("acctPurchases.bill.error.billNotFound") };
+  if (bill.status === "Voided") return { error: t("acctPurchases.bill.error.alreadyVoided") };
 
   const [{ paymentCount }] = await db
     .select({ paymentCount: sql<string>`COUNT(*)` })
     .from(billPayments)
     .where(eq(billPayments.billId, billId));
   if (Number(paymentCount) > 0) {
-    return { error: "This bill has payments recorded — void those first." };
+    return { error: t("acctPurchases.bill.error.paymentsExist") };
   }
 
   try {
@@ -454,12 +477,12 @@ export async function voidBillAction(_prevState: BillFormState, formData: FormDa
         detail: bill.billNumber,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not void this bill." };
+  } catch {
+    return { error: t("acctPurchases.bill.error.voidFailed") };
   }
 
   revalidateAccounting();
-  return { success: "Bill voided." };
+  return { success: t("acctPurchases.bill.success.voided") };
 }
 
 /**
@@ -472,26 +495,27 @@ export async function voidBillAction(_prevState: BillFormState, formData: FormDa
  * payments with the same journal entry to show they were paid together.
  */
 export async function payBillsBatchAction(_prevState: BillFormState, formData: FormData): Promise<BillFormState> {
+  const { t, tCount, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: batch bill payments require the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctPurchases.batch.error.forbidden", { role: roleLabel(session.user.role) }) };
   }
 
   const billIds = formData.getAll("billIds").map(Number).filter((n) => Number.isInteger(n));
   const paymentDate = String(formData.get("paymentDate") ?? "");
   const paidFromAccountId = Number(formData.get("paidFromAccountId"));
-  if (billIds.length === 0) return { error: "Select at least one bill to pay." };
-  if (!paymentDate) return { error: "Payment date is required." };
-  if (!Number.isInteger(paidFromAccountId)) return { error: "Choose which account these were paid from." };
+  if (billIds.length === 0) return { error: t("acctPurchases.batch.error.noSelection") };
+  if (!paymentDate) return { error: t("acctPurchases.error.paymentDateRequired") };
+  if (!Number.isInteger(paidFromAccountId)) return { error: t("acctPurchases.error.choosePaidFromPlural") };
 
   const selectedBills = await db.select().from(bills).where(and(eq(bills.companyId, companyId), inArray(bills.id, billIds)));
-  if (selectedBills.length !== billIds.length) return { error: "One or more selected bills weren't found." };
+  if (selectedBills.length !== billIds.length) return { error: t("acctPurchases.batch.error.billsNotFound") };
 
   const paidByBillId = new Map<number, number>();
   if (selectedBills.length > 0) {
@@ -505,20 +529,26 @@ export async function payBillsBatchAction(_prevState: BillFormState, formData: F
 
   const toPay: { bill: (typeof selectedBills)[number]; remainingCents: number }[] = [];
   for (const bill of selectedBills) {
-    if (bill.status === "Voided") return { error: `${bill.billNumber} is voided — deselect it.` };
-    if (bill.status === "Paid") return { error: `${bill.billNumber} is already fully paid — deselect it.` };
+    if (bill.status === "Voided") {
+      return { error: t("acctPurchases.batch.error.isVoided", { billNumber: bill.billNumber }) };
+    }
+    if (bill.status === "Paid") {
+      return { error: t("acctPurchases.batch.error.isPaid", { billNumber: bill.billNumber }) };
+    }
     const remainingCents = bill.netPayableCents - (paidByBillId.get(bill.id) ?? 0);
-    if (remainingCents <= 0) return { error: `${bill.billNumber} has nothing left to pay — deselect it.` };
+    if (remainingCents <= 0) {
+      return { error: t("acctPurchases.batch.error.nothingToPay", { billNumber: bill.billNumber }) };
+    }
     toPay.push({ bill, remainingCents });
   }
 
   const totalCents = toPay.reduce((sum, t) => sum + t.remainingCents, 0);
 
   const [paidFromAccount] = await db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.id, paidFromAccountId), eq(chartOfAccounts.companyId, companyId))).limit(1);
-  if (!paidFromAccount) return { error: "Paid-from account not found." };
+  if (!paidFromAccount) return { error: t("acctPurchases.error.paidFromNotFound") };
 
   const [apAccount] = await db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, "2101"))).limit(1);
-  if (!apAccount) return { error: 'No "Accounts Payable" account found (code 2101).' };
+  if (!apAccount) return { error: t("acctPurchases.error.noApAccountShort") };
 
   try {
     await db.transaction(async (tx) => {
@@ -554,10 +584,10 @@ export async function payBillsBatchAction(_prevState: BillFormState, formData: F
         detail: `${toPay.length} bill(s), ${formatCents(totalCents)} from ${paidFromAccount.code} ${paidFromAccount.nameEn}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not record this batch payment." };
+  } catch {
+    return { error: t("acctPurchases.batch.error.failed") };
   }
 
   revalidateAccounting();
-  return { success: `Paid ${toPay.length} bill(s), ${formatCents(totalCents)} total.` };
+  return { success: tCount("acctPurchases.batch.success", toPay.length, { amount: formatCents(totalCents) }) };
 }

@@ -67,7 +67,7 @@ export function ReportsView({
   bills: BillRow[];
   sakEmkmNotesText: string;
 }) {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const name = (r: { nameEn: string; nameId: string }) => (lang === "id" ? r.nameId : r.nameEn);
 
   const totalDebit = trialBalance.reduce((sum, r) => sum + r.debitCents, 0);
@@ -84,21 +84,23 @@ export function ReportsView({
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-2">
-        <h3 className="font-heading font-semibold">Trial Balance — FY{fiscalYear}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("acctCore.reports.trialBalanceTitle", { year: fiscalYear })}
+        </h3>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2">Account</th>
-                <th className="px-3 py-2 text-right">Debit</th>
-                <th className="px-3 py-2 text-right">Credit</th>
+                <th className="px-3 py-2">{t("coa.account")}</th>
+                <th className="px-3 py-2 text-right">{t("je.debit")}</th>
+                <th className="px-3 py-2 text-right">{t("je.credit")}</th>
               </tr>
             </thead>
             <tbody>
               {trialBalance.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="px-3 py-4 text-center text-muted-foreground">
-                    No posted activity yet.
+                    {t("acctCore.reports.noPostedActivity")}
                   </td>
                 </tr>
               ) : (
@@ -116,7 +118,7 @@ export function ReportsView({
             {trialBalance.length > 0 && (
               <tfoot>
                 <tr className="border-t border-border font-medium">
-                  <td className="px-3 py-2">Total</td>
+                  <td className="px-3 py-2">{t("acctCore.common.total")}</td>
                   <td className="px-3 py-2 text-right">{formatCents(totalDebit)}</td>
                   <td className="px-3 py-2 text-right">{formatCents(totalCredit)}</td>
                 </tr>
@@ -126,45 +128,60 @@ export function ReportsView({
         </div>
         {trialBalance.length > 0 && (
           <p className={`text-xs ${totalDebit === totalCredit ? "text-status-positive-fg" : "text-destructive"}`}>
-            {totalDebit === totalCredit ? "Balanced ✓" : "Out of balance — this should never happen, please report it."}
+            {totalDebit === totalCredit ? t("je.balanced") : t("acctCore.reports.outOfBalance")}
           </p>
         )}
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="font-heading font-semibold">Profit &amp; Loss — FY{fiscalYear}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("acctCore.reports.profitLossTitle", { year: fiscalYear })}
+        </h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatTile label="Revenue" value={formatCents(totalRevenue)} />
-          <StatTile label="Expenses" value={formatCents(totalExpense)} />
+          <StatTile label={t("acctCore.reports.revenue")} value={formatCents(totalRevenue)} />
+          <StatTile label={t("acctCore.reports.expenses")} value={formatCents(totalExpense)} />
           <StatTile
             variant="brand"
-            label="Net income"
+            label={t("acctCore.reports.netIncome")}
             value={formatCents(netIncomeCents)}
             tone={netIncomeCents < 0 ? "var(--destructive)" : undefined}
           />
         </div>
-        <ReportBreakdown title="Revenue" rows={revenueRows} name={name} />
-        <ReportBreakdown title="Expenses" rows={expenseRows} name={name} />
+        <ReportBreakdown title={t("acctCore.reports.revenue")} rows={revenueRows} name={name} />
+        <ReportBreakdown title={t("acctCore.reports.expenses")} rows={expenseRows} name={name} />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h3 className="font-heading font-semibold">Balance Sheet — as of today, FY{fiscalYear}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("acctCore.reports.balanceSheetTitle", { year: fiscalYear })}
+        </h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatTile label="Assets" value={formatCents(totalAssets)} />
-          <StatTile label="Liabilities" value={formatCents(totalLiabilities)} />
-          <StatTile label="Equity (incl. net income)" value={formatCents(totalEquity)} />
+          <StatTile label={t("acctCore.reports.assets")} value={formatCents(totalAssets)} />
+          <StatTile label={t("acctCore.reports.liabilities")} value={formatCents(totalLiabilities)} />
+          <StatTile
+            label={t("acctCore.reports.equityInclNetIncome")}
+            value={formatCents(totalEquity)}
+          />
         </div>
-        <ReportBreakdown title="Assets" rows={assetRows} name={name} />
-        <ReportBreakdown title="Liabilities" rows={liabilityRows} name={name} />
+        <ReportBreakdown title={t("acctCore.reports.assets")} rows={assetRows} name={name} />
+        <ReportBreakdown title={t("acctCore.reports.liabilities")} rows={liabilityRows} name={name} />
         <ReportBreakdown
-          title="Equity"
-          rows={[...equityRows, { code: "", nameEn: "Net income (current period)", nameId: "Laba bersih (periode berjalan)", amountCents: netIncomeCents }]}
+          title={t("acctCore.reports.equity")}
+          rows={[
+            ...equityRows,
+            {
+              code: "",
+              nameEn: t("acctCore.reports.netIncomeCurrentPeriod"),
+              nameId: t("acctCore.reports.netIncomeCurrentPeriod"),
+              amountCents: netIncomeCents,
+            },
+          ]}
           name={name}
         />
         <p className={`text-xs ${balanceSheetChecks ? "text-status-positive-fg" : "text-destructive"}`}>
           {balanceSheetChecks
-            ? "Assets = Liabilities + Equity ✓"
-            : "Assets ≠ Liabilities + Equity — this should never happen, please report it."}
+            ? t("acctCore.reports.balanceSheetOk")
+            : t("acctCore.reports.balanceSheetMismatch")}
         </p>
       </section>
 
@@ -186,16 +203,19 @@ function BudgetVsActualSection({
   rows: BudgetVsActualRow[];
   name: (r: { nameEn: string; nameId: string }) => string;
 }) {
+  const { t } = useLanguage();
   if (rows.length === 0) {
     return (
       <section className="flex flex-col gap-2">
-        <h3 className="font-heading font-semibold">Budget vs Actual — FY{fiscalYear}</h3>
+        <h3 className="font-heading font-semibold">
+          {t("acctCore.bva.title", { year: fiscalYear })}
+        </h3>
         <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-          No Annual Company Budget lines set for FY{fiscalYear} yet — set one up on the{" "}
+          {t("acctCore.bva.emptyPrefix", { year: fiscalYear })}
           <a href="/dashboard/annual-budget" className="text-primary underline">
-            Company Budget Level
-          </a>{" "}
-          page.
+            {t("acctCore.companyBudgetLevel")}
+          </a>
+          {t("acctCore.bva.emptySuffix")}
         </p>
       </section>
     );
@@ -204,19 +224,19 @@ function BudgetVsActualSection({
   const totalActual = rows.reduce((sum, r) => sum + r.actualCents, 0);
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="font-heading font-semibold">Budget vs Actual — FY{fiscalYear}</h3>
-      <p className="text-xs text-muted-foreground">
-        From the existing Annual Company Budget module — one line per account, compared against this fiscal year&apos;s real ledger activity.
-      </p>
+      <h3 className="font-heading font-semibold">
+        {t("acctCore.bva.title", { year: fiscalYear })}
+      </h3>
+      <p className="text-xs text-muted-foreground">{t("acctCore.bva.hint")}</p>
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-              <th className="px-3 py-2">Account</th>
-              <th className="px-3 py-2 text-right">Budget</th>
-              <th className="px-3 py-2 text-right">Actual</th>
-              <th className="px-3 py-2 text-right">Variance</th>
-              <th className="px-3 py-2 text-right">% used</th>
+              <th className="px-3 py-2">{t("coa.account")}</th>
+              <th className="px-3 py-2 text-right">{t("coa.budget")}</th>
+              <th className="px-3 py-2 text-right">{t("coa.actual")}</th>
+              <th className="px-3 py-2 text-right">{t("rep.variance")}</th>
+              <th className="px-3 py-2 text-right">{t("acctCore.bva.percentUsed")}</th>
             </tr>
           </thead>
           <tbody>
@@ -240,7 +260,7 @@ function BudgetVsActualSection({
           </tbody>
           <tfoot>
             <tr className="border-t border-border font-medium">
-              <td className="px-3 py-2">Total</td>
+              <td className="px-3 py-2">{t("acctCore.common.total")}</td>
               <td className="px-3 py-2 text-right">{formatCents(totalBudget)}</td>
               <td className="px-3 py-2 text-right">{formatCents(totalActual)}</td>
               <td className={`px-3 py-2 text-right ${totalBudget - totalActual < 0 ? "text-destructive" : ""}`}>
@@ -255,7 +275,13 @@ function BudgetVsActualSection({
   );
 }
 
-const AGING_BUCKETS = ["Not yet due", "1–30 days", "31–60 days", "61–90 days", "90+ days"] as const;
+const AGING_BUCKET_KEYS = [
+  "acctCore.aging.notYetDue",
+  "acctCore.aging.days1to30",
+  "acctCore.aging.days31to60",
+  "acctCore.aging.days61to90",
+  "acctCore.aging.days90plus",
+] as const;
 type AgingBucketRow = { name: string; buckets: number[]; total: number };
 
 function bucketIndexForDueDate(dueDate: string): number {
@@ -271,25 +297,28 @@ function bucketIndexForDueDate(dueDate: string): number {
 }
 
 function AgingTable({ title, rows }: { title: string; rows: AgingBucketRow[] }) {
-  const grandTotals = AGING_BUCKETS.map((_, i) => rows.reduce((sum, r) => sum + r.buckets[i], 0));
+  const { t } = useLanguage();
+  const grandTotals = AGING_BUCKET_KEYS.map((_, i) => rows.reduce((sum, r) => sum + r.buckets[i], 0));
   const grandTotal = rows.reduce((sum, r) => sum + r.total, 0);
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-sm font-medium">{title}</h4>
       {rows.length === 0 ? (
-        <p className="rounded-lg border border-border p-4 text-center text-sm text-muted-foreground">Nothing outstanding.</p>
+        <p className="rounded-lg border border-border p-4 text-center text-sm text-muted-foreground">
+          {t("acctCore.aging.nothingOutstanding")}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2">Name</th>
-                {AGING_BUCKETS.map((b) => (
+                <th className="px-3 py-2">{t("acctCore.common.name")}</th>
+                {AGING_BUCKET_KEYS.map((b) => (
                   <th key={b} className="px-3 py-2 text-right">
-                    {b}
+                    {t(b)}
                   </th>
                 ))}
-                <th className="px-3 py-2 text-right">Total</th>
+                <th className="px-3 py-2 text-right">{t("acctCore.common.total")}</th>
               </tr>
             </thead>
             <tbody>
@@ -307,10 +336,10 @@ function AgingTable({ title, rows }: { title: string; rows: AgingBucketRow[] }) 
             </tbody>
             <tfoot>
               <tr className="border-t border-border font-medium">
-                <td className="px-3 py-2">Total</td>
-                {grandTotals.map((t, i) => (
+                <td className="px-3 py-2">{t("acctCore.common.total")}</td>
+                {grandTotals.map((amount, i) => (
                   <td key={i} className="px-3 py-2 text-right">
-                    {formatCents(t)}
+                    {formatCents(amount)}
                   </td>
                 ))}
                 <td className="px-3 py-2 text-right">{formatCents(grandTotal)}</td>
@@ -324,6 +353,7 @@ function AgingTable({ title, rows }: { title: string; rows: AgingBucketRow[] }) 
 }
 
 function AgingSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: BillRow[] }) {
+  const { t } = useLanguage();
   const agedReceivables = useMemo(() => {
     const byCustomer = new Map<string, number[]>();
     for (const inv of invoices) {
@@ -360,9 +390,9 @@ function AgingSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: Bill
 
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="font-heading font-semibold">Aged Receivables &amp; Payables</h3>
-      <AgingTable title="Aged Receivables (by customer)" rows={agedReceivables} />
-      <AgingTable title="Aged Payables (by vendor)" rows={agedPayables} />
+      <h3 className="font-heading font-semibold">{t("acctCore.aging.title")}</h3>
+      <AgingTable title={t("acctCore.aging.receivablesTitle")} rows={agedReceivables} />
+      <AgingTable title={t("acctCore.aging.payablesTitle")} rows={agedPayables} />
     </section>
   );
 }
@@ -393,7 +423,7 @@ function downloadCsv(fileName: string, rows: string[][]) {
  * amount, exactly as posted to VAT Output (2103) / VAT Input (1107).
  */
 function PpnExportSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: BillRow[] }) {
-  const { lang } = useLanguage();
+  const { t } = useLanguage();
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
 
   const keluaran = useMemo(
@@ -411,60 +441,86 @@ function PpnExportSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: 
 
   function exportCsv() {
     const rows: string[][] = [
-      ["Type", "Date", "Document #", "Counterparty", "DPP (subtotal)", "PPN"],
-      ...keluaran.map((inv) => ["Keluaran (Output)", inv.issueDate, inv.invoiceNumber, inv.customerName, String(inv.subtotalCents / 100), String(inv.ppnCents / 100)]),
-      ...masukan.map((bill) => ["Masukan (Input)", bill.billDate, bill.billNumber, bill.vendorName, String(bill.subtotalCents / 100), String(bill.ppnCents / 100)]),
+      [
+        t("acctCore.ppn.type"),
+        t("acctCore.ppn.date"),
+        t("acctCore.ppn.document"),
+        t("acctCore.ppn.counterparty"),
+        t("acctCore.ppn.csv.dpp"),
+        t("acctCore.ppn.ppn"),
+      ],
+      ...keluaran.map((inv) => [
+        t("acctCore.ppn.rowKeluaran"),
+        inv.issueDate,
+        inv.invoiceNumber,
+        inv.customerName,
+        String(inv.subtotalCents / 100),
+        String(inv.ppnCents / 100),
+      ]),
+      ...masukan.map((bill) => [
+        t("acctCore.ppn.rowMasukan"),
+        bill.billDate,
+        bill.billNumber,
+        bill.vendorName,
+        String(bill.subtotalCents / 100),
+        String(bill.ppnCents / 100),
+      ]),
       [],
-      ["Total PPN Keluaran", "", "", "", "", String(totalKeluaran / 100)],
-      ["Total PPN Masukan", "", "", "", "", String(totalMasukan / 100)],
-      ["Net payable to DJP (Keluaran − Masukan)", "", "", "", "", String(netPayable / 100)],
+      [t("acctCore.ppn.csv.totalOutput"), "", "", "", "", String(totalKeluaran / 100)],
+      [t("acctCore.ppn.csv.totalInput"), "", "", "", "", String(totalMasukan / 100)],
+      [t("acctCore.ppn.csv.netPayable"), "", "", "", "", String(netPayable / 100)],
     ];
     downloadCsv(`ppn-masukan-keluaran-${month}.csv`, rows);
   }
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="font-heading font-semibold">PPN Masukan / Keluaran — SPT Masa export</h3>
+      <h3 className="font-heading font-semibold">{t("acctCore.ppn.title")}</h3>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ppnMonth" className="text-xs text-muted-foreground">
-            Month
+            {t("acctCore.ppn.month")}
           </label>
           <Input id="ppnMonth" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-40" />
         </div>
         <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={keluaran.length === 0 && masukan.length === 0}>
-          Download CSV
+          {t("acctCore.ppn.downloadCsv")}
         </Button>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatTile label="PPN Keluaran (Output)" value={formatCents(totalKeluaran)} />
-        <StatTile label="PPN Masukan (Input)" value={formatCents(totalMasukan)} />
-        <StatTile variant="brand" label="Net payable to DJP" value={formatCents(netPayable)} tone={netPayable < 0 ? "var(--destructive)" : undefined} />
+        <StatTile label={t("acctCore.ppn.outputVat")} value={formatCents(totalKeluaran)} />
+        <StatTile label={t("acctCore.ppn.inputVat")} value={formatCents(totalMasukan)} />
+        <StatTile
+          variant="brand"
+          label={t("acctCore.ppn.netPayable")}
+          value={formatCents(netPayable)}
+          tone={netPayable < 0 ? "var(--destructive)" : undefined}
+        />
       </div>
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-              <th className="px-3 py-2">Type</th>
-              <th className="px-3 py-2">Date</th>
-              <th className="px-3 py-2">Document #</th>
-              <th className="px-3 py-2">Counterparty</th>
-              <th className="px-3 py-2 text-right">DPP</th>
-              <th className="px-3 py-2 text-right">PPN</th>
+              <th className="px-3 py-2">{t("acctCore.ppn.type")}</th>
+              <th className="px-3 py-2">{t("acctCore.ppn.date")}</th>
+              <th className="px-3 py-2">{t("acctCore.ppn.document")}</th>
+              <th className="px-3 py-2">{t("acctCore.ppn.counterparty")}</th>
+              <th className="px-3 py-2 text-right">{t("acctCore.ppn.dpp")}</th>
+              <th className="px-3 py-2 text-right">{t("acctCore.ppn.ppn")}</th>
             </tr>
           </thead>
           <tbody>
             {keluaran.length === 0 && masukan.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">
-                  No PPN activity in {month}.
+                  {t("acctCore.ppn.noActivity", { month })}
                 </td>
               </tr>
             ) : (
               <>
                 {keluaran.map((inv) => (
                   <tr key={`k-${inv.id}`} className="border-b border-border last:border-none">
-                    <td className="px-3 py-2">Keluaran</td>
+                    <td className="px-3 py-2">{t("acctCore.ppn.rowKeluaran")}</td>
                     <td className="px-3 py-2">{inv.issueDate}</td>
                     <td className="px-3 py-2">{inv.invoiceNumber}</td>
                     <td className="px-3 py-2">{inv.customerName}</td>
@@ -474,7 +530,7 @@ function PpnExportSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: 
                 ))}
                 {masukan.map((bill) => (
                   <tr key={`m-${bill.id}`} className="border-b border-border last:border-none">
-                    <td className="px-3 py-2">Masukan</td>
+                    <td className="px-3 py-2">{t("acctCore.ppn.rowMasukan")}</td>
                     <td className="px-3 py-2">{bill.billDate}</td>
                     <td className="px-3 py-2">{bill.billNumber}</td>
                     <td className="px-3 py-2">{bill.vendorName}</td>
@@ -487,7 +543,7 @@ function PpnExportSection({ invoices, bills }: { invoices: InvoiceRow[]; bills: 
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">{lang === "id" ? "Untuk lampiran SPT Masa PPN bulanan." : "For monthly SPT Masa PPN filing backup."}</p>
+      <p className="text-xs text-muted-foreground">{t("acctCore.ppn.note")}</p>
     </section>
   );
 }
@@ -501,6 +557,7 @@ function ReportBreakdown({
   rows: ReportAccountRow[];
   name: (r: { nameEn: string; nameId: string }) => string;
 }) {
+  const { t } = useLanguage();
   if (rows.length === 0) return null;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -508,7 +565,7 @@ function ReportBreakdown({
         <thead>
           <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
             <th className="px-3 py-2">{title}</th>
-            <th className="px-3 py-2 text-right">Amount</th>
+            <th className="px-3 py-2 text-right">{t("je.amount")}</th>
           </tr>
         </thead>
         <tbody>

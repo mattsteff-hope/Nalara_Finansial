@@ -8,9 +8,18 @@ import { companyWideSummary, emergencyBudgetRequests } from "@nalara/db/schema";
 import { requireClientAdmin, requireSession } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
+import { getServerI18n } from "@/lib/lang-server";
 
-function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
-  return session.user.name ?? session.user.email ?? "Unknown";
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+function actorName(session: Awaited<ReturnType<typeof requireSession>>, unknownLabel: string) {
+  return session.user.name ?? session.user.email ?? unknownLabel;
+}
+
+/** Translates a Zod issue whose message was set to a message key; never leaks raw Zod copy. */
+function localizedIssue(t: Translate, issue: { message?: string } | undefined, fallbackKey: string) {
+  const message = issue?.message;
+  return message && message.startsWith("budgetOps.") ? t(message) : t(fallbackKey);
 }
 
 // ---------- Set/update the annual company-wide budget ----------
@@ -18,25 +27,29 @@ function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
 // Admin only. Upserts one row per (companyId, fiscalYear).
 
 const setBudgetSchema = z.object({
-  fiscalYear: z.string().trim().regex(/^\d{4}$/, "Enter a 4-digit fiscal year, e.g. 2027."),
-  totalBudget: z.string(),
+  fiscalYear: z
+    .string({ error: "budgetOps.error.fiscalYear" })
+    .trim()
+    .regex(/^\d{4}$/, "budgetOps.error.fiscalYear"),
+  totalBudget: z.string({ error: "budgetOps.error.invalidInput" }),
 });
 
 export type CompanyWideFormState = { error?: string; success?: string } | undefined;
 
 export async function setAnnualBudgetAction(_prevState: CompanyWideFormState, formData: FormData): Promise<CompanyWideFormState> {
+  const { t } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("pos.notLinked") };
 
   const parsed = setBudgetSchema.safeParse({
     fiscalYear: formData.get("fiscalYear"),
     totalBudget: formData.get("totalBudget"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
 
   const totalBudgetCents = parseAmountToCents(parsed.data.totalBudget);
-  if (totalBudgetCents === null || totalBudgetCents < 0) return { error: "Enter a valid, non-negative amount." };
+  if (totalBudgetCents === null || totalBudgetCents < 0) return { error: t("budgetOps.error.nonNegativeAmount") };
 
   await db.transaction(async (tx) => {
     await tx
@@ -49,38 +62,45 @@ export async function setAnnualBudgetAction(_prevState: CompanyWideFormState, fo
 
     await logAudit(tx, {
       companyId,
-      userName: actorName(session),
-      action: "Company-wide budget set",
-      detail: `FY${parsed.data.fiscalYear} original budget set to ${formatCents(totalBudgetCents)}.`,
+      userName: actorName(session, t("budgetOps.unknownUser")),
+      action: t("budgetOps.audit.budgetSet"),
+      detail: t("budgetOps.audit.budgetSetDetail", {
+        year: parsed.data.fiscalYear,
+        amount: formatCents(totalBudgetCents),
+      }),
     });
   });
 
   revalidatePath("/dashboard");
-  return { success: `FY${parsed.data.fiscalYear} budget saved.` };
+  return { success: t("budgetOps.budget.saved", { year: parsed.data.fiscalYear }) };
 }
 
 // ---------- Emergency Budget Addition request (any company member) ----------
 
 const requestSchema = z.object({
-  fiscalYear: z.string().trim().regex(/^\d{4}$/, "Enter a 4-digit fiscal year, e.g. 2027."),
-  amount: z.string(),
-  reason: z.string().trim().min(5, "Give a brief reason (at least 5 characters)."),
+  fiscalYear: z
+    .string({ error: "budgetOps.error.fiscalYear" })
+    .trim()
+    .regex(/^\d{4}$/, "budgetOps.error.fiscalYear"),
+  amount: z.string({ error: "budgetOps.error.invalidInput" }),
+  reason: z.string({ error: "budgetOps.error.reasonMin" }).trim().min(5, "budgetOps.error.reasonMin"),
 });
 
 export async function requestEmergencyBudgetAction(_prevState: CompanyWideFormState, formData: FormData): Promise<CompanyWideFormState> {
+  const { t } = await getServerI18n();
   const session = await requireSession();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("pos.notLinked") };
 
   const parsed = requestSchema.safeParse({
     fiscalYear: formData.get("fiscalYear"),
     amount: formData.get("amount"),
     reason: formData.get("reason"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
 
   const amountCents = parseAmountToCents(parsed.data.amount);
-  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
+  if (amountCents === null || amountCents <= 0) return { error: t("budgetOps.error.positiveAmount") };
 
   await db.transaction(async (tx) => {
     await tx.insert(emergencyBudgetRequests).values({
@@ -93,14 +113,18 @@ export async function requestEmergencyBudgetAction(_prevState: CompanyWideFormSt
 
     await logAudit(tx, {
       companyId,
-      userName: actorName(session),
-      action: "Emergency budget requested",
-      detail: `FY${parsed.data.fiscalYear}, ${formatCents(amountCents)}: ${parsed.data.reason}`,
+      userName: actorName(session, t("budgetOps.unknownUser")),
+      action: t("budgetOps.audit.emergencyRequested"),
+      detail: t("budgetOps.audit.emergencyRequestedDetail", {
+        year: parsed.data.fiscalYear,
+        amount: formatCents(amountCents),
+        reason: parsed.data.reason,
+      }),
     });
   });
 
   revalidatePath("/dashboard");
-  return { success: "Request submitted for approval." };
+  return { success: t("budgetOps.emergency.submitted") };
 }
 
 // ---------- Client Admin approves/rejects an emergency request ----------
@@ -108,28 +132,29 @@ export async function requestEmergencyBudgetAction(_prevState: CompanyWideFormSt
 // never overwrites companyWideSummary.totalBudgetCents, per the spec.
 
 const decideSchema = z.object({
-  requestId: z.coerce.number().int(),
-  decision: z.enum(["Approved", "Rejected"]),
+  requestId: z.coerce.number({ error: "budgetOps.error.invalidInput" }).int("budgetOps.error.invalidInput"),
+  decision: z.enum(["Approved", "Rejected"], { error: "budgetOps.error.invalidInput" }),
 });
 
 export async function decideEmergencyBudgetAction(_prevState: CompanyWideFormState, formData: FormData): Promise<CompanyWideFormState> {
+  const { t } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("pos.notLinked") };
 
   const parsed = decideSchema.safeParse({
     requestId: formData.get("requestId"),
     decision: formData.get("decision"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
 
   const [request] = await db
     .select()
     .from(emergencyBudgetRequests)
     .where(and(eq(emergencyBudgetRequests.id, parsed.data.requestId), eq(emergencyBudgetRequests.companyId, companyId)))
     .limit(1);
-  if (!request) return { error: "Request not found." };
-  if (request.status !== "Pending") return { error: "This request has already been decided." };
+  if (!request) return { error: t("budgetOps.error.requestNotFound") };
+  if (request.status !== "Pending") return { error: t("budgetOps.error.requestDecided") };
 
   if (parsed.data.decision === "Approved") {
     const [summary] = await db
@@ -138,7 +163,7 @@ export async function decideEmergencyBudgetAction(_prevState: CompanyWideFormSta
       .where(and(eq(companyWideSummary.companyId, companyId), eq(companyWideSummary.fiscalYear, request.fiscalYear)))
       .limit(1);
     if (!summary) {
-      return { error: `Set the FY${request.fiscalYear} original budget before approving emergency additions against it.` };
+      return { error: t("budgetOps.error.setBudgetFirst", { year: request.fiscalYear }) };
     }
   }
 
@@ -160,9 +185,22 @@ export async function decideEmergencyBudgetAction(_prevState: CompanyWideFormSta
 
     await logAudit(tx, {
       companyId,
-      userName: actorName(session),
-      action: `Emergency budget ${parsed.data.decision.toLowerCase()}`,
-      detail: `FY${request.fiscalYear} request for ${formatCents(request.amountCents)} (${request.reason}) ${parsed.data.decision.toLowerCase()}.`,
+      userName: actorName(session, t("budgetOps.unknownUser")),
+      action: t(
+        parsed.data.decision === "Approved"
+          ? "budgetOps.audit.emergencyApproved"
+          : "budgetOps.audit.emergencyRejected",
+      ),
+      detail: t(
+        parsed.data.decision === "Approved"
+          ? "budgetOps.audit.emergencyApprovedDetail"
+          : "budgetOps.audit.emergencyRejectedDetail",
+        {
+          year: request.fiscalYear,
+          amount: formatCents(request.amountCents),
+          reason: request.reason,
+        },
+      ),
     });
   });
 

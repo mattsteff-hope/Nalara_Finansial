@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
+import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { scanReceiptAction, type ReceiptScanFormState } from "./receipt-scan-actions";
 
@@ -66,6 +67,7 @@ export function ReceiptScanner({
   contacts: { id: number; name: string }[];
   onExtracted: (result: ReceiptScanResult) => void;
 }) {
+  const { t } = useLanguage();
   const [state, setState] = useState<ReceiptScanFormState>(undefined);
   const [fileName, setFileName] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -93,8 +95,8 @@ export function ReceiptScanner({
           imageDataUrl: dataUrl,
         });
       }
-    } catch (error) {
-      setState({ ok: false, error: error instanceof Error ? error.message : "Could not read this receipt." });
+    } catch {
+      setState({ ok: false, error: t("acctSales.receipt.error.read") });
     } finally {
       setPending(false);
     }
@@ -112,19 +114,21 @@ export function ReceiptScanner({
           data-testid="receipt-scan-input"
         />
         <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={pending}>
-          {pending ? "Reading receipt…" : "Scan receipt"}
+          {pending ? t("acctSales.receipt.scanning") : t("acctSales.receipt.scan")}
         </Button>
         {fileName && !pending && <span className="text-xs text-muted-foreground">{fileName}</span>}
       </div>
       <p className="text-xs text-muted-foreground">
-        Photograph or upload a receipt to pre-fill the fields below — extraction runs locally (Tesseract.js, no external service) and is a
-        starting draft, not guaranteed accurate. Review everything before saving.
+        {t("acctSales.receipt.hint")}
       </p>
       {state && !state.ok && <p className="text-xs text-destructive">{state.error}</p>}
       {state?.ok && (
         <p className="text-xs text-status-positive-fg">
-          Detected: {state.vendorName ?? "(no vendor found)"} · {state.date ?? "(no date found)"} ·{" "}
-          {state.totalCents != null ? formatCents(state.totalCents) : "(no amount found)"} — fields below pre-filled, please check them.
+          {t("acctSales.receipt.detected", {
+            vendor: state.vendorName ?? t("acctSales.receipt.noVendor"),
+            date: state.date ?? t("acctSales.receipt.noDate"),
+            amount: state.totalCents != null ? formatCents(state.totalCents) : t("acctSales.receipt.noAmount"),
+          })}
         </p>
       )}
     </div>

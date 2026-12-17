@@ -9,6 +9,7 @@ import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { getBankFeedProvider, type BankFeedProviderName } from "@/lib/bank-feed-provider";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Live bank feeds (Tier 2) — see src/lib/bank-feed-provider.ts for the
@@ -26,6 +27,13 @@ function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
 }
 
+function authErrorMessage(error: unknown, t: (key: string) => string): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
+  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
+  return t("acctOps.error.notAuthorized");
+}
+
 async function requireCompanyId() {
   const session = await requireAccountingWrite();
   const companyId = session.user.companyId;
@@ -38,21 +46,22 @@ function revalidateAccounting() {
 }
 
 export async function saveBankFeedConfigAction(_prevState: BankFeedFormState, formData: FormData): Promise<BankFeedFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: changing bank feed settings requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.bankFeed.error.forbiddenSettings", { role: roleLabel(session.user.role) }) };
   }
 
   const coaAccountId = Number(formData.get("coaAccountId"));
-  if (!Number.isInteger(coaAccountId)) return { error: "Choose an account." };
+  if (!Number.isInteger(coaAccountId)) return { error: t("acctOps.error.chooseAccount") };
   const provider = String(formData.get("provider") ?? "mock");
-  if (!["mock", "brick", "moota"].includes(provider)) return { error: "Choose a valid provider." };
+  if (!["mock", "brick", "moota"].includes(provider)) return { error: t("acctOps.bankFeed.error.invalidProvider") };
   const bankName = String(formData.get("bankName") ?? "").trim();
   const accountNumberMasked = String(formData.get("accountNumberMasked") ?? "").trim();
   const isActive = formData.get("isActive") === "on";
@@ -62,7 +71,7 @@ export async function saveBankFeedConfigAction(_prevState: BankFeedFormState, fo
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, coaAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: "Account not found." };
+  if (!account) return { error: t("acctOps.error.accountNotFound") };
 
   try {
     await db.transaction(async (tx) => {
@@ -75,42 +84,43 @@ export async function saveBankFeedConfigAction(_prevState: BankFeedFormState, fo
         });
       await logAudit(tx, { companyId, userName: actorName(session), action: "Bank feed settings saved", detail: `Account #${coaAccountId}: ${provider}, ${isActive ? "active" : "inactive"}` });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not save bank feed settings." };
+  } catch {
+    return { error: t("acctOps.bankFeed.error.save") };
   }
 
   revalidateAccounting();
-  return { success: "Bank feed settings saved." };
+  return { success: t("acctOps.bankFeed.success.saved") };
 }
 
 export async function pullBankFeedTransactionsAction(_prevState: BankFeedFormState, formData: FormData): Promise<BankFeedFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   const coaAccountId = Number(formData.get("coaAccountId"));
-  if (!Number.isInteger(coaAccountId)) return { error: "Invalid request." };
+  if (!Number.isInteger(coaAccountId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const [config] = await db
     .select()
     .from(bankFeedProviderConfigs)
     .where(and(eq(bankFeedProviderConfigs.companyId, companyId), eq(bankFeedProviderConfigs.coaAccountId, coaAccountId)))
     .limit(1);
-  if (!config) return { error: "No bank feed configured for this account yet — set one up above." };
-  if (!config.isActive) return { error: "This account's bank feed is turned off in Settings." };
+  if (!config) return { error: t("acctOps.bankFeed.error.notConfigured") };
+  if (!config.isActive) return { error: t("acctOps.bankFeed.error.inactive") };
 
   let provider;
   try {
     provider = getBankFeedProvider(config.provider as BankFeedProviderName);
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Bank feed provider not available." };
+  } catch {
+    return { error: t("acctOps.bankFeed.error.provider") };
   }
 
   const fetched = await provider.fetchTransactions({ bankName: config.bankName ?? "Bank", accountNumberMasked: config.accountNumberMasked });
-  if (fetched.length === 0) return { success: "No new transactions on the feed right now." };
+  if (fetched.length === 0) return { success: t("acctOps.bankFeed.success.noNew") };
 
   try {
     await db.transaction(async (tx) => {
@@ -137,12 +147,12 @@ export async function pullBankFeedTransactionsAction(_prevState: BankFeedFormSta
       await tx.update(bankFeedProviderConfigs).set({ lastSyncedAt: new Date() }).where(eq(bankFeedProviderConfigs.id, config.id));
       await logAudit(tx, { companyId, userName: actorName(session), action: "Bank feed pulled", detail: `Account #${coaAccountId}: ${inserted} new transaction(s) from ${config.provider}.` });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not pull the bank feed." };
+  } catch {
+    return { error: t("acctOps.bankFeed.error.pull") };
   }
 
   revalidateAccounting();
-  return { success: "Feed pulled." };
+  return { success: t("acctOps.bankFeed.success.pulled") };
 }
 
 export type BankFeedResolution = {
@@ -153,19 +163,20 @@ export type BankFeedResolution = {
 };
 
 export async function confirmBankFeedMatchesAction(_prevState: BankFeedFormState, formData: FormData): Promise<BankFeedFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: authErrorMessage(error, t) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: confirming bank feed matches requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctOps.bankFeed.error.forbiddenConfirm", { role: roleLabel(session.user.role) }) };
   }
 
   const coaAccountId = Number(formData.get("coaAccountId"));
-  if (!Number.isInteger(coaAccountId)) return { error: "Invalid request." };
+  if (!Number.isInteger(coaAccountId)) return { error: t("settingsAuth.error.invalidRequest") };
 
   const rawResolutions = formData.get("resolutions");
   let resolutions: BankFeedResolution[] = [];
@@ -183,17 +194,17 @@ export async function confirmBankFeedMatchesAction(_prevState: BankFeedFormState
           .filter((r) => Number.isInteger(r.feedTransactionId) && ["match", "new", "ignore"].includes(r.action));
       }
     } catch {
-      return { error: "Malformed bank feed payload." };
+      return { error: t("acctOps.bankFeed.error.malformed") };
     }
   }
-  if (resolutions.length === 0) return { error: "Nothing to confirm — resolve at least one transaction." };
+  if (resolutions.length === 0) return { error: t("acctOps.bankFeed.error.nothingToConfirm") };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, coaAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: "Account not found." };
+  if (!account) return { error: t("acctOps.error.accountNotFound") };
 
   try {
     await db.transaction(async (tx) => {
@@ -264,7 +275,7 @@ export async function confirmBankFeedMatchesAction(_prevState: BankFeedFormState
           const entryId = await postJournalEntry(tx, {
             companyId,
             entryDate: feedTxn.transactionDate,
-            memo: feedTxn.description || "Bank feed transaction",
+            memo: feedTxn.description || t("acctOps.bankFeed.defaultDescription"),
             lines: [
               { coaAccountId, direction: bankDirection, amountCents: amount },
               { coaAccountId: r.offsetAccountId, direction: offsetDirection, amountCents: amount },
@@ -297,10 +308,10 @@ export async function confirmBankFeedMatchesAction(_prevState: BankFeedFormState
         detail: `${account.code} ${account.nameEn}: ${matchedCount} matched, ${newCount} new entr${newCount === 1 ? "y" : "ies"}, ${ignoredCount} ignored.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not confirm bank feed matches." };
+  } catch {
+    return { error: t("acctOps.bankFeed.error.confirm") };
   }
 
   revalidateAccounting();
-  return { success: "Bank feed reviewed." };
+  return { success: t("acctOps.bankFeed.success.confirmed") };
 }

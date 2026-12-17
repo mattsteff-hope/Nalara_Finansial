@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { ImagePlus } from "lucide-react";
+import { useLanguage } from "@nalara/i18n";
 import { updateCompanyBrandingAction } from "@/app/dashboard/branding-actions";
 
 const MAX_DIMENSION = 256; // longest side, px — plenty for a logo mark, keeps the data URL small
@@ -17,7 +18,7 @@ async function processImageFile(file: File): Promise<string> {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas isn't supported in this browser.");
+  if (!ctx) throw new Error("CANVAS_UNSUPPORTED");
   ctx.drawImage(bitmap, 0, 0, width, height);
 
   return canvas.toDataURL("image/png");
@@ -34,6 +35,7 @@ export function LogoUploader({
   companyName: string;
   variant: Variant;
 }) {
+  const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement>(null);
   const [logoPreview, setLogoPreview] = useState(currentLogoDataUrl);
   const [status, setStatus] = useState<{ kind: "error" | "success"; text: string } | null>(null);
@@ -48,7 +50,7 @@ export function LogoUploader({
     e.target.value = ""; // allow re-selecting the same file later
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setStatus({ kind: "error", text: "Please choose an image file." });
+      setStatus({ kind: "error", text: t("settingsAuth.logo.chooseImage") });
       return;
     }
 
@@ -58,7 +60,13 @@ export function LogoUploader({
       setLogoPreview(dataUrl);
       await save(dataUrl);
     } catch (err) {
-      setStatus({ kind: "error", text: err instanceof Error ? err.message : "Couldn't read that image." });
+      setStatus({
+        kind: "error",
+        text:
+          err instanceof Error && err.message === "CANVAS_UNSUPPORTED"
+            ? t("settingsAuth.logo.canvasUnsupported")
+            : t("settingsAuth.logo.readError"),
+      });
     }
   }
 
@@ -69,7 +77,7 @@ export function LogoUploader({
         formData.set("logoDataUrl", logoDataUrl);
         const result = await updateCompanyBrandingAction(formData);
         if (result?.error) setStatus({ kind: "error", text: result.error });
-        else setStatus({ kind: "success", text: "Logo saved." });
+        else setStatus({ kind: "success", text: t("settingsAuth.logo.saved") });
         resolve();
       });
     });
@@ -82,13 +90,17 @@ export function LogoUploader({
           type="button"
           onClick={handlePickFile}
           disabled={pending}
-          title="Upload your company logo"
-          aria-label="Upload your company logo"
+          title={t("settingsAuth.logo.uploadAria")}
+          aria-label={t("settingsAuth.logo.uploadAria")}
           className="group relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-border bg-muted text-muted-foreground transition-colors duration-[120ms] hover:border-primary hover:text-foreground disabled:opacity-60"
         >
           {logoPreview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoPreview} alt={`${companyName} logo`} className="size-full object-contain p-1" />
+            <img
+              src={logoPreview}
+              alt={t("settingsAuth.logo.alt", { company: companyName })}
+              className="size-full object-contain p-1"
+            />
           ) : (
             <ImagePlus className="size-4" aria-hidden />
           )}
@@ -117,21 +129,24 @@ export function LogoUploader({
       >
         {logoPreview ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoPreview} alt={`${companyName} logo`} className="size-full object-contain p-2" />
+          <img
+            src={logoPreview}
+            alt={t("settingsAuth.logo.alt", { company: companyName })}
+            className="size-full object-contain p-2"
+          />
         ) : (
           <span className="flex flex-col items-center gap-1.5 text-center text-[10px] leading-tight">
             <ImagePlus className="size-5" aria-hidden />
-            Upload logo
+            {t("settingsAuth.logo.upload")}
           </span>
         )}
       </button>
       <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
 
       <div className="flex flex-1 flex-col gap-2">
-        <p className="text-sm font-medium text-foreground">Company logo</p>
+        <p className="text-sm font-medium text-foreground">{t("settings.brandingCard")}</p>
         <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
-          Shown in the sidebar and on documents. Use a square mark on a transparent or white background. The product
-          chrome stays on the Nalara palette.
+          {t("settingsAuth.logo.description")}
         </p>
         {status && (
           <p

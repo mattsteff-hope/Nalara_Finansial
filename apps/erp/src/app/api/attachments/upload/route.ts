@@ -5,6 +5,7 @@ import { attachments, bills, expenseClaims, invoices } from "@nalara/db/schema";
 import { requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { putObject } from "@/lib/r2";
+import { getServerI18n } from "@/lib/lang-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,28 +23,35 @@ type EntityType = (typeof VALID_ENTITY_TYPES)[number];
  * Files are capped at 5 MB; only the object key is stored in Postgres.
  */
 export async function POST(request: Request) {
+  const { t } = await getServerI18n();
   let session;
   try {
     session = await requireAccountingWrite();
   } catch {
-    return NextResponse.json({ error: "Not authorized." }, { status: 403 });
+    return NextResponse.json({ error: t("errors.notAuthorized") }, { status: 403 });
   }
   const companyId = session.user.companyId;
-  if (!companyId) return NextResponse.json({ error: "Your account isn't linked to a company." }, { status: 400 });
+  if (!companyId) return NextResponse.json({ error: t("errors.accountNotLinked") }, { status: 400 });
 
   const formData = await request.formData();
   const file = formData.get("file");
   const entityType = String(formData.get("entityType") ?? "") as EntityType;
   const entityId = Number(formData.get("entityId"));
 
-  if (!(file instanceof File)) return NextResponse.json({ error: "No file received." }, { status: 400 });
-  if (!VALID_ENTITY_TYPES.includes(entityType)) return NextResponse.json({ error: "Invalid attachment target." }, { status: 400 });
-  if (!Number.isInteger(entityId)) return NextResponse.json({ error: "Invalid attachment target." }, { status: 400 });
-  if (file.size <= 0) return NextResponse.json({ error: "That file appears to be empty." }, { status: 400 });
-  if (file.size > MAX_FILE_SIZE_BYTES) return NextResponse.json({ error: "Files must be 5 MB or smaller." }, { status: 400 });
+  if (!(file instanceof File)) return NextResponse.json({ error: t("errors.fileMissing") }, { status: 400 });
+  if (!VALID_ENTITY_TYPES.includes(entityType)) {
+    return NextResponse.json({ error: t("errors.attachmentTargetInvalid") }, { status: 400 });
+  }
+  if (!Number.isInteger(entityId)) {
+    return NextResponse.json({ error: t("errors.attachmentTargetInvalid") }, { status: 400 });
+  }
+  if (file.size <= 0) return NextResponse.json({ error: t("errors.fileEmpty") }, { status: 400 });
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return NextResponse.json({ error: t("errors.fileTooLarge", { maxMb: 5 }) }, { status: 400 });
+  }
 
   const belongs = await entityBelongsToCompany(entityType, entityId, companyId);
-  if (!belongs) return NextResponse.json({ error: "Attachment target not found." }, { status: 404 });
+  if (!belongs) return NextResponse.json({ error: t("errors.attachmentTargetNotFound") }, { status: 404 });
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "file";
   const objectKey = `attachments/${companyId}/${entityType}/${entityId}/${crypto.randomUUID()}-${safeName}`;
@@ -71,10 +79,8 @@ export async function POST(request: Request) {
       });
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not upload this file." },
-      { status: 500 },
-    );
+    console.error("Attachment upload failed", error);
+    return NextResponse.json({ error: t("errors.uploadFailed") }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true });

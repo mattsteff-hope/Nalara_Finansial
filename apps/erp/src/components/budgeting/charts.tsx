@@ -1,6 +1,9 @@
+"use client";
+
 import { formatCents, formatPercent } from "@nalara/accounting-core";
 import { budgetHealthStatus } from "@nalara/accounting-core";
-import { BUDGET_HEALTH_COLORS, BUDGET_HEALTH_LABELS, CATEGORY_COLORS } from "@/lib/colors";
+import { useLanguage } from "@nalara/i18n";
+import { BUDGET_HEALTH_COLORS, CATEGORY_COLORS } from "@/lib/colors";
 
 /**
  * Chart components for the budgeting module's Overview tab. Built as
@@ -8,6 +11,13 @@ import { BUDGET_HEALTH_COLORS, BUDGET_HEALTH_LABELS, CATEGORY_COLORS } from "@/l
  * visible surface gap between fills, and direct text labels so meaning
  * never depends on colour alone (see src/lib/colors.ts).
  */
+
+const CATEGORY_LABEL_KEYS = ["Direct", "Indirect", "Contingency"];
+
+/** Maps the stored project-category values to display labels; other group labels pass through. */
+function categoryLabel(t: (key: string) => string, category: string) {
+  return CATEGORY_LABEL_KEYS.includes(category) ? t(`budgetOps.category.${category}`) : category;
+}
 
 export function StatTile({
   label,
@@ -68,16 +78,26 @@ export function CategoryProgressBar({
   actualCents: number;
   currency: string;
 }) {
+  const { t } = useLanguage();
   const health = budgetHealthStatus(budgetCents, actualCents);
   const color = BUDGET_HEALTH_COLORS[health];
+  const displayCategory = categoryLabel(t, category);
   const ratio = budgetCents > 0 ? actualCents / budgetCents : actualCents > 0 ? 1 : 0;
   const widthPercent = Math.min(ratio, 1) * 100;
   const overflowPercent = ratio > 1 ? Math.min(ratio - 1, 1) * 100 : 0;
 
   return (
-    <div className="flex flex-col gap-1.5" title={`${category}: ${formatCents(actualCents, currency)} of ${formatCents(budgetCents, currency)} (${BUDGET_HEALTH_LABELS[health]})`}>
+    <div
+      className="flex flex-col gap-1.5"
+      title={t("budgetOps.chart.categoryTooltip", {
+        category: displayCategory,
+        actual: formatCents(actualCents, currency),
+        budget: formatCents(budgetCents, currency),
+        health: t(`budgetOps.health.${health}`),
+      })}
+    >
       <div className="flex items-baseline justify-between text-sm">
-        <span className="font-medium">{category}</span>
+        <span className="font-medium">{displayCategory}</span>
         <span className="text-muted-foreground">
           {formatCents(actualCents, currency)} / {formatCents(budgetCents, currency)}
           <span className="ml-2" style={{ color }}>
@@ -110,6 +130,7 @@ export function BudgetVsActualChart({
   rows: { category: "Direct" | "Indirect" | "Contingency"; budgetCents: number; actualCents: number }[];
   currency: string;
 }) {
+  const { t } = useLanguage();
   const maxCents = Math.max(1, ...rows.map((r) => Math.max(r.budgetCents, r.actualCents)));
 
   return (
@@ -121,9 +142,12 @@ export function BudgetVsActualChart({
         return (
           <div key={row.category} className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">{row.category}</span>
+              <span className="font-medium text-foreground">{categoryLabel(t, row.category)}</span>
               <span>
-                Budget {formatCents(row.budgetCents, currency)} · Actual {formatCents(row.actualCents, currency)}
+                {t("budgetOps.chart.budgetActual", {
+                  budget: formatCents(row.budgetCents, currency),
+                  actual: formatCents(row.actualCents, currency),
+                })}
               </span>
             </div>
             <div className="flex flex-col gap-1">
@@ -142,10 +166,10 @@ export function BudgetVsActualChart({
       })}
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-4 rounded-full bg-current opacity-35" /> Budget
+          <span className="h-2 w-4 rounded-full bg-current opacity-35" /> {t("coa.budget")}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-4 rounded-full bg-current" /> Actual
+          <span className="h-2 w-4 rounded-full bg-current" /> {t("coa.actual")}
         </span>
       </div>
     </div>
@@ -170,9 +194,10 @@ export function CategoryDonutChart({
   segments: { label: string; valueCents: number; color: string }[];
   currency: string;
 }) {
+  const { t } = useLanguage();
   const total = segments.reduce((sum, s) => sum + Math.max(s.valueCents, 0), 0);
   if (total <= 0) {
-    return <p className="text-sm text-muted-foreground">Nothing budgeted yet to chart.</p>;
+    return <p className="text-sm text-muted-foreground">{t("budgetOps.chart.nothingBudgeted")}</p>;
   }
 
   const size = 168;
@@ -220,7 +245,7 @@ export function CategoryDonutChart({
               strokeDasharray={`${Math.max(a.dash - 2, 0)} ${circumference}`}
               strokeDashoffset={-a.rotation * (circumference / 360)}
             >
-              <title>{`${a.label}: ${formatCents(a.valueCents, currency)} (${Math.round(a.fraction * 100)}%)`}</title>
+              <title>{`${categoryLabel(t, a.label)}: ${formatCents(a.valueCents, currency)} (${Math.round(a.fraction * 100)}%)`}</title>
             </circle>
           ))}
         </g>
@@ -228,14 +253,14 @@ export function CategoryDonutChart({
           {formatCents(total, currency)}
         </text>
         <text x={size / 2} y={size / 2 + 13} textAnchor="middle" className="fill-muted-foreground text-[9px] uppercase tracking-wide">
-          total
+          {t("budgetOps.chart.total")}
         </text>
       </svg>
       <ul className="flex flex-col gap-1.5 text-xs">
         {arcs.map((a) => (
           <li key={a.label} className="flex items-center gap-2">
             <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: a.color }} aria-hidden />
-            <span className="font-medium text-foreground">{a.label}</span>
+            <span className="font-medium text-foreground">{categoryLabel(t, a.label)}</span>
             <span className="text-muted-foreground">
               {formatCents(a.valueCents, currency)} &middot; {Math.round(a.fraction * 100)}%
             </span>
@@ -268,8 +293,9 @@ export function SpendTrendChart({
   points: { label: string; amountCents: number }[];
   currency: string;
 }) {
+  const { t } = useLanguage();
   if (points.length === 0) {
-    return <p className="text-sm text-muted-foreground">No dated spend yet to chart.</p>;
+    return <p className="text-sm text-muted-foreground">{t("budgetOps.chart.noDatedSpend")}</p>;
   }
 
   const width = 640;

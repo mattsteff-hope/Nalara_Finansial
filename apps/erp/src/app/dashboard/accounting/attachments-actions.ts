@@ -7,6 +7,7 @@ import { attachments, bills, expenseClaims, invoices } from "@nalara/db/schema";
 import { requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { deleteObject, getPresignedDownloadUrl, getPresignedUploadUrl } from "@/lib/r2";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * File/receipt attachments (Phase 19 — "operational gaps"). Any
@@ -138,33 +139,38 @@ export async function createAttachmentUploadAction(input: {
   mimeType: string;
   fileSizeBytes: number;
 }): Promise<AttachmentUploadTarget> {
+  const { t } = await getServerI18n();
   let session;
   try {
     session = await requireAccountingWrite();
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+  } catch {
+    return { error: t("acctSales.error.notAuthorized") };
   }
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("acctSales.error.companyNotLinked") };
 
   const { entityType, entityId } = input;
   const fileName = String(input.fileName ?? "").trim();
   const mimeType = String(input.mimeType ?? "application/octet-stream").trim() || "application/octet-stream";
   const fileSizeBytes = Number(input.fileSizeBytes);
 
-  if (!isValidEntityType(entityType)) return { error: "Invalid attachment target." };
-  if (!Number.isInteger(entityId)) return { error: "Invalid attachment target." };
-  if (!fileName) return { error: "That file has no name." };
-  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) return { error: "That file appears to be empty." };
-  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: "Files must be 5 MB or smaller." };
-  if (!(await entityBelongsToCompany(entityType, entityId, companyId))) return { error: "Attachment target not found." };
+  if (!isValidEntityType(entityType)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!Number.isInteger(entityId)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!fileName) return { error: t("acctSales.attachments.error.noName") };
+  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+    return { error: t("acctSales.attachments.error.emptyFile") };
+  }
+  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: t("acctSales.attachments.error.tooLarge") };
+  if (!(await entityBelongsToCompany(entityType, entityId, companyId))) {
+    return { error: t("acctSales.attachments.error.targetNotFound") };
+  }
 
   try {
     const objectKey = `attachments/${companyId}/${entityType}/${entityId}/${crypto.randomUUID()}-${safeFileName(fileName)}`;
     const uploadUrl = await getPresignedUploadUrl({ key: objectKey, contentType: mimeType });
     return { uploadUrl, objectKey };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not prepare the upload." };
+  } catch {
+    return { error: t("acctSales.attachments.error.prepare") };
   }
 }
 
@@ -180,14 +186,15 @@ export async function completeAttachmentUploadAction(input: {
   mimeType: string;
   fileSizeBytes: number;
 }): Promise<AttachmentFormState> {
+  const { t } = await getServerI18n();
   let session;
   try {
     session = await requireAccountingWrite();
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+  } catch {
+    return { error: t("acctSales.error.notAuthorized") };
   }
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("acctSales.error.companyNotLinked") };
 
   const { entityType, entityId } = input;
   const fileName = String(input.fileName ?? "").trim();
@@ -195,13 +202,19 @@ export async function completeAttachmentUploadAction(input: {
   const fileSizeBytes = Number(input.fileSizeBytes);
   const objectKey = String(input.objectKey ?? "");
 
-  if (!isValidEntityType(entityType)) return { error: "Invalid attachment target." };
-  if (!Number.isInteger(entityId)) return { error: "Invalid attachment target." };
-  if (!fileName) return { error: "That file has no name." };
-  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) return { error: "That file appears to be empty." };
-  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: "Files must be 5 MB or smaller." };
-  if (!objectKey.startsWith(`attachments/${companyId}/${entityType}/${entityId}/`)) return { error: "Invalid upload." };
-  if (!(await entityBelongsToCompany(entityType, entityId, companyId))) return { error: "Attachment target not found." };
+  if (!isValidEntityType(entityType)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!Number.isInteger(entityId)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!fileName) return { error: t("acctSales.attachments.error.noName") };
+  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+    return { error: t("acctSales.attachments.error.emptyFile") };
+  }
+  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: t("acctSales.attachments.error.tooLarge") };
+  if (!objectKey.startsWith(`attachments/${companyId}/${entityType}/${entityId}/`)) {
+    return { error: t("acctSales.attachments.error.invalidUpload") };
+  }
+  if (!(await entityBelongsToCompany(entityType, entityId, companyId))) {
+    return { error: t("acctSales.attachments.error.targetNotFound") };
+  }
 
   try {
     await db.transaction(async (tx) => {
@@ -223,23 +236,24 @@ export async function completeAttachmentUploadAction(input: {
         detail: `${fileName} on ${entityType.replace("_", " ")} #${entityId}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not save this attachment." };
+  } catch {
+    return { error: t("acctSales.attachments.error.save") };
   }
 
   revalidateAccounting();
-  return { success: "Attached." };
+  return { success: t("acctSales.attachments.success.attached") };
 }
 
 export async function uploadAttachmentAction(_prevState: AttachmentFormState, formData: FormData): Promise<AttachmentFormState> {
+  const { t } = await getServerI18n();
   let session;
   try {
     session = await requireAccountingWrite();
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+  } catch {
+    return { error: t("acctSales.error.notAuthorized") };
   }
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("acctSales.error.companyNotLinked") };
 
   const entityType = String(formData.get("entityType") ?? "");
   const entityId = Number(formData.get("entityId"));
@@ -248,12 +262,14 @@ export async function uploadAttachmentAction(_prevState: AttachmentFormState, fo
   const fileSizeBytes = Number(formData.get("fileSizeBytes"));
   const dataUrl = String(formData.get("dataUrl") ?? "");
 
-  if (!isValidEntityType(entityType)) return { error: "Invalid attachment target." };
-  if (!Number.isInteger(entityId)) return { error: "Invalid attachment target." };
-  if (!fileName) return { error: "That file has no name." };
-  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) return { error: "That file appears to be empty." };
-  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: "Files must be 5 MB or smaller." };
-  if (!dataUrl.startsWith("data:")) return { error: "Couldn't read that file." };
+  if (!isValidEntityType(entityType)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!Number.isInteger(entityId)) return { error: t("acctSales.attachments.error.invalidTarget") };
+  if (!fileName) return { error: t("acctSales.attachments.error.noName") };
+  if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+    return { error: t("acctSales.attachments.error.emptyFile") };
+  }
+  if (fileSizeBytes > MAX_FILE_SIZE_BYTES) return { error: t("acctSales.attachments.error.tooLarge") };
+  if (!dataUrl.startsWith("data:")) return { error: t("acctSales.attachments.error.read") };
 
   try {
     await db.transaction(async (tx) => {
@@ -275,29 +291,30 @@ export async function uploadAttachmentAction(_prevState: AttachmentFormState, fo
         detail: `${fileName} on ${entityType.replace("_", " ")} #${entityId}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not upload this file." };
+  } catch {
+    return { error: t("acctSales.attachments.error.upload") };
   }
 
   revalidateAccounting();
-  return { success: "Attached." };
+  return { success: t("acctSales.attachments.success.attached") };
 }
 
 export async function deleteAttachmentAction(_prevState: AttachmentFormState, formData: FormData): Promise<AttachmentFormState> {
+  const { t } = await getServerI18n();
   let session;
   try {
     session = await requireAccountingWrite();
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+  } catch {
+    return { error: t("acctSales.error.notAuthorized") };
   }
   const companyId = session.user.companyId;
-  if (!companyId) return { error: "Your account isn't linked to a company." };
+  if (!companyId) return { error: t("acctSales.error.companyNotLinked") };
 
   const attachmentId = Number(formData.get("attachmentId"));
-  if (!Number.isInteger(attachmentId)) return { error: "Invalid request." };
+  if (!Number.isInteger(attachmentId)) return { error: t("acctSales.error.invalidRequest") };
 
   const [existing] = await db.select().from(attachments).where(and(eq(attachments.id, attachmentId), eq(attachments.companyId, companyId))).limit(1);
-  if (!existing) return { error: "Attachment not found." };
+  if (!existing) return { error: t("acctSales.attachments.error.notFound") };
 
   if (existing.objectKey) {
     try {
@@ -317,10 +334,10 @@ export async function deleteAttachmentAction(_prevState: AttachmentFormState, fo
         detail: `${existing.fileName} from ${existing.entityType.replace("_", " ")} #${existing.entityId}.`,
       });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not remove this file." };
+  } catch {
+    return { error: t("acctSales.attachments.error.remove") };
   }
 
   revalidateAccounting();
-  return { success: "Removed." };
+  return { success: t("acctSales.attachments.success.removed") };
 }

@@ -61,22 +61,19 @@ export function LogSpendForm({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="amount">Amount</Label>
+          <Label htmlFor="amount">{t("je.amount")}</Label>
           <Input id="amount" name="amount" placeholder="450000" required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="date">Date</Label>
+          <Label htmlFor="date">{t("je.date")}</Label>
           <Input id="date" name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="paidFromAccountId">Paid from</Label>
+        <Label htmlFor="paidFromAccountId">{t("pos.inventory.paidFrom")}</Label>
         {paidFromAccounts.length === 0 ? (
-          <p className="text-sm text-destructive">
-            No Asset account (bank/cash) found on your Chart of Accounts — add one on the Manage Accounts tab
-            before logging spend.
-          </p>
+          <p className="text-sm text-destructive">{t("budgetOps.error.noAssetAccount")}</p>
         ) : (
           <Select id="paidFromAccountId" name="paidFromAccountId" required>
             {paidFromAccounts.map((account) => (
@@ -89,8 +86,8 @@ export function LogSpendForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="note">Note (optional)</Label>
-        <Input id="note" name="note" placeholder="e.g. October PPh 21 remittance" />
+        <Label htmlFor="note">{t("budgetOps.noteOptional")}</Label>
+        <Input id="note" name="note" placeholder={t("budgetOps.notePlaceholder")} />
       </div>
 
       <div className="flex flex-col gap-3 rounded-md border border-border/60 bg-muted/20 p-3">
@@ -102,15 +99,13 @@ export function LogSpendForm({
             checked={includePpn}
             onChange={(e) => setIncludePpn(e.target.checked)}
           />
-          Include PPN (VAT Input / PPN Masukan)
+          {t("budgetOps.ppn.include")}
         </label>
         {includePpn && (
           <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-            <Label htmlFor="ppnRatePercent">PPN rate (%)</Label>
+            <Label htmlFor="ppnRatePercent">{t("budgetOps.ppn.rateLabel")}</Label>
             <Input id="ppnRatePercent" name="ppnRatePercent" placeholder="11" defaultValue="11" />
-            <p className="text-xs text-muted-foreground">
-              Defaults to 11% — the effective PPN rate for non-luxury goods/services. Use 12% for luxury items.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("budgetOps.ppn.rateHint")}</p>
           </div>
         )}
       </div>

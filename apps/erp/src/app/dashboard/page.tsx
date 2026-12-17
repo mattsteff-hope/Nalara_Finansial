@@ -8,6 +8,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { DashboardHub, type HubFeature } from "./dashboard-hub";
 import { SetupChecklist, type SetupStep } from "./setup-checklist";
 import { posAppUrl } from "@/lib/app-urls";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Post-login hub (Phase 9, "after login, users face several options
@@ -36,6 +37,7 @@ import { posAppUrl } from "@/lib/app-urls";
 export default async function DashboardPage() {
   const session = await requireSession();
   const { companyId, role } = session.user;
+  const { t } = await getServerI18n();
   const currentFiscalYear = String(new Date().getFullYear());
 
   const company = companyId
@@ -100,29 +102,29 @@ export default async function DashboardPage() {
   const setupSteps: SetupStep[] = [
     {
       key: "profile",
-      label: "Add your company address",
-      description: "Shown on every invoice and bill PDF you send out.",
+      label: t("setup.step.profile.label"),
+      description: t("setup.step.profile.desc"),
       href: "/dashboard/settings",
       complete: !!company?.address,
     },
     {
       key: "coa",
-      label: "Your Chart of Accounts is ready",
-      description: "Seeded automatically for you — review or customize it anytime.",
+      label: t("setup.step.coa.label"),
+      description: t("setup.step.coa.desc"),
       href: "/dashboard/accounting",
       complete: coaAccountCount > 0,
     },
     {
       key: "teammate",
-      label: "Invite your team",
-      description: "Bring in an Accountant, Bookkeeper, or Viewer to work alongside you.",
+      label: t("setup.step.teammate.label"),
+      description: t("setup.step.teammate.desc"),
       href: "/dashboard/settings",
       complete: teammateCount > 1,
     },
     {
       key: "invoice",
-      label: "Issue your first invoice",
-      description: "See the whole flow — from customer to PDF to payment — end to end.",
+      label: t("setup.step.invoice.label"),
+      description: t("setup.step.invoice.desc"),
       href: "/dashboard/accounting",
       complete: invoiceCount > 0,
     },

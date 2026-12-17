@@ -6,6 +6,7 @@ import { db } from "@nalara/db";
 import { companies } from "@nalara/db/schema";
 import { requirePlatformAdmin } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Multi-company practice view (Tier 3) — the Nalara Platform Admin
@@ -31,26 +32,27 @@ import { logAudit } from "@nalara/accounting-core";
 export type CompanyAccessFormState = { error?: string } | undefined;
 
 export async function requestCompanyAccessAction(_prevState: CompanyAccessFormState, formData: FormData): Promise<CompanyAccessFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session;
   try {
     session = await requirePlatformAdmin();
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+  } catch {
+    return { error: t("projectAdmin.common.notAuthorized") };
   }
 
   const companyId = Number(formData.get("companyId"));
   const reason = String(formData.get("reason") ?? "").trim();
-  if (!Number.isInteger(companyId)) return { error: "Invalid company." };
-  if (reason.length < 5) return { error: "Enter a brief reason for this support case (at least 5 characters)." };
+  if (!Number.isInteger(companyId)) return { error: t("projectAdmin.access.error.invalidCompany") };
+  if (reason.length < 5) return { error: t("projectAdmin.access.error.reason") };
 
   const [company] = await db.select({ id: companies.id }).from(companies).where(eq(companies.id, companyId)).limit(1);
-  if (!company) return { error: "Company not found." };
+  if (!company) return { error: t("projectAdmin.access.error.companyNotFound") };
 
   await db.transaction(async (tx) => {
     await logAudit(tx, {
       companyId,
-      userName: `${session.user.name ?? session.user.email ?? "Unknown"} (Nalara Platform Admin)`,
-      action: "Platform Admin support-case access",
+      userName: `${session.user.name ?? session.user.email ?? t("projectAdmin.common.unknown")} (${roleLabel("Nalara Platform Admin")})`,
+      action: t("projectAdmin.audit.platformAccess"),
       detail: reason,
     });
   });

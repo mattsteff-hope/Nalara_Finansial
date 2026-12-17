@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@nalara/db";
 import { auditLog, financialStatementNotes } from "@nalara/db/schema";
 import { requireAccountingWrite } from "@nalara/auth";
+import { getServerI18n } from "@/lib/lang-server";
 
 export type SakEmkmNotesActionState = { error?: string; success?: string } | undefined;
 
@@ -21,21 +22,34 @@ const FISCAL_YEAR_RE = /^\d{4}$/;
  * it isn't read-only either.
  */
 export async function saveSakEmkmNotesAction(_prevState: SakEmkmNotesActionState, formData: FormData): Promise<SakEmkmNotesActionState> {
-  const session = await requireAccountingWrite();
+  const { lang, t } = await getServerI18n();
+  let session;
+  try {
+    session = await requireAccountingWrite();
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Forbidden:")) {
+      return { error: t("acctCore.actions.readOnly") };
+    }
+    throw error;
+  }
   const companyId = session.user.companyId;
   if (!companyId) {
-    return { error: "Your account isn't linked to a company." };
+    return { error: t("pos.notLinked") };
   }
 
   const fiscalYear = String(formData.get("fiscalYear") ?? "").trim();
   if (!FISCAL_YEAR_RE.test(fiscalYear)) {
-    return { error: "Invalid fiscal year." };
+    return { error: t("acctCore.sakEmkm.invalidFiscalYear") };
   }
 
   const notesTextRaw = formData.get("notesText");
   const notesText = (typeof notesTextRaw === "string" ? notesTextRaw : "").trim();
   if (notesText.length > MAX_NOTES_LENGTH) {
-    return { error: `Notes are too long (max ${MAX_NOTES_LENGTH.toLocaleString()} characters).` };
+    return {
+      error: t("acctCore.sakEmkm.notesTooLong", {
+        max: MAX_NOTES_LENGTH.toLocaleString(lang === "id" ? "id-ID" : "en-US"),
+      }),
+    };
   }
 
   await db
@@ -55,5 +69,5 @@ export async function saveSakEmkmNotesAction(_prevState: SakEmkmNotesActionState
 
   revalidatePath("/dashboard/accounting");
 
-  return { success: "Notes saved." };
+  return { success: t("acctCore.sakEmkm.saved") };
 }

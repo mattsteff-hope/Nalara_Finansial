@@ -1,0 +1,217 @@
+import type { Dict } from "../types";
+
+/** New ERP localization keys in this namespace (see LOCALIZATION.md). */
+export const settingsAuth: Dict = {
+  // ---------- Shared ----------
+  "settingsAuth.saving": { en: "Saving…", id: "Menyimpan…" },
+  "settingsAuth.error.notLinked": {
+    en: "Your account isn't linked to a company.",
+    id: "Akun Anda belum tertaut ke perusahaan.",
+  },
+
+  // ---------- Settings page (Server Component) ----------
+  "settingsAuth.teammates.title": { en: "Teammates", id: "Anggota tim" },
+  "settingsAuth.teammates.description": {
+    en: "Everyone on {company}'s account.",
+    id: "Semua anggota tim di akun {company}.",
+  },
+  "settingsAuth.profile.title": { en: "Company profile", id: "Profil perusahaan" },
+  "settingsAuth.profile.description": {
+    en: "Address, phone, and contact email — shown on invoice & bill PDFs.",
+    id: "Alamat, telepon, dan email kontak — ditampilkan pada PDF faktur & tagihan.",
+  },
+  "settingsAuth.profile.noAddress": { en: "No address on file yet.", id: "Belum ada alamat tersimpan." },
+  "settingsAuth.profile.readOnly": {
+    en: "Only a Client Admin can update the company profile.",
+    id: "Hanya Admin Klien yang dapat memperbarui profil perusahaan.",
+  },
+  "settingsAuth.loyalty.title": { en: "Loyalty program", id: "Program loyalitas" },
+  "settingsAuth.loyalty.description": {
+    en: "Points earned per sale, and their value when redeemed as a discount.",
+    id: "Poin yang diperoleh per penjualan, dan nilainya saat ditukar sebagai diskon.",
+  },
+  "settingsAuth.loyalty.summary": {
+    en: "1 point per {earn} spent, worth {value} per point redeemed.",
+    id: "1 poin untuk setiap {earn} belanja, bernilai {value} per poin yang ditukar.",
+  },
+  "settingsAuth.loyalty.disabled": {
+    en: "The loyalty program isn't enabled for this company.",
+    id: "Program loyalitas belum diaktifkan untuk perusahaan ini.",
+  },
+  "settingsAuth.loyalty.readOnly": {
+    en: "Only a Client Admin can change loyalty program settings.",
+    id: "Hanya Admin Klien yang dapat mengubah pengaturan program loyalitas.",
+  },
+  "settingsAuth.logo.cardDescription": {
+    en: "Shown in the sidebar and on documents issued from {company}.",
+    id: "Ditampilkan di bilah samping dan pada dokumen yang diterbitkan oleh {company}.",
+  },
+  "settingsAuth.backup.title": { en: "Data backup", id: "Cadangan data" },
+  "settingsAuth.backup.description": {
+    en: "Download a full logical SQL backup of {company}: every company table plus its users, in restore order. Run it into an empty database (psql/Supabase SQL editor) when you need it.",
+    id: "Unduh cadangan SQL logis lengkap untuk {company}: setiap tabel perusahaan beserta penggunanya, dalam urutan pemulihan. Jalankan ke basis data kosong (psql/editor SQL Supabase) saat Anda membutuhkannya.",
+  },
+  "settingsAuth.backup.download": { en: "Download backup (.sql)", id: "Unduh cadangan (.sql)" },
+  "settingsAuth.backup.hint": {
+    en: "Generated on demand — keep the file somewhere safe (cloud drive or external disk).",
+    id: "Dibuat sesuai permintaan — simpan file di tempat yang aman (penyimpanan cloud atau disk eksternal).",
+  },
+
+  // ---------- Company profile form ----------
+  "settingsAuth.profileForm.address": { en: "Address", id: "Alamat" },
+  "settingsAuth.profileForm.addressPlaceholder": {
+    en: "Jl. Sudirman Kav. 52-53\nJakarta Selatan, DKI Jakarta 12190",
+    id: "Jl. Sudirman Kav. 52-53\nJakarta Selatan, DKI Jakarta 12190",
+  },
+  "settingsAuth.profileForm.phone": { en: "Phone", id: "Telepon" },
+  "settingsAuth.profileForm.phonePlaceholder": { en: "+62 21 5555 0100", id: "+62 21 5555 0100" },
+  "settingsAuth.profileForm.contactEmail": { en: "Contact email", id: "Email kontak" },
+  "settingsAuth.profileForm.contactEmailPlaceholder": {
+    en: "finance@yourcompany.co.id",
+    id: "keuangan@perusahaananda.co.id",
+  },
+  "settingsAuth.profileForm.hint": {
+    en: "Shown on invoice and bill PDFs sent to your customers and vendors.",
+    id: "Ditampilkan pada PDF faktur dan tagihan yang dikirim ke pelanggan dan pemasok Anda.",
+  },
+  "settingsAuth.profileForm.save": { en: "Save profile", id: "Simpan profil" },
+
+  // ---------- Loyalty settings form ----------
+  "settingsAuth.loyaltyForm.enable": { en: "Enable the loyalty program", id: "Aktifkan program loyalitas" },
+  "settingsAuth.loyaltyForm.earnLabel": {
+    en: "Customer earns 1 point per Rp spent",
+    id: "Pelanggan mendapat 1 poin per Rp belanja",
+  },
+  "settingsAuth.loyaltyForm.redeemLabel": {
+    en: "Each point is worth Rp off when redeemed",
+    id: "Setiap poin bernilai potongan Rp saat ditukar",
+  },
+  "settingsAuth.loyaltyForm.hint": {
+    en: "Customers are looked up by phone or name at checkout from your existing customer records, and redeemed points apply as a flat discount on the sale, no separate rewards catalog.",
+    id: "Pelanggan dicari berdasarkan nomor telepon atau nama saat pembayaran dari catatan pelanggan yang sudah ada, dan poin yang ditukar berlaku sebagai potongan tetap pada penjualan, tanpa katalog hadiah terpisah.",
+  },
+  "settingsAuth.loyaltyForm.save": { en: "Save loyalty settings", id: "Simpan pengaturan loyalitas" },
+
+  // ---------- Teammate role picker ----------
+  "settingsAuth.roleForm.chooseOutlet": { en: "Choose outlet", id: "Pilih outlet" },
+  "settingsAuth.roleForm.noOutlet": { en: "No outlet", id: "Tanpa outlet" },
+
+  // ---------- Invite teammate form ----------
+  "settingsAuth.invite.label": { en: "Invite a teammate", id: "Undang anggota tim" },
+  "settingsAuth.invite.emailPlaceholder": { en: "teammate@company.com", id: "rekan@perusahaan.com" },
+  "settingsAuth.invite.roleLabel": { en: "Role", id: "Peran" },
+  "settingsAuth.invite.send": { en: "Send invite", id: "Kirim undangan" },
+  "settingsAuth.invite.sending": { en: "Sending…", id: "Mengirim…" },
+  "settingsAuth.invite.sent": {
+    en: "Invite sent to {email} as {role}.",
+    id: "Undangan dikirim ke {email} sebagai {role}.",
+  },
+
+  // ---------- Role capability descriptions ----------
+  "settingsAuth.roleDescription.clientAdmin": {
+    en: "Everything, plus Settings, branding, and inviting/managing teammates.",
+    id: "Semuanya, ditambah Pengaturan, identitas merek, dan mengundang/mengelola anggota tim.",
+  },
+  "settingsAuth.roleDescription.accountant": {
+    en: "Full accounting access. Can also void, approve, reconcile, run payroll, and batch-pay.",
+    id: "Akses akuntansi penuh. Juga dapat membatalkan, menyetujui, merekonsiliasi, menjalankan penggajian, dan membayar massal.",
+  },
+  "settingsAuth.roleDescription.bookkeeper": {
+    en: "Day-to-day data entry: invoices, bills, quotes, journal entries. Can't void, approve, or reconcile.",
+    id: "Entri data harian: faktur, tagihan, penawaran, jurnal. Tidak dapat membatalkan, menyetujui, atau merekonsiliasi.",
+  },
+  "settingsAuth.roleDescription.viewer": {
+    en: "Read-only everywhere in Accounting.",
+    id: "Hanya baca di seluruh Akuntansi.",
+  },
+  "settingsAuth.roleDescription.waiter": {
+    en: "POS only, one outlet: open a table, take an order, send it to the kitchen, settle the bill.",
+    id: "Hanya POS, satu outlet: buka meja, ambil pesanan, kirim ke dapur, selesaikan tagihan.",
+  },
+  "settingsAuth.roleDescription.kitchen": {
+    en: "POS only, one outlet: the Kitchen Display only, nothing else in the app.",
+    id: "Hanya POS, satu outlet: hanya Tampilan Dapur, tidak ada yang lain di aplikasi.",
+  },
+
+  // ---------- Logo uploader ----------
+  "settingsAuth.logo.alt": { en: "{company} logo", id: "Logo {company}" },
+  "settingsAuth.logo.uploadAria": { en: "Upload your company logo", id: "Unggah logo perusahaan Anda" },
+  "settingsAuth.logo.upload": { en: "Upload logo", id: "Unggah logo" },
+  "settingsAuth.logo.description": {
+    en: "Shown in the sidebar and on documents. Use a square mark on a transparent or white background. The product chrome stays on the Nalara palette.",
+    id: "Ditampilkan di bilah samping dan pada dokumen. Gunakan tanda berbentuk persegi dengan latar transparan atau putih. Antarmuka produk tetap memakai palet Nalara.",
+  },
+  "settingsAuth.logo.saved": { en: "Logo saved.", id: "Logo tersimpan." },
+  "settingsAuth.logo.chooseImage": { en: "Please choose an image file.", id: "Pilih file gambar." },
+  "settingsAuth.logo.readError": { en: "Couldn't read that image.", id: "Gambar tersebut tidak dapat dibaca." },
+  "settingsAuth.logo.canvasUnsupported": {
+    en: "Canvas isn't supported in this browser.",
+    id: "Canvas tidak didukung di peramban ini.",
+  },
+
+  // ---------- Server action errors ----------
+  "settingsAuth.error.chooseRole": { en: "Choose a role.", id: "Pilih peran." },
+  "settingsAuth.error.chooseValidRole": { en: "Choose a valid role.", id: "Pilih peran yang valid." },
+  "settingsAuth.error.emailExists": {
+    en: "That email already has an account.",
+    id: "Email tersebut sudah memiliki akun.",
+  },
+  "settingsAuth.error.companyNotFound": { en: "Company not found.", id: "Perusahaan tidak ditemukan." },
+  "settingsAuth.error.emailFailed": {
+    en: "Invite created, but the email couldn't be sent. Share this link directly: {url}",
+    id: "Undangan dibuat, tetapi email gagal dikirim. Bagikan tautan ini langsung: {url}",
+  },
+  "settingsAuth.error.invalidRequest": { en: "Invalid request.", id: "Permintaan tidak valid." },
+  "settingsAuth.error.ownRole": {
+    en: "You can't change your own role, ask another Client Admin.",
+    id: "Anda tidak dapat mengubah peran Anda sendiri, minta Admin Klien lain.",
+  },
+  "settingsAuth.error.invalidOutlet": { en: "Invalid outlet.", id: "Outlet tidak valid." },
+  "settingsAuth.error.outletNotFound": { en: "Outlet not found.", id: "Outlet tidak ditemukan." },
+  "settingsAuth.error.chooseOutletForRole": {
+    en: "Choose which outlet this {role} belongs to.",
+    id: "Pilih outlet tempat {role} ini bertugas.",
+  },
+  "settingsAuth.error.teammateNotFound": { en: "Teammate not found.", id: "Anggota tim tidak ditemukan." },
+  "settingsAuth.error.addressTooLong": { en: "Address is too long.", id: "Alamat terlalu panjang." },
+  "settingsAuth.error.phoneTooLong": { en: "Phone number is too long.", id: "Nomor telepon terlalu panjang." },
+  "settingsAuth.error.contactEmailInvalid": {
+    en: "That doesn't look like a valid email address.",
+    id: "Alamat email tersebut tidak valid.",
+  },
+  "settingsAuth.error.nothingToSave": { en: "Nothing to save.", id: "Tidak ada yang perlu disimpan." },
+  "settingsAuth.error.invalidImage": {
+    en: "That doesn't look like an image file.",
+    id: "File tersebut bukan file gambar.",
+  },
+  "settingsAuth.error.logoTooLarge": {
+    en: "That logo is too large. Try a smaller image (under ~700KB).",
+    id: "Logo tersebut terlalu besar. Coba gambar yang lebih kecil (di bawah ~700 KB).",
+  },
+  "settingsAuth.error.invalidEarnRate": {
+    en: "Enter a valid spend amount for the earn rate.",
+    id: "Masukkan jumlah belanja yang valid untuk tarif perolehan.",
+  },
+  "settingsAuth.error.invalidRedeemValue": {
+    en: "Enter a valid Rupiah value for each point.",
+    id: "Masukkan nilai Rupiah yang valid untuk setiap poin.",
+  },
+  "settingsAuth.error.negativeAmount": { en: "Amounts can't be negative.", id: "Jumlah tidak boleh negatif." },
+  "settingsAuth.error.ratesRequired": {
+    en: "Set both an earn rate and a redeem value before turning the loyalty program on.",
+    id: "Atur tarif perolehan dan nilai penukaran sebelum mengaktifkan program loyalitas.",
+  },
+
+  // ---------- Server action success messages ----------
+  "settingsAuth.success.profileSaved": { en: "Company profile updated.", id: "Profil perusahaan diperbarui." },
+  "settingsAuth.success.brandingSaved": { en: "Branding updated.", id: "Identitas merek diperbarui." },
+  "settingsAuth.success.loyaltySaved": {
+    en: "Loyalty program settings saved.",
+    id: "Pengaturan program loyalitas disimpan.",
+  },
+  "settingsAuth.success.roleUpdated": {
+    en: "Role updated to {role}.",
+    id: "Peran diperbarui menjadi {role}.",
+  },
+  "settingsAuth.success.alreadyRole": { en: "Already {role}.", id: "Sudah {role}." },
+};

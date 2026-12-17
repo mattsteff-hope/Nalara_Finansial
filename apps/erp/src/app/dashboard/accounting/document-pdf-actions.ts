@@ -6,7 +6,8 @@ import { sendDocumentPdfEmail } from "@/lib/email";
 import { buildDocumentPdf } from "@/lib/document-pdf";
 import { loadDocumentPdfData, type DocumentKind } from "@/lib/document-pdf-data";
 import { requireAccountingWrite } from "@nalara/auth";
-import { getServerLang } from "@/lib/lang-server";
+import { getServerI18n } from "@/lib/lang-server";
+import { salesAuthErrorKey } from "./auth-error-key";
 
 export type DocumentPdfEmailState = { error?: string; success?: string } | undefined;
 
@@ -14,6 +15,12 @@ const DOC_LABELS: Record<DocumentKind, string> = {
   invoice: "Invoice",
   bill: "Bill",
   "expense-claim": "Expense Claim",
+};
+
+const DOC_LABEL_KEYS: Record<DocumentKind, string> = {
+  invoice: "acctSales.document.invoice",
+  bill: "acctSales.document.bill",
+  "expense-claim": "acctSales.document.expenseClaim",
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,10 +35,19 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * rather than being open to Viewer.
  */
 export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, formData: FormData): Promise<DocumentPdfEmailState> {
-  const session = await requireAccountingWrite();
+  const { t, lang } = await getServerI18n();
+  let session;
+  try {
+    session = await requireAccountingWrite();
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Forbidden:")) {
+      return { error: t(salesAuthErrorKey(error)) };
+    }
+    throw error;
+  }
   const companyId = session.user.companyId;
   if (!companyId) {
-    return { error: "Your account isn't linked to a company." };
+    return { error: t("acctSales.error.companyNotLinked") };
   }
 
   const kind = formData.get("kind");
@@ -40,30 +56,30 @@ export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, 
   const messageRaw = formData.get("message");
 
   if (typeof kind !== "string" || !(kind in DOC_LABELS)) {
-    return { error: "Unknown document type." };
+    return { error: t("acctSales.error.unknownDocumentType") };
   }
   const id = Number(idRaw);
   if (!Number.isInteger(id) || id <= 0) {
-    return { error: "Unknown document." };
+    return { error: t("acctSales.error.unknownDocument") };
   }
   if (typeof to !== "string" || !EMAIL_RE.test(to.trim())) {
-    return { error: "Enter a valid recipient email address." };
+    return { error: t("acctSales.document.error.invalidRecipient") };
   }
   const message = typeof messageRaw === "string" && messageRaw.trim().length > 0 ? messageRaw.trim().slice(0, 2000) : null;
 
   const documentKind = kind as DocumentKind;
   const source = await loadDocumentPdfData(documentKind, id, companyId);
   if (!source) {
-    return { error: "That document couldn't be found." };
+    return { error: t("acctSales.document.error.notFound") };
   }
 
   const label = DOC_LABELS[documentKind];
-  const lang = await getServerLang();
+  const documentLabel = t(DOC_LABEL_KEYS[documentKind]);
   let pdfBytes: Uint8Array;
   try {
     pdfBytes = await buildDocumentPdf({ ...source.input, lang });
   } catch {
-    return { error: "Couldn't generate the PDF. Please try again." };
+    return { error: t("acctSales.document.error.generatePdf") };
   }
 
   try {
@@ -77,8 +93,8 @@ export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, 
       fileName: source.suggestedFileName,
       lang,
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : `Couldn't send the ${label.toLowerCase()} email.` };
+  } catch {
+    return { error: t("acctSales.document.error.send", { document: documentLabel }) };
   }
 
   await db.insert(auditLog).values({
@@ -88,5 +104,5 @@ export async function emailDocumentPdfAction(_prevState: DocumentPdfEmailState, 
     detail: `${source.input.docNumber} sent to ${to.trim()}.`,
   });
 
-  return { success: `Sent to ${to.trim()}.` };
+  return { success: t("acctSales.document.success.sent", { email: to.trim() }) };
 }

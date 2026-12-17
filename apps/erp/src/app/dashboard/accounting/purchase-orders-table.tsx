@@ -5,6 +5,7 @@ import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
+import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { convertPurchaseOrderToBillAction, sendPurchaseOrderAction, voidPurchaseOrderAction, type PurchaseOrderFormState } from "./purchase-orders-actions";
 import { useCanApprove } from "./role-context";
@@ -34,9 +35,17 @@ const STATUS_STYLE: Record<string, string> = {
   Voided: "bg-destructive/10 text-destructive",
 };
 
+const STATUS_KEYS: Record<string, string> = {
+  Draft: "acctPurchases.po.status.Draft",
+  Sent: "acctPurchases.po.status.Sent",
+  ConvertedToBill: "acctPurchases.po.status.ConvertedToBill",
+  Voided: "acctPurchases.po.status.Voided",
+};
+
 export function PurchaseOrdersTable({ purchaseOrders }: { purchaseOrders: PurchaseOrderRow[] }) {
+  const { t } = useLanguage();
   if (purchaseOrders.length === 0) {
-    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No purchase orders yet — create the first one above.</p>;
+    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">{t("acctPurchases.po.empty")}</p>;
   }
   return (
     <div className="flex flex-col gap-3">
@@ -46,8 +55,10 @@ export function PurchaseOrdersTable({ purchaseOrders }: { purchaseOrders: Purcha
 }
 
 function PoCard({ po }: { po: PurchaseOrderRow }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const canApprove = useCanApprove();
+  const statusLabel = STATUS_KEYS[po.status] ? t(STATUS_KEYS[po.status]) : po.status;
   return (
     <div className={`rounded-lg border p-3 ${po.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -66,17 +77,20 @@ function PoCard({ po }: { po: PurchaseOrderRow }) {
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{po.poNumber}</span>
             <span className="text-sm text-muted-foreground">{po.vendorName}</span>
-            <Badge className={STATUS_STYLE[po.status] ?? ""}>{po.status}</Badge>
+            <Badge className={STATUS_STYLE[po.status] ?? ""}>{statusLabel}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            Issued {po.issueDate} {po.expectedDate && `· Expected ${po.expectedDate}`} · {formatCents(po.totalCents)}
+            {t("acctPurchases.po.meta.issued", { date: po.issueDate })}{" "}
+            {po.expectedDate && `· ${t("acctPurchases.po.meta.expected", { date: po.expectedDate })}`} · {formatCents(po.totalCents)}
             {po.currency !== "IDR" && po.foreignTotalCents !== null && ` (${formatCents(po.foreignTotalCents, po.currency)})`}
-            {po.convertedBillNumber && ` · Converted to ${po.convertedBillNumber}`}
+            {po.convertedBillNumber && ` · ${t("acctPurchases.po.meta.converted", { number: po.convertedBillNumber })}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {po.status === "Draft" && <StatusButton poId={po.id} action={sendPurchaseOrderAction} label="Send" />}
-          {canApprove && (po.status === "Draft" || po.status === "Sent") && <StatusButton poId={po.id} action={voidPurchaseOrderAction} label="Void" destructive />}
+          {po.status === "Draft" && <StatusButton poId={po.id} action={sendPurchaseOrderAction} label={t("acctPurchases.common.send")} />}
+          {canApprove && (po.status === "Draft" || po.status === "Sent") && (
+            <StatusButton poId={po.id} action={voidPurchaseOrderAction} label={t("acctPurchases.common.void")} destructive />
+          )}
         </div>
       </div>
 
@@ -121,20 +135,21 @@ function StatusButton({ poId, action, label, destructive }: { poId: number; acti
 }
 
 function ConvertForm({ poId }: { poId: number }) {
+  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PurchaseOrderFormState, FormData>(convertPurchaseOrderToBillAction, undefined);
   const today = new Date().toISOString().slice(0, 10);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-status-positive-fg/25 bg-status-positive-bg p-2">
       <input type="hidden" name="poId" value={poId} />
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">Bill date</Label>
+        <Label className="text-xs">{t("acctPurchases.common.billDate")}</Label>
         <Input name="billDate" type="date" defaultValue={today} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">Due date</Label>
+        <Label className="text-xs">{t("acctPurchases.common.dueDate")}</Label>
         <Input name="dueDate" type="date" required className="h-8 w-36" />
       </div>
-      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Convert to bill"}</Button>
+      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : t("acctPurchases.po.convert")}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
       {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
     </form>

@@ -13,6 +13,7 @@ import { AddLineForm } from "./add-line-form";
 import { LogSpendForm } from "./log-spend-form";
 import { ImportPanel } from "./import-panel";
 import { AuditTrailTable } from "./audit-trail-table";
+import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * The project workspace: Overview / Budget & Actuals / Audit Trail, per
@@ -22,6 +23,7 @@ import { AuditTrailTable } from "./audit-trail-table";
  */
 export default async function ProjectWorkspacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const { t, lang } = await getServerI18n();
   const projectId = Number(id);
   if (!Number.isInteger(projectId)) notFound();
 
@@ -63,7 +65,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
     .groupBy(sql`to_char(${actuals.spendDate}, 'YYYY-MM')`)
     .orderBy(sql`to_char(${actuals.spendDate}, 'YYYY-MM')`);
   const monthlyActuals = monthlyActualsRaw.map((row) => ({
-    label: formatMonthLabel(row.month),
+    label: formatMonthLabel(row.month, lang),
     amountCents: Number(row.total),
   }));
 
@@ -119,25 +121,25 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
         tabs={[
           {
             key: "overview",
-            label: "Overview",
+            label: t("coa.overview"),
             content: (
               <div className="flex flex-col gap-6">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <StatTile
                     variant="brand"
-                    label="Total budget"
+                    label={t("coa.totalBudget")}
                     value={formatCents(totalBudgetCents, project.currency)}
                   />
-                  <StatTile label="Total actual" value={formatCents(totalActualCents, project.currency)} />
+                  <StatTile label={t("coa.totalActual")} value={formatCents(totalActualCents, project.currency)} />
                   <StatTile
-                    label="Remaining"
+                    label={t("coa.remaining")}
                     value={formatCents(remainingCents, project.currency)}
                     tone={remainingCents < 0 ? "var(--destructive)" : undefined}
                   />
                 </div>
 
                 <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-                  <h3 className="font-heading font-semibold">By category</h3>
+                  <h3 className="font-heading font-semibold">{t("projectAdmin.workspace.byCategory")}</h3>
                   {categoryRows.map((row) => (
                     <CategoryProgressBar
                       key={row.category}
@@ -151,13 +153,17 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <div className="rounded-lg border border-border p-4">
-                    <h3 className="mb-4 font-heading font-semibold">Budget vs. actual</h3>
+                    <h3 className="mb-4 font-heading font-semibold">
+                      {t("projectAdmin.workspace.budgetVsActual")}
+                    </h3>
                     <BudgetVsActualChart rows={categoryRows} currency={project.currency} />
                   </div>
                   <div className="rounded-lg border border-border p-4">
-                    <h3 className="mb-4 font-heading font-semibold">Budget composition</h3>
+                    <h3 className="mb-4 font-heading font-semibold">
+                      {t("projectAdmin.workspace.budgetComposition")}
+                    </h3>
                     <CategoryDonutChart
-                      title="Budget composition by category"
+                      title={t("projectAdmin.workspace.budgetCompositionTitle")}
                       currency={project.currency}
                       segments={categoryRows.map((row) => ({
                         label: row.category,
@@ -167,8 +173,14 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
                     />
                   </div>
                   <div className="rounded-lg border border-border p-4 lg:col-span-2">
-                    <h3 className="mb-4 font-heading font-semibold">Spend over time</h3>
-                    <SpendTrendChart title="Monthly actual spend" currency={project.currency} points={monthlyActuals} />
+                    <h3 className="mb-4 font-heading font-semibold">
+                      {t("projectAdmin.workspace.spendOverTime")}
+                    </h3>
+                    <SpendTrendChart
+                      title={t("projectAdmin.workspace.monthlySpendTitle")}
+                      currency={project.currency}
+                      points={monthlyActuals}
+                    />
                   </div>
                 </div>
               </div>
@@ -176,7 +188,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
           },
           {
             key: "budget",
-            label: "Budget & Actuals",
+            label: t("projectAdmin.workspace.tabBudget"),
             content: (
               <div className="flex flex-col gap-6">
                 <BudgetLinesTable projectId={projectId} lines={lineRows} currency={project.currency} />
@@ -190,7 +202,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
           },
           {
             key: "audit",
-            label: "Audit Trail",
+            label: t("accounting.nav.auditTrail"),
             content: <AuditTrailTable rows={auditRows} />,
           },
         ]}
@@ -199,14 +211,15 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   );
 }
 
-const MONTH_ABBREVIATIONS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTH_ABBREVIATIONS: Record<"en" | "id", string[]> = {
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+  id: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
+};
 
 /** "2026-09" -> "Sep 2026", for the spend-trend chart's x-axis labels. */
-function formatMonthLabel(yyyyMm: string): string {
+function formatMonthLabel(yyyyMm: string, lang: "en" | "id"): string {
   const [year, month] = yyyyMm.split("-");
   const index = Number(month) - 1;
-  const abbrev = MONTH_ABBREVIATIONS[index] ?? month;
+  const abbrev = MONTH_ABBREVIATIONS[lang][index] ?? month;
   return `${abbrev} ${year}`;
 }

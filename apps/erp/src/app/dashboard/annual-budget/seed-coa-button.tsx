@@ -8,7 +8,7 @@ import { COA_TEMPLATE_OPTIONS } from "@nalara/accounting-core";
 import { seedChartOfAccountsAction, type CompanyBudgetLineFormState } from "./actions";
 
 export function SeedCoaButton() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [state, formAction, pending] = useActionState<CompanyBudgetLineFormState, FormData>(
     seedChartOfAccountsAction,
     undefined,
@@ -20,7 +20,7 @@ export function SeedCoaButton() {
       <Select name="coaTemplate" defaultValue="umum" className="w-64">
         {COA_TEMPLATE_OPTIONS.map((opt) => (
           <option key={opt.key} value={opt.key}>
-            {opt.labelEn} ({opt.labelId})
+            {lang === "id" ? opt.labelId : opt.labelEn}
           </option>
         ))}
       </Select>

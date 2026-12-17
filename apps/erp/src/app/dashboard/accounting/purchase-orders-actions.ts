@@ -10,6 +10,7 @@ import { logAudit } from "@nalara/accounting-core";
 import { DEFAULT_PPN_RATE, postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { convertForeignCentsToIdrCents, getEffectiveExchangeRate, isForeignCurrency } from "@/lib/exchange-rates";
+import { getServerI18n } from "@/lib/lang-server";
 import { applyStockMovement } from "./inventory-actions";
 
 /**
@@ -21,6 +22,20 @@ import { applyStockMovement } from "./inventory-actions";
  */
 
 export type PurchaseOrderFormState = { error?: string; success?: string } | undefined;
+
+const STATUS_KEYS: Record<string, string> = {
+  Draft: "acctPurchases.po.status.Draft",
+  Sent: "acctPurchases.po.status.Sent",
+  ConvertedToBill: "acctPurchases.po.status.ConvertedToBill",
+  Voided: "acctPurchases.po.status.Voided",
+};
+
+function authErrorKey(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("read-only")) return "acctPurchases.error.readOnly";
+  if (message.includes("linked to a company")) return "acctPurchases.error.notLinked";
+  return "acctPurchases.error.notAuthorized";
+}
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -48,22 +63,23 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 }
 
 export async function createPurchaseOrderAction(_prevState: PurchaseOrderFormState, formData: FormData): Promise<PurchaseOrderFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   const vendorId = Number(formData.get("vendorId"));
   const issueDate = String(formData.get("issueDate") ?? "");
   const expectedDate = String(formData.get("expectedDate") ?? "").trim() || null;
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(vendorId)) return { error: "Choose a vendor." };
-  if (!issueDate) return { error: "Issue date is required." };
+  if (!Number.isInteger(vendorId)) return { error: t("acctPurchases.error.chooseVendor") };
+  if (!issueDate) return { error: t("acctPurchases.po.error.issueDateRequired") };
 
   const [vendor] = await db.select().from(vendors).where(and(eq(vendors.id, vendorId), eq(vendors.companyId, companyId))).limit(1);
-  if (!vendor) return { error: "Vendor not found." };
+  if (!vendor) return { error: t("acctPurchases.error.vendorNotFound") };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -85,38 +101,48 @@ export async function createPurchaseOrderAction(_prevState: PurchaseOrderFormSta
     const description = descriptions[i]?.trim();
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
-    if (!description) return { error: `Line ${i + 1}: enter a description.` };
+    if (!description) return { error: t("acctPurchases.line.error.description", { line: i + 1 }) };
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return { error: t("acctPurchases.line.error.quantity", { line: i + 1 }) };
+    }
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
+    if (unitPriceCents === null || unitPriceCents <= 0) {
+      return { error: t("acctPurchases.line.error.unitPrice", { line: i + 1 }) };
+    }
 
     let itemId: number | null = null;
     let warehouseId: number | null = null;
     const rawItemId = itemIdsRaw[i];
     if (rawItemId && rawItemId.trim()) {
       itemId = Number(rawItemId);
-      if (!Number.isInteger(itemId)) return { error: `Line ${i + 1}: invalid inventory item.` };
+      if (!Number.isInteger(itemId)) return { error: t("acctPurchases.line.error.item", { line: i + 1 }) };
       warehouseId = Number(warehouseIdsRaw[i]);
-      if (!Number.isInteger(warehouseId)) return { error: `Line ${i + 1}: choose a warehouse to receive this item into.` };
+      if (!Number.isInteger(warehouseId)) {
+        return { error: t("acctPurchases.line.error.warehouse", { line: i + 1 }) };
+      }
     }
     let expenseAccountId: number | null = null;
     if (itemId === null) {
       expenseAccountId = Number(expenseAccountIds[i]);
-      if (!Number.isInteger(expenseAccountId)) return { error: `Line ${i + 1}: choose an expense account.` };
+      if (!Number.isInteger(expenseAccountId)) {
+        return { error: t("acctPurchases.line.error.expenseAccount", { line: i + 1 }) };
+      }
     }
     lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, expenseAccountId, itemId, warehouseId });
   }
-  if (lines.length === 0) return { error: "Add at least one line item." };
+  if (lines.length === 0) return { error: t("acctPurchases.line.error.noLines") };
 
   const currency = String(formData.get("currency") ?? "IDR").trim() || "IDR";
   let exchangeRateMicros = 1_000_000;
   let foreignSubtotalCents: number | null = null;
   if (currency !== "IDR") {
-    if (!isForeignCurrency(currency)) return { error: "Unsupported currency." };
+    if (!isForeignCurrency(currency)) return { error: t("acctPurchases.error.unsupportedCurrency") };
     const rateDateInput = String(formData.get("rateDate") ?? "").trim() || issueDate;
     const rate = await getEffectiveExchangeRate(db, { companyId, currency, onOrBeforeDate: rateDateInput });
-    if (!rate) return { error: `No exchange rate on file for ${currency} on or before ${rateDateInput} — add one on the Exchange Rates tab first.` };
+    if (!rate) {
+      return { error: t("acctPurchases.error.noExchangeRate", { currency, date: rateDateInput }) };
+    }
     exchangeRateMicros = rate.rateToIdrMicros;
     foreignSubtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
     for (const l of lines) {
@@ -181,12 +207,12 @@ export async function createPurchaseOrderAction(_prevState: PurchaseOrderFormSta
 
       await logAudit(tx, { companyId, userName: actorName(session), action: "Purchase order created", detail: `${poNumber} from ${vendor.name}, ${formatCents(totalCents)}.` });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not create this purchase order." };
+  } catch {
+    return { error: t("acctPurchases.po.error.createFailed") };
   }
 
   revalidateAccounting();
-  return { success: "Purchase order created." };
+  return { success: t("acctPurchases.po.success.created") };
 }
 
 async function setPoStatus(params: {
@@ -196,74 +222,102 @@ async function setPoStatus(params: {
   allowedFrom: string[];
   newStatus: string;
   actionLabel: string;
+  t: Awaited<ReturnType<typeof getServerI18n>>["t"];
 }): Promise<PurchaseOrderFormState> {
-  const { poId, companyId, session, allowedFrom, newStatus, actionLabel } = params;
+  const { poId, companyId, session, allowedFrom, newStatus, actionLabel, t } = params;
   const [po] = await db.select().from(purchaseOrders).where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.companyId, companyId))).limit(1);
-  if (!po) return { error: "Purchase order not found." };
-  if (!allowedFrom.includes(po.status)) return { error: `This purchase order is ${po.status.toLowerCase()} — can't ${actionLabel.toLowerCase()} it.` };
-  await db.transaction(async (tx) => {
-    await tx.update(purchaseOrders).set({ status: newStatus }).where(eq(purchaseOrders.id, poId));
-    await logAudit(tx, { companyId, userName: actorName(session), action: actionLabel, detail: po.poNumber });
-  });
+  if (!po) return { error: t("acctPurchases.po.error.notFound") };
+  if (!allowedFrom.includes(po.status)) {
+    const status = STATUS_KEYS[po.status] ? t(STATUS_KEYS[po.status]) : po.status;
+    const action = newStatus === "Sent" ? t("acctPurchases.po.action.sent") : t("acctPurchases.po.action.voided");
+    return { error: t("acctPurchases.po.error.transition", { status, action }) };
+  }
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(purchaseOrders).set({ status: newStatus }).where(eq(purchaseOrders.id, poId));
+      await logAudit(tx, { companyId, userName: actorName(session), action: actionLabel, detail: po.poNumber });
+    });
+  } catch {
+    return { error: t("acctPurchases.po.error.updateFailed") };
+  }
   revalidateAccounting();
-  return { success: `Purchase order ${newStatus.toLowerCase()}.` };
+  return { success: t(newStatus === "Sent" ? "acctPurchases.po.success.sent" : "acctPurchases.po.success.voided") };
 }
 
 export async function sendPurchaseOrderAction(_prevState: PurchaseOrderFormState, formData: FormData): Promise<PurchaseOrderFormState> {
+  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
   const poId = Number(formData.get("poId"));
-  if (!Number.isInteger(poId)) return { error: "Invalid request." };
-  return setPoStatus({ poId, companyId, session, allowedFrom: ["Draft"], newStatus: "Sent", actionLabel: "Purchase order sent" });
+  if (!Number.isInteger(poId)) return { error: t("acctPurchases.error.invalidRequest") };
+  return setPoStatus({
+    poId,
+    companyId,
+    session,
+    allowedFrom: ["Draft"],
+    newStatus: "Sent",
+    actionLabel: "Purchase order sent",
+    t,
+  });
 }
 
 export async function voidPurchaseOrderAction(_prevState: PurchaseOrderFormState, formData: FormData): Promise<PurchaseOrderFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: voiding a purchase order requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctPurchases.po.error.voidForbidden", { role: roleLabel(session.user.role) }) };
   }
   const poId = Number(formData.get("poId"));
-  if (!Number.isInteger(poId)) return { error: "Invalid request." };
-  return setPoStatus({ poId, companyId, session, allowedFrom: ["Draft", "Sent"], newStatus: "Voided", actionLabel: "Purchase order voided" });
+  if (!Number.isInteger(poId)) return { error: t("acctPurchases.error.invalidRequest") };
+  return setPoStatus({
+    poId,
+    companyId,
+    session,
+    allowedFrom: ["Draft", "Sent"],
+    newStatus: "Voided",
+    actionLabel: "Purchase order voided",
+    t,
+  });
 }
 
 export async function convertPurchaseOrderToBillAction(_prevState: PurchaseOrderFormState, formData: FormData): Promise<PurchaseOrderFormState> {
+  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Not authorized." };
+    return { error: t(authErrorKey(error)) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: `Forbidden: converting a purchase order to a bill requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
+    return { error: t("acctPurchases.po.error.convertForbidden", { role: roleLabel(session.user.role) }) };
   }
 
   const poId = Number(formData.get("poId"));
   const billDate = String(formData.get("billDate") ?? "");
   const dueDate = String(formData.get("dueDate") ?? "");
-  if (!Number.isInteger(poId)) return { error: "Invalid request." };
-  if (!billDate) return { error: "Bill date is required." };
-  if (!dueDate) return { error: "Due date is required." };
+  if (!Number.isInteger(poId)) return { error: t("acctPurchases.error.invalidRequest") };
+  if (!billDate) return { error: t("acctPurchases.error.billDateRequired") };
+  if (!dueDate) return { error: t("acctPurchases.error.dueDateRequired") };
 
   const [po] = await db.select().from(purchaseOrders).where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.companyId, companyId))).limit(1);
-  if (!po) return { error: "Purchase order not found." };
-  if (po.status !== "Draft" && po.status !== "Sent") return { error: "This purchase order can't be converted." };
+  if (!po) return { error: t("acctPurchases.po.error.notFound") };
+  if (po.status !== "Draft" && po.status !== "Sent") return { error: t("acctPurchases.po.error.notConvertible") };
 
   const [vendor] = await db.select().from(vendors).where(eq(vendors.id, po.vendorId)).limit(1);
-  if (!vendor) return { error: "Vendor not found." };
+  if (!vendor) return { error: t("acctPurchases.error.vendorNotFound") };
 
   const lines = await db.select().from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, poId)).orderBy(purchaseOrderLines.sortOrder);
-  if (lines.length === 0) return { error: "This purchase order has no line items." };
+  if (lines.length === 0) return { error: t("acctPurchases.po.error.hasNoLines") };
 
   const itemIdsToFetch = [...new Set(lines.filter((l) => l.itemId !== null).map((l) => l.itemId as number))];
   const itemRows = itemIdsToFetch.length
@@ -271,15 +325,17 @@ export async function convertPurchaseOrderToBillAction(_prevState: PurchaseOrder
     : [];
   const itemById = new Map(itemRows.map((it) => [it.id, it]));
   for (const l of lines) {
-    if (l.itemId !== null && !itemById.has(l.itemId)) return { error: "One of the selected inventory items wasn't found." };
+    if (l.itemId !== null && !itemById.has(l.itemId)) {
+      return { error: t("acctPurchases.line.error.itemNotFound") };
+    }
   }
 
   const apAccount = await findAccountByCode(companyId, "2101");
-  if (!apAccount) return { error: 'No "Accounts Payable" account found on your Chart of Accounts (code 2101).' };
+  if (!apAccount) return { error: t("acctPurchases.error.noApAccount") };
   let ppnAccount: Awaited<ReturnType<typeof findAccountByCode>> = null;
   if (po.ppnCents > 0) {
     ppnAccount = await findAccountByCode(companyId, "1107");
-    if (!ppnAccount) return { error: 'No "VAT Input (PPN Masukan)" account found on your Chart of Accounts (code 1107).' };
+    if (!ppnAccount) return { error: t("acctPurchases.error.noVatInputAccount") };
   }
 
   const journalLines = [
@@ -373,10 +429,10 @@ export async function convertPurchaseOrderToBillAction(_prevState: PurchaseOrder
 
       await logAudit(tx, { companyId, userName: actorName(session), action: "Purchase order converted to bill", detail: `${po.poNumber} -> ${billNumber}, ${formatCents(po.totalCents)}.` });
     });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Could not convert this purchase order." };
+  } catch {
+    return { error: t("acctPurchases.po.error.convertFailed") };
   }
 
   revalidateAccounting();
-  return { success: "Purchase order converted to bill." };
+  return { success: t("acctPurchases.po.success.converted") };
 }

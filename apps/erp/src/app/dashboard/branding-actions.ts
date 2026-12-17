@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@nalara/db";
 import { auditLog, companies } from "@nalara/db/schema";
 import { requireClientAdmin } from "@nalara/auth";
+import { getServerI18n } from "@/lib/lang-server";
 
 export type BrandingActionState = { error?: string; success?: string } | undefined;
 
@@ -25,8 +26,9 @@ const MAX_LOGO_DATA_URL_LENGTH = 1_000_000;
 export async function updateCompanyBrandingAction(formData: FormData): Promise<BrandingActionState> {
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
+  const { t } = await getServerI18n();
   if (!companyId) {
-    return { error: "Your account isn't linked to a company." };
+    return { error: t("settingsAuth.error.notLinked") };
   }
 
   const logoDataUrlRaw = formData.get("logoDataUrl");
@@ -36,17 +38,17 @@ export async function updateCompanyBrandingAction(formData: FormData): Promise<B
 
   if (typeof logoDataUrlRaw === "string" && logoDataUrlRaw.length > 0) {
     if (!logoDataUrlRaw.startsWith("data:image/")) {
-      return { error: "That doesn't look like an image file." };
+      return { error: t("settingsAuth.error.invalidImage") };
     }
     if (logoDataUrlRaw.length > MAX_LOGO_DATA_URL_LENGTH) {
-      return { error: "That logo is too large. Try a smaller image (under ~700KB)." };
+      return { error: t("settingsAuth.error.logoTooLarge") };
     }
     updates.logoDataUrl = logoDataUrlRaw;
     changedParts.push("logo");
   }
 
   if (Object.keys(updates).length === 0) {
-    return { error: "Nothing to save." };
+    return { error: t("settingsAuth.error.nothingToSave") };
   }
 
   await db.update(companies).set(updates).where(eq(companies.id, companyId));
@@ -62,5 +64,5 @@ export async function updateCompanyBrandingAction(formData: FormData): Promise<B
   // page under it needs to pick up the new branding immediately.
   revalidatePath("/dashboard", "layout");
 
-  return { success: "Branding updated." };
+  return { success: t("settingsAuth.success.brandingSaved") };
 }

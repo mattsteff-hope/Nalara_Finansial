@@ -14,11 +14,12 @@ import type { AccountType } from "@nalara/accounting-core";
 import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { budgetHealthStatus } from "@nalara/accounting-core";
-import { BUDGET_HEALTH_COLORS, BUDGET_HEALTH_LABELS } from "@/lib/colors";
+import { BUDGET_HEALTH_COLORS } from "@/lib/colors";
 import { Button } from "@nalara/ui/components/ui/button";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { StatTile, CategoryProgressBar } from "@/components/budgeting/charts";
+import { getServerI18n } from "@/lib/lang-server";
 
 const ACCOUNT_TYPE_ORDER = ["Asset", "Liability", "Equity", "Revenue", "Expense"] as const;
 
@@ -42,6 +43,7 @@ export default async function CompanyWideDashboardPage({
   searchParams: Promise<{ fy?: string }>;
 }) {
   const { fy } = await searchParams;
+  const { t } = await getServerI18n();
   const session = await requireSession();
   const { companyId } = session.user;
 
@@ -184,13 +186,13 @@ export default async function CompanyWideDashboardPage({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
           variant="brand"
-          label="Total budgeted"
+          label={t("companyWide.totalBudgeted")}
           value={formatCents(grandBudgetCents)}
-          sublabel="Annual budget + all IDR projects"
+          sublabel={t("budgetOps.companyWide.totalBudgetedSub")}
         />
-        <StatTile label="Total actual" value={formatCents(grandActualCents)} />
+        <StatTile label={t("companyWide.totalActual")} value={formatCents(grandActualCents)} />
         <StatTile
-          label="Total available"
+          label={t("companyWide.totalAvailable")}
           value={formatCents(grandAvailableCents)}
           tone={grandAvailableCents < 0 ? "var(--destructive)" : undefined}
         />
@@ -198,30 +200,32 @@ export default async function CompanyWideDashboardPage({
 
       {otherProjectRows.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          Only IDR figures are included in the totals above. {otherProjectRows.length} project(s) in other
-          currencies are listed below with their own totals but excluded from the company-wide sum to avoid
-          mixing currencies.
+          {t("budgetOps.companyWide.currencyNote", { count: otherProjectRows.length })}
         </p>
       )}
 
       <div className="rounded-lg border border-border p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-heading font-semibold">Annual Company Budget (Chart of Accounts)</h3>
+          <h3 className="font-heading font-semibold">{t("companyWide.annualRow")}</h3>
           <Button asChild size="sm" variant="outline">
-            <Link href="/dashboard/annual-budget">View detail →</Link>
+            <Link href="/dashboard/annual-budget">{t("annualBudget.viewDetail")}</Link>
           </Button>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatTile label="Authorized ceiling" value={formatCents(annualCeilingCents)} sublabel="Original + emergency additions" />
-          <StatTile label="Allocated to accounts" value={formatCents(annualAllocatedCents)} />
-          <StatTile label="Actual" value={formatCents(annualActualCents)} />
+          <StatTile
+            label={t("budgetOps.companyWide.authorizedCeiling")}
+            value={formatCents(annualCeilingCents)}
+            sublabel={t("budgetOps.companyWide.authorizedCeilingSub")}
+          />
+          <StatTile label={t("budgetOps.companyWide.allocated")} value={formatCents(annualAllocatedCents)} />
+          <StatTile label={t("coa.actual")} value={formatCents(annualActualCents)} />
         </div>
         {annualByType.length > 0 && (
           <div className="mt-4 flex flex-col gap-3">
             {annualByType.map((row) => (
               <CategoryProgressBar
                 key={row.accountType}
-                category={row.accountType}
+                category={t(`accountType.${row.accountType}`)}
                 budgetCents={row.budgetCents}
                 actualCents={row.actualCents}
                 currency="IDR"
@@ -232,20 +236,20 @@ export default async function CompanyWideDashboardPage({
       </div>
 
       <div className="rounded-lg border border-border p-4">
-        <h3 className="mb-3 font-heading font-semibold">By project</h3>
+        <h3 className="mb-3 font-heading font-semibold">{t("companyWide.byProject")}</h3>
         {projectRows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No projects yet.</p>
+          <p className="text-sm text-muted-foreground">{t("companyWide.noProjects")}</p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2">Project</th>
-                  <th className="px-3 py-2">Currency</th>
-                  <th className="px-3 py-2">Budget</th>
-                  <th className="px-3 py-2">Actual</th>
-                  <th className="px-3 py-2">Remaining</th>
-                  <th className="px-3 py-2">Health</th>
+                  <th className="px-3 py-2">{t("budgetOps.companyWide.project")}</th>
+                  <th className="px-3 py-2">{t("projects.form.currency")}</th>
+                  <th className="px-3 py-2">{t("coa.budget")}</th>
+                  <th className="px-3 py-2">{t("coa.actual")}</th>
+                  <th className="px-3 py-2">{t("coa.remaining")}</th>
+                  <th className="px-3 py-2">{t("budgetOps.companyWide.health")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,7 +276,7 @@ export default async function CompanyWideDashboardPage({
                           className="h-2 w-2 rounded-full"
                           style={{ backgroundColor: BUDGET_HEALTH_COLORS[p.health] }}
                         />
-                        {BUDGET_HEALTH_LABELS[p.health]}
+                        {t(`budgetOps.health.${p.health}`)}
                       </span>
                     </td>
                   </tr>

@@ -2,6 +2,7 @@ import postgres from "postgres";
 import { db } from "@nalara/db";
 import { auditLog } from "@nalara/db/schema";
 import { requireSession, ROLES } from "@nalara/auth";
+import { getServerI18n } from "@/lib/lang-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,23 +34,24 @@ function normalizeRegclass(name: string) {
  */
 export async function GET(request: Request) {
   const session = await requireSession();
+  const { t } = await getServerI18n();
   const url = new URL(request.url);
   const isPlatformAdmin = session.user.role === ROLES.NALARA_PLATFORM_ADMIN;
   const requestedCompanyId = Number(url.searchParams.get("companyId"));
   const companyId = isPlatformAdmin && Number.isInteger(requestedCompanyId) ? requestedCompanyId : session.user.companyId;
 
   if (session.user.role !== ROLES.CLIENT_ADMIN && !isPlatformAdmin) {
-    return new Response("Only a Client Admin can download a backup.", { status: 403 });
+    return new Response(t("errors.backupForbidden"), { status: 403 });
   }
-  if (!companyId) return new Response("Your account isn't linked to a company.", { status: 400 });
+  if (!companyId) return new Response(t("errors.accountNotLinked"), { status: 400 });
 
   const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) return new Response("DATABASE_URL is not configured.", { status: 500 });
+  if (!connectionString) return new Response(t("errors.backupDatabaseMissing"), { status: 500 });
 
   const sql = postgres(connectionString, { max: 1, connect_timeout: 10 });
   try {
     const [company] = await sql`select * from companies where id = ${companyId} limit 1`;
-    if (!company) return new Response("Company not found.", { status: 404 });
+    if (!company) return new Response(t("errors.companyNotFound"), { status: 404 });
 
     const columnRows = await sql`
       select table_name, column_name, data_type, udt_name, ordinal_position
@@ -240,6 +242,7 @@ export async function GET(request: Request) {
     try {
       await sql.end({ timeout: 2 });
     } catch {}
-    return new Response(`Backup failed: ${error instanceof Error ? error.message : "unknown error"}`, { status: 500 });
+    console.error("Backup failed", error);
+    return new Response(t("errors.backupFailed"), { status: 500 });
   }
 }
