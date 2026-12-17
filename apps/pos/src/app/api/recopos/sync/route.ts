@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
 import { chartOfAccounts, posCategories, posMenuItems, posOrderLines, posOrders, users, warehouses } from "@nalara/db/schema";
 import { auth } from "@nalara/auth";
@@ -219,6 +219,22 @@ async function resolveCategoryMap(companyId: number): Promise<Map<string, number
   return new Map(rows.map((row) => [row.name, row.id]));
 }
 
+
+/** One query: which of these HIS-R-<receipt> order numbers already exist for the company. */
+async function existingOrderNumbers(companyId: number, numbers: string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (let i = 0; i < numbers.length; i += 150) {
+    const chunk = numbers.slice(i, i + 150);
+    if (chunk.length === 0) continue;
+    const rows = await db
+      .select({ orderNumber: posOrders.orderNumber })
+      .from(posOrders)
+      .where(and(eq(posOrders.companyId, companyId), inArray(posOrders.orderNumber, chunk)));
+    for (const row of rows) found.add(row.orderNumber);
+  }
+  return found;
+}
+
 function authorized(request: Request) {
   const expected = process.env.RECOPOS_SYNC_TOKEN;
   if (!expected) return false;
@@ -344,6 +360,7 @@ export async function POST(request: Request) {
     offset?: number;
     limit?: number;
     dryRun?: boolean;
+    checkOnly?: boolean;
   };
   const day = String(body.day ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return NextResponse.json({ ok: false, error: "day must be YYYY-MM-DD." }, { status: 400 });
@@ -364,6 +381,27 @@ export async function POST(request: Request) {
     return total >= 0 && !/refund/.test(type);
   });
   const slice = payable.slice(offset, offset + limit);
+  const receiptNumberOf = (order: RecoposOrder) => `HIS-R-${String(order.orderNumber ?? "").trim()}`;
+
+  // Fast path: compare the day's Receipt list against Nalara in one DB query and
+  // return immediately when nothing new exists (the button's common "refresh" case).
+  if (body.checkOnly) {
+    const numbers = payable.map(receiptNumberOf).filter((value) => value.length > 4);
+    const existing = await existingOrderNumbers(target.companyId, numbers);
+    const missing = numbers.filter((value) => !existing.has(value));
+    return NextResponse.json({
+      ok: true,
+      checkOnly: true,
+      day,
+      total: payable.length,
+      newCount: missing.length,
+      upToDate: missing.length === 0,
+    });
+  }
+
+  // Prefetch duplicates for this slice so the per-order loop needs no extra DB round trip.
+  const slotNumbers = slice.map(receiptNumberOf).filter((value) => value.length > 4);
+  const prefetchedExisting = !dryRun && slotNumbers.length > 0 ? await existingOrderNumbers(target.companyId, slotNumbers) : new Set<string>();
 
   // Menu mapping: imported history items first, then any menu item with the
   // same name, otherwise create a hidden imported item under "Impor Recopos".
@@ -406,12 +444,7 @@ export async function POST(request: Request) {
     const externalRef = `recopos:${orderUuid}`;
     const orderNumber = `HIS-R-${receipt}`;
     try {
-      const [existing] = await db
-        .select({ id: posOrders.id })
-        .from(posOrders)
-        .where(and(eq(posOrders.companyId, target.companyId), sql`(${posOrders.externalRef} = ${externalRef} OR ${posOrders.orderNumber} = ${orderNumber})`))
-        .limit(1);
-      if (existing) {
+      if (prefetchedExisting.has(orderNumber)) {
         duplicates += 1;
         continue;
       }

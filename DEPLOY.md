@@ -741,3 +741,22 @@ Changes:
   createdAt.toISOString, so it was reverted.)
 - Getting POS *first load* under 1s needs a DB closer to the Worker (Supabase Singapore /
   read replica) or lazy client-side floor fetching — not done yet.
+
+
+## Recopos sync button — fast refresh + auto-login note — 17 Dec 2026
+
+- Fast "nothing new" path: `POST /api/recopos/sync` accepts `{checkOnly:true, day}`; it fetches
+  only the Recopos order list for the day, checks the `HIS-R-<receipt>` numbers against Nalara
+  in one `IN (...)` query, and returns `{upToDate:true,newCount:0}` without touching order
+  details/menu mapping. Import path now prefetches existing receipt numbers for the slice
+  (one query) instead of one DB check per order, and fetches details only for new receipts.
+- Button: uses cached status (30s), does the fast check first, skips days already complete;
+  a "nothing new" result is cached client-side for 12s so repeat clicks skip the network.
+  Measured: click 1 (check) ~2.7s, clicks 2/3 within 12s ~0.4s (was ~10.7s every click).
+- Recopos login: requires phone + PIN + image captcha (`/admin/captchaImage` + `/admin/typeLogin`,
+  `rememberMe:true`); no OTP/SMS step, no refresh token in the response, token has no JWT
+  `exp` and was observed to last ~12h. Full server auto-login would need captcha solving;
+  not implemented (credentials must not be shared in chat; recommend asking Recopos for API
+  credentials/long-lived token). Current flow: token saved server-side after a manual login;
+  when it expires the button reports "Sesi Recopos berakhir — login ulang…" and one local
+  login refreshes it.

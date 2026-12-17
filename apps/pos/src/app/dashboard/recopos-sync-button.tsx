@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type SyncStatus = {
@@ -14,6 +14,9 @@ type SyncStatus = {
 
 type ChunkResult = {
   ok?: boolean;
+  checkOnly?: boolean;
+  upToDate?: boolean;
+  newCount?: number;
   day?: string;
   total?: number;
   processed?: number;
@@ -46,12 +49,18 @@ export function RecoposSyncButton() {
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Remember a recent "nothing new" check so repeated clicks answer instantly.
+  const lastCheckRef = useRef<{ at: number; key: string } | null>(null);
+  const statusAtRef = useRef(0);
 
   const loadStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/recopos/sync", { cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as SyncStatus;
-      if (res.ok && json.ok) setStatus(json);
+      if (res.ok && json.ok) {
+        setStatus(json);
+        statusAtRef.current = Date.now();
+      }
     } catch {
       // status is best-effort
     }
@@ -72,6 +81,12 @@ export function RecoposSyncButton() {
 
   async function run() {
     if (running) return;
+    // Within 12s of a "nothing new" check, answer immediately without any network call.
+    if (lastCheckRef.current && Date.now() - lastCheckRef.current.at < 12000) {
+      setError(null);
+      setMessage("Data sudah lengkap — tidak ada transaksi baru (dicek baru saja).");
+      return;
+    }
     setRunning(true);
     setError(null);
     setMessage(null);
@@ -82,9 +97,15 @@ export function RecoposSyncButton() {
     let totalLines = 0;
     let daysDone = 0;
     try {
-      const statusRes = await fetch("/api/recopos/sync", { cache: "no-store" });
-      const st = (await statusRes.json().catch(() => ({}))) as SyncStatus;
-      if (!statusRes.ok || !st.ok) throw new Error(st.error ?? "Tidak bisa membaca status sinkronisasi.");
+      let st: SyncStatus | null = status && Date.now() - statusAtRef.current < 30000 ? status : null;
+      if (!st) {
+        const statusRes = await fetch("/api/recopos/sync", { cache: "no-store" });
+        const fresh = (await statusRes.json().catch(() => ({}))) as SyncStatus;
+        if (!statusRes.ok || !fresh.ok) throw new Error(fresh.error ?? "Tidak bisa membaca status sinkronisasi.");
+        st = fresh;
+        setStatus(fresh);
+        statusAtRef.current = Date.now();
+      }
       if (!st.hasSessionToken) {
         throw new Error("Sesi Recopos belum tersimpan. Login ulang di perangkat ini (recopos-bot --login), lalu tekan sinkron lagi.");
       }
@@ -97,7 +118,27 @@ export function RecoposSyncButton() {
       const days: string[] = [];
       for (let day = from; day <= today; day = addDays(day, 1)) days.push(day);
 
+      const checkKey = `${st.lastImportedDate ?? ""}|${today}`;
+      let sawNew = false;
       for (const day of days) {
+        // Fast check first: one Recopos order-list call + one DB query; when the day
+        // is already fully imported this returns in ~1-2s without touching details.
+        setProgress(`Mengecek ${day}…`);
+        const checkRes = await fetch("/api/recopos/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ day, checkOnly: true, offset: 0, limit: 1 }),
+        });
+        const checkJson = (await checkRes.json().catch(() => ({}))) as ChunkResult;
+        if (!checkRes.ok || checkJson.ok === false) {
+          const raw = String(checkJson.error ?? `HTTP ${checkRes.status}`);
+          if (checkRes.status === 401 || checkRes.status === 403 || /401|认证|auth|session|sesi/i.test(raw)) {
+            throw new Error("Sesi Recopos berakhir — login ulang lalu tekan Sinkronkan lagi.");
+          }
+          throw new Error(raw);
+        }
+        if (checkJson.checkOnly && checkJson.upToDate) continue;
+        sawNew = true;
         let offset = 0;
         let dayImported = 0;
         let guard = 0;
@@ -131,13 +172,16 @@ export function RecoposSyncButton() {
         daysDone += 1;
       }
 
-      await loadStatus();
-      router.refresh();
+      void loadStatus();
+      statusAtRef.current = 0;
+      if (totalImported > 0 || sawNew) router.refresh();
       if (totalImported > 0) {
         const rupiah = Math.round(totalRevenue / 100).toLocaleString("id-ID");
         setMessage(`Selesai: +${totalImported} transaksi (Rp ${rupiah})${totalDuplicates ? `, ${totalDuplicates} sudah ada` : ""}`);
+        lastCheckRef.current = null;
       } else {
-        setMessage(`Data sudah lengkap${totalDuplicates ? ` (${totalDuplicates} transaksi sudah ada)` : ""}.`);
+        lastCheckRef.current = { at: Date.now(), key: checkKey };
+        setMessage("Data sudah lengkap — tidak ada transaksi baru.");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sinkronisasi gagal.");
