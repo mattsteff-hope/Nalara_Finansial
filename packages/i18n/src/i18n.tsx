@@ -7,17 +7,14 @@ export type Lang = "en" | "id";
 type Dict = Record<string, { en: string; id: string }>;
 
 /**
- * Small, hand-rolled translation dictionary — not a full i18n framework.
- * English is the base language throughout the app (per the project's
- * tech-stack guide); switching to ID via the floating language button
- * translates this dictionary's keys plus every Chart of Accounts account
- * name (chart_of_accounts.nameEn / nameId, see src/lib/coa.ts). It does
- * not machine-translate the whole UI — scope is the shared chrome and
- * the Annual Budget / Chart of Accounts screens where bilingual content
- * actually lives.
+ * Small, hand-rolled translation dictionary, not a full i18n framework.
+ * Bahasa Indonesia is the default interface language (Brand Book Vol. 02,
+ * §06 "Two languages. One voice"), with English one click away. This
+ * dictionary carries the shared chrome, and Chart of Accounts display
+ * names live on the rows themselves (nameEn / nameId).
  */
 const DICT: Dict = {
-  "lang.toggle.tooltip": { en: "Switch to Bahasa Indonesia", id: "Switch to English" },
+  "lang.toggle.tooltip": { en: "Switch to Bahasa Indonesia", id: "Ganti ke bahasa Inggris" },
 
   "annualBudget.title": { en: "Annual Company Budget", id: "Anggaran Tahunan Perusahaan" },
   "annualBudget.subtitle": {
@@ -655,15 +652,22 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 const STORAGE_KEY = "nalara-lang";
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en");
+  const [lang, setLangState] = useState<Lang>("id");
 
   // Read the saved preference after mount only, so the server-rendered
-  // markup (always English) matches the client's first render and React
+  // markup (always Indonesian) matches the client's first render and React
   // doesn't hydration-mismatch.
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "id") setLangState(stored);
   }, []);
+
+  // Keep the document's language metadata in step with the visible copy.
+  // The server renders the Indonesian default, so the root layout starts
+  // with lang="id" and this effect corrects it after a saved choice loads.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   function setLang(next: Lang) {
     setLangState(next);

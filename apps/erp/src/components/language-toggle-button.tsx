@@ -10,10 +10,9 @@ import { useLanguage } from "@nalara/i18n";
  * every page since it lives in the root layout.
  *
  * Phase 8 ("same site, different path"): hidden on the public marketing
- * homepage ("/"). That page's copy is the ported corporate site content,
- * always English and not wired into useLanguage()/t(), so showing a
- * toggle there would visibly do nothing — confusing rather than useful.
- * It still appears everywhere under /dashboard, /login, /signup, etc.
+ * homepage ("/"), because that page renders its own in-navbar language
+ * switch. Keeping both visible would duplicate the control. It still
+ * appears everywhere under /dashboard, /login, /signup, etc.
  */
 export function LanguageToggleButton() {
   const pathname = usePathname();

@@ -35,6 +35,18 @@ const plexSans = localFont({
   display: "swap",
 });
 
+// Brand Book Vol. 02, "The Ledger Edition", §09 Typography. The editorial
+// display face carries the landing page's headlines only. It never reaches
+// product UI, so the variable is scoped to the marketing surface there.
+const instrumentSerif = localFont({
+  src: [
+    { path: "./fonts/instrument-serif-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/instrument-serif-latin-400-italic.woff2", weight: "400", style: "italic" },
+  ],
+  variable: "--font-instrument-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Nalara Finansial",
   description: "Reasoned finance for the businesses that run Indonesia.",
@@ -43,8 +55,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
-      className={`${sora.variable} ${plexSans.variable} h-full antialiased`}
+      lang="id"
+      className={`${sora.variable} ${plexSans.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Script id="nalara-theme-init" strategy="beforeInteractive">
