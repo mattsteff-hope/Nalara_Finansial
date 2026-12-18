@@ -5,6 +5,17 @@ model, the B2 feature gates and the platform-admin subscription controls. B3 hos
 checkout, B4 paid upgrade, B5 public pricing and B6 legal/billing operations are not
 covered here yet.
 
+## Production status (18 December 2026)
+
+Migrations `0029`–`0032` were applied to production after a pre-migration full logical
+backup was taken and its archive integrity verified. Post-migration checks passed:
+the Drizzle ledger is current at `0032`, RLS is enforced on 87/87 public tables, the
+B2 database check passes 13/13, the audit-trail check passes 35/35, the ledger guard
+scan reports 4/4 triggers and no unbalanced entries, and all three existing companies
+were backfilled to `legacy` / `active`. The B2 application code was **not** pushed or
+deployed in that step; this runbook remains the procedure for a fresh environment or a
+future B2 code rollout.
+
 ## Preconditions
 
 - Workstream A migrations `0029`, `0030` and `0031` are applied and verified. `0032`
@@ -13,9 +24,9 @@ covered here yet.
   [`database-backup-restore.md`](database-backup-restore.md). Do not apply `0032`
   without a backup that can be restored.
 - `packages/db/.env.local` contains the correct production **Session pooler**
-  connection string and current database password. As of 18 December 2026 the local
-  file still pointed at the Direct connection host and failed DNS (`ENOTFOUND`); the
-  supplied password was also rejected through the Session pooler (`28P01`).
+  connection string and current database password. The credential was corrected on
+  18 December 2026 after an earlier Direct-host/password failure; never copy it into
+  the repository or chat.
 - The migration SQL is BOM-less. The journal/snapshot files are committed and there
   is no unsupported hand-applied migration ledger state.
 - The B2 application code is ready to deploy after the database step. Local `main`

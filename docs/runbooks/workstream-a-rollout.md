@@ -17,8 +17,10 @@ migration) is the prerequisite immediately before `0031`.
 - A fresh backup has been taken and the restore procedure in
   [`database-backup-restore.md`](database-backup-restore.md) is understood.
 - A valid production `DATABASE_URL` is available. The local `.env.local` value present
-  on 18 December 2026 was rejected by the Supabase pooler, so production preflight and
-  apply could not be run from this machine.
+  earlier on 18 December 2026 was rejected by the Supabase pooler, so production
+  preflight and apply could not be run from this machine at that time. The credential
+  was corrected later that day and `0029`–`0031` were applied; verify credentials again
+  before any later re-run.
 - The target is Supabase Postgres with the `postgres`, `anon` and `authenticated` roles
   present. The app continues to connect as the table-owner role.
 - The migration journal and snapshots are in a clean, committed state. Do not apply
