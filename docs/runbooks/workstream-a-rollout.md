@@ -18,6 +18,9 @@ migration) is the prerequisite immediately before `0031`.
   this while unrelated migration files are uncommitted.
 - The migration SQL file is BOM-less. A UTF-8 BOM at the start of a migration makes
   Drizzle's SQL runner fail at the first statement.
+- The live Drizzle migration ledger is checked before any apply. Production migration
+  `0030` was applied through a one-off fixed-SQL maintenance route (see `DEPLOY.md`),
+  so do not assume its journal row exists or that `0029` and `0031` are ordered safely.
 
 ## 1. Pre-migration checks
 
@@ -29,9 +32,45 @@ $env:DATABASE_URL = 'postgresql://...'
 # A1 data preflight: no trigger is required yet.
 node tools/db/verify-ledger-guards.mjs --scan-only
 
+# Migration ledger vs. live schema. Must exit 0 before applying.
+node tools/db/verify-migration-state.mjs
+
 # Before 0029 this is expected to fail and tells us how many tables are exposed.
 node tools/db/verify-rls-hardening.mjs
 ```
+
+`verify-migration-state.mjs` is read-only. Exit 0 with pending `0029`/`0030`/`0031`
+means standard Drizzle `migrate` is coherent. It exits 1 when:
+
+- a newer journal row is applied but an older one (especially `0029`) is missing —
+  Drizzle would skip the older migration forever;
+- `0029`, `0030` or `0031` is marked applied while its schema effects are incomplete;
+- one or more `0031` objects already exist while `0031` is not recorded — its
+  `CREATE TABLE`/`ADD COLUMN` statements are not idempotent and would fail;
+- the database has public tables but no Drizzle migration ledger.
+
+The preflight has been exercised locally against three simulated production states:
+ledger at `0028` with `0030` indexes already present (safe), ledger at `0030` with
+`0029` missing (blocked), and ledger at `0029` with RLS missing (blocked). The safe
+case then went through the real Drizzle migrator successfully: `0029` applied, `0030`
+was a no-op because every index statement uses `IF NOT EXISTS`, then `0031` applied,
+and the ledger/audit/RLS verification scripts all passed.
+
+### Reconciling the production migration ledger
+
+Do **not** run the legacy `baseline-migrations.mjs` or insert all local hashes to "make
+the errors go away": that marks `0029`/`0031` as applied without installing their RLS,
+triggers, audit table or journal guards.
+
+- If the ledger stops at `0028` and the `0030` indexes already exist, normal migrate is
+  safe: `0029` applies, `0030` no-ops (`IF NOT EXISTS`), then `0031` applies.
+- If the ledger records `0030` but not `0029`, stop. Apply the verified `0029` SQL
+  separately (it is idempotent) and insert/repair the journal rows with the real file
+  hash and journal `when` values, or otherwise reconcile the ledger before continuing.
+- If `0029` is recorded but RLS/revokes are incomplete, or `0031` is recorded but its
+  objects are incomplete, treat the database as mis-baselined and repair it under
+  explicit owner approval before any normal migrate.
+- Take and verify the fresh backup before any manual reconciliation.
 
 Do not proceed with A1 if the scan finds journal entries with fewer than two lines
 or unequal debit/credit totals. Those rows need an explicit accounting decision and a
@@ -47,12 +86,17 @@ Use the repo's normal migration path (`drizzle-kit migrate`, as in the deploy sc
 in journal order:
 
 1. `0029` RLS lock-down.
-2. `0031_foundation_guards` — generated A2 schema objects plus the A1/A2 guard SQL.
+2. `0030` POS indexes (idempotent; may no-op if the maintenance route already applied them).
+3. `0031_foundation_guards` — generated A2 schema objects plus the A1/A2 guard SQL.
 
 The A2 schema changes add `audit_log.txid` (nullable for historical rows; new rows
 default to `txid_current()`), create `audit_events` and its indexes, and install the
 A1 balance functions/triggers plus the audit functions/triggers/view. The audit table
 has no FK to companies by design.
+
+`0030` uses `CREATE INDEX IF NOT EXISTS` for all 13 indexes, so it is safe if the
+maintenance route already created them. Do not edit or hand-apply `0031` partially:
+re-run the preflight if the migration runner fails mid-deployment.
 
 If the migration runner is unavailable, do not hand-apply only part of `0031` and call
 it done: the schema, triggers/functions and view must be applied together.
@@ -76,6 +120,7 @@ alert is delivered. See [`operational-guardrails.md`](operational-guardrails.md)
 ## 4. Post-deploy verification
 
 ```powershell
+node tools/db/verify-migration-state.mjs
 node tools/db/verify-ledger-guards.mjs
 node tools/db/verify-audit-trail.mjs
 node tools/db/verify-rls-hardening.mjs
