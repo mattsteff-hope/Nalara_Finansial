@@ -148,6 +148,69 @@ export const invites = pgTable("invites", {
   roleCheck: check("invites_role_check", sql`${table.role} IN ('Client Admin','Accountant','Bookkeeper','Viewer','Waiter','Kitchen')`),
 }));
 
+// ---------- commercial subscriptions and entitlements (Workstream B2) ----------
+// One subscription per company. The plan catalogue itself lives in code
+// (apps/erp/src/lib/billing/plans.ts) so a changed plan definition is a
+// reviewed deploy rather than an out-of-band database edit. `legacy` is the
+// grandfathered plan assigned by migration 0032 to companies that existed
+// before paid plans were introduced.
+export const companySubscriptions = pgTable("company_subscriptions", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  planCode: text("plan_code").notNull(),
+  status: text("status").notNull(),
+  trialStartedAt: timestamp("trial_started_at", { withTimezone: true }),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyUnique: uniqueIndex("uq_company_subscriptions_company").on(table.companyId),
+  planIdx: index("idx_company_subscriptions_plan").on(table.planCode),
+  statusIdx: index("idx_company_subscriptions_status").on(table.status),
+  planCheck: check(
+    "company_subscriptions_plan_code_check",
+    sql`${table.planCode} IN ('starter','growth','legacy')`,
+  ),
+  statusCheck: check(
+    "company_subscriptions_status_check",
+    sql`${table.status} IN ('trialing','active','past_due','cancelled')`,
+  ),
+}));
+
+// Explicit per-company feature overrides for support/commercial exceptions.
+// Every insert/update/delete is also captured by the database audit triggers
+// installed in migration 0032; admin actions must add an app audit row so the
+// actor resolves through audit_log.txid.
+export const companyEntitlementOverrides = pgTable("company_entitlement_overrides", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  featureKey: text("feature_key").notNull(),
+  enabled: boolean("enabled").notNull(),
+  reason: text("reason").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyFeatureUnique: uniqueIndex("uq_company_entitlement_overrides_company_feature").on(
+    table.companyId,
+    table.featureKey,
+  ),
+  companyIdx: index("idx_company_entitlement_overrides_company").on(table.companyId),
+  featureCheck: check(
+    "company_entitlement_overrides_feature_key_check",
+    sql`${table.featureKey} IN ('payroll','budgets','projects','integrations','ai')`,
+  ),
+}));
+
 // ---------- NextAuth.js (Auth.js) adapter tables ----------
 // Standard Drizzle adapter shape (@auth/drizzle-adapter) for Postgres,
 // wired to the Supabase-hosted database. This is NextAuth talking to our

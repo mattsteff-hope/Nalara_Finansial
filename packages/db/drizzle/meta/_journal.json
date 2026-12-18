@@ -225,6 +225,13 @@
       "when": 1797568507953,
       "tag": "0031_foundation_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797603405127,
+      "tag": "0032_billing_entitlements",
+      "breakpoints": true
     }
   ]
 }
