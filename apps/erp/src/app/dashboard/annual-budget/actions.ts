@@ -13,6 +13,7 @@ import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import type { Lang } from "@nalara/i18n/messages";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -118,6 +119,10 @@ export async function addCompanyBudgetLineAction(
     return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
   }
 
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+  }
+
   const parsed = addLineSchema.safeParse({
     fiscalYear: formData.get("fiscalYear"),
     coaAccountId: formData.get("coaAccountId"),
@@ -205,6 +210,10 @@ export async function updateCompanyBudgetLineAction(
     return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
   }
 
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+  }
+
   const parsed = updateLineSchema.safeParse({
     lineId: formData.get("lineId"),
     budget: formData.get("budget"),
@@ -260,6 +269,10 @@ export async function removeCompanyBudgetLineAction(
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
+  }
+
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
   }
 
   const lineId = Number(formData.get("lineId"));
@@ -582,6 +595,10 @@ export async function importCompanyBudgetActualsAction(
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
+  }
+
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
   }
 
   let payload: unknown;

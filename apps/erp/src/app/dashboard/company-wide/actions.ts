@@ -9,6 +9,7 @@ import { requireClientAdmin, requireSession } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -41,6 +42,10 @@ export async function setAnnualBudgetAction(_prevState: CompanyWideFormState, fo
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
   if (!companyId) return { error: t("pos.notLinked") };
+
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+  }
 
   const parsed = setBudgetSchema.safeParse({
     fiscalYear: formData.get("fiscalYear"),
@@ -92,6 +97,10 @@ export async function requestEmergencyBudgetAction(_prevState: CompanyWideFormSt
   const companyId = session.user.companyId;
   if (!companyId) return { error: t("pos.notLinked") };
 
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+  }
+
   const parsed = requestSchema.safeParse({
     fiscalYear: formData.get("fiscalYear"),
     amount: formData.get("amount"),
@@ -141,6 +150,10 @@ export async function decideEmergencyBudgetAction(_prevState: CompanyWideFormSta
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
   if (!companyId) return { error: t("pos.notLinked") };
+
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+  }
 
   const parsed = decideSchema.safeParse({
     requestId: formData.get("requestId"),

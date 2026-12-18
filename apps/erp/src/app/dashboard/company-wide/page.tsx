@@ -20,6 +20,9 @@ import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { FiscalYearFilter } from "@/components/fiscal-year-filter";
 import { StatTile, CategoryProgressBar } from "@/components/budgeting/charts";
 import { getServerI18n } from "@/lib/lang-server";
+import { FeatureUnavailable } from "@/components/feature-unavailable";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
 
 const ACCOUNT_TYPE_ORDER = ["Asset", "Liability", "Equity", "Revenue", "Expense"] as const;
 
@@ -46,6 +49,20 @@ export default async function CompanyWideDashboardPage({
   const { t } = await getServerI18n();
   const session = await requireSession();
   const { companyId } = session.user;
+  const entitlements = companyId ? await getCompanyEntitlements(companyId) : null;
+  if (companyId && entitlements && !hasFeature(entitlements, "budgets")) {
+    const gateFiscalYear = fy && /^\d{4}$/.test(fy) ? fy : String(new Date().getFullYear());
+    return (
+      <main className="flex flex-1 flex-col gap-6">
+        <DashboardPageHeader
+          titleKey="page.companyWide.title"
+          descriptionKey="page.companyWide.description"
+          values={{ year: gateFiscalYear }}
+        />
+        <FeatureUnavailable feature="budgets" />
+      </main>
+    );
+  }
 
   const summary = companyId
     ? (

@@ -10,6 +10,7 @@ import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { postJournalEntry, voidJournalEntry, DEFAULT_PPN_RATE } from "@nalara/accounting-core";
 import { parseAmountToCents } from "@nalara/accounting-core";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 export type AccountingFormState = { error?: string; success?: string } | undefined;
 
@@ -204,6 +205,10 @@ export async function logCompanyBudgetSpendAction(
   } catch (error) {
     if (error instanceof LocalizedActionError) return { error: error.message };
     return { error: t("acctCore.actions.notAuthorized") };
+  }
+
+  if (!(await companyHasFeature(companyId, "budgets"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
   }
 
   const parsed = logSpendSchema.safeParse({

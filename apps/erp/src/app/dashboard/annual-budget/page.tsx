@@ -22,8 +22,12 @@ import { EmergencyRequestsList, type EmergencyRequestRow } from "../company-wide
 import { AnnualBudgetWorkspace } from "./annual-budget-workspace";
 import type { CoaBudgetLineRow } from "./coa-budget-lines-table";
 import type { SelectableAccount } from "./add-line-form";
-import type { CoaManagementRow } from "./coa-management";
+import { CoaManagement, type CoaManagementRow } from "./coa-management";
+import { SeedCoaButton } from "./seed-coa-button";
 import type { SpendableLine } from "./log-spend-form";
+import { FeatureUnavailable } from "@/components/feature-unavailable";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
 
 /**
  * "Company Budget Level" — the single, complete page for this feature
@@ -46,6 +50,8 @@ export default async function AnnualBudgetDetailPage({
   const session = await requireSession();
   const { companyId, role } = session.user;
   const isClientAdmin = role === ROLES.CLIENT_ADMIN;
+  const entitlements = companyId ? await getCompanyEntitlements(companyId) : null;
+  const canUseBudgets = Boolean(entitlements && hasFeature(entitlements, "budgets"));
 
   const summary = companyId
     ? (
@@ -213,6 +219,26 @@ export default async function AnnualBudgetDetailPage({
     nameEn: row.nameEn,
     nameId: row.nameId,
   }));
+
+  if (!canUseBudgets) {
+    return (
+      <main className="flex flex-1 flex-col gap-6">
+        <DashboardPageHeader titleKey="page.annualBudget.title" />
+        <FeatureUnavailable feature="budgets" />
+        <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
+          <h2 className="font-heading font-semibold">{t("coa.manageTab")}</h2>
+          {accounts.length === 0 ? (
+            isClientAdmin ? (
+              <SeedCoaButton />
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("coa.empty")}</p>
+            )
+          ) : null}
+          <CoaManagement accounts={managementAccounts} canManage={isClientAdmin} />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex flex-1 flex-col gap-6">
