@@ -80,6 +80,7 @@ async function main() {
     select grantee, object_name, privilege_type
     from information_schema.role_usage_grants
     where object_type = 'SEQUENCE'
+      and object_schema = 'public'
       and grantee in ('anon', 'authenticated')
     order by grantee, object_name, privilege_type
   `;
