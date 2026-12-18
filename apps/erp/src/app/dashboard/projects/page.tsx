@@ -7,6 +7,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nala
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { NewProjectAction } from "@/components/new-project-action";
 import { getServerI18n } from "@/lib/lang-server";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { FeatureUnavailable } from "@/components/feature-unavailable";
 
 /**
  * "Per-Project Budgeting" — the dedicated landing page for this feature
@@ -25,6 +28,20 @@ export default async function ProjectsListPage() {
   const company = companyId
     ? (await db.select().from(companies).where(eq(companies.id, companyId)).limit(1))[0]
     : null;
+
+  const entitlements = companyId ? await getCompanyEntitlements(companyId) : null;
+  if (companyId && entitlements && !hasFeature(entitlements, "projects")) {
+    return (
+      <main className="flex flex-1 flex-col gap-6">
+        <DashboardPageHeader
+          titleKey="page.projects.title"
+          descriptionKey="page.projects.description"
+          values={{ company: company?.name ?? t("projectAdmin.projects.yourCompany") }}
+        />
+        <FeatureUnavailable feature="projects" />
+      </main>
+    );
+  }
 
   const projectList = companyId
     ? await db

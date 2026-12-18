@@ -214,4 +214,66 @@ export const settingsAuth: Dict = {
     id: "Peran diperbarui menjadi {role}.",
   },
   "settingsAuth.success.alreadyRole": { en: "Already {role}.", id: "Sudah {role}." },
+
+  // ---------- Billing & plan (Workstream B2) ----------
+  "billing.title": { en: "Billing & plan", id: "Tagihan & paket" },
+  "billing.description": {
+    en: "Your current plan, trial status and included modules.",
+    id: "Paket, status uji coba, dan modul yang termasuk.",
+  },
+  "billing.currentPlan": { en: "Current plan", id: "Paket saat ini" },
+  "billing.statusLabel": { en: "Status", id: "Status" },
+  "billing.status.trialing": { en: "Trial", id: "Uji coba" },
+  "billing.status.active": { en: "Active", id: "Aktif" },
+  "billing.status.past_due": { en: "Payment due", id: "Menunggu pembayaran" },
+  "billing.status.cancelled": { en: "Cancelled", id: "Dibatalkan" },
+  "billing.plan.starter": { en: "Starter", id: "Starter" },
+  "billing.plan.growth": { en: "Growth", id: "Growth" },
+  "billing.plan.legacy": { en: "Founding access", id: "Akses awal" },
+  "billing.trialEnds": { en: "Trial ends {date}", id: "Uji coba berakhir {date}" },
+  "billing.periodEnds": { en: "Current period ends {date}", id: "Periode saat ini berakhir {date}" },
+  "billing.nextDate": { en: "Next date", id: "Tanggal berikutnya" },
+  "billing.trialNote": {
+    en: "New companies start with a 14-day Growth trial, no card required.",
+    id: "Perusahaan baru memulai uji coba Growth 14 hari tanpa kartu kredit.",
+  },
+  "billing.legacyNote": {
+    en: "This company keeps access to every current module under founding access.",
+    id: "Perusahaan ini tetap memiliki akses ke semua modul saat ini sebagai akses awal.",
+  },
+  "billing.includedFeatures": { en: "Included modules", id: "Modul yang termasuk" },
+  "billing.included": { en: "Included", id: "Termasuk" },
+  "billing.notIncluded": { en: "Not included", id: "Tidak termasuk" },
+  "billing.noSubscription": { en: "No plan is attached to this company yet.", id: "Belum ada paket yang terlampir ke perusahaan ini." },
+  "billing.noSubscriptionBody": {
+    en: "Please contact Nalara support so access can be restored.",
+    id: "Silakan hubungi dukungan Nalara agar akses dapat dipulihkan.",
+  },
+  "billing.upgradePending": {
+    en: "Paid activation is not available yet. Checkout will be enabled here when billing launches.",
+    id: "Aktivasi berbayar belum tersedia. Pembayaran akan diaktifkan di sini setelah layanan penagihan diluncurkan.",
+  },
+  "billing.view": { en: "Open Billing & plan", id: "Buka Tagihan & paket" },
+  "billing.settings.description": {
+    en: "View your plan, trial status and included modules.",
+    id: "Lihat paket, status uji coba, dan modul yang termasuk.",
+  },
+  "billing.feature.payroll": { en: "Payroll", id: "Penggajian" },
+  "billing.feature.budgets": { en: "Budgets", id: "Anggaran" },
+  "billing.feature.projects": { en: "Projects", id: "Proyek" },
+  "billing.feature.integrations": { en: "Integrations", id: "Integrasi" },
+  "billing.feature.ai": { en: "AI assistant", id: "Asisten AI" },
+  "billing.error.featureNotIncluded": {
+    en: "The {feature} module is not included in your current plan. Open Billing & plan to review it.",
+    id: "Modul {feature} tidak termasuk dalam paket Anda saat ini. Buka Tagihan & paket untuk meninjaunya.",
+  },
+  "billing.gate.title": {
+    en: "{feature} is not included in your current plan",
+    id: "{feature} tidak termasuk dalam paket Anda saat ini",
+  },
+  "billing.gate.description": {
+    en: "Billing & plan shows what your current plan includes.",
+    id: "Tagihan & paket menunjukkan apa yang termasuk dalam paket Anda saat ini.",
+  },
+  "billing.gate.cta": { en: "Open Billing & plan", id: "Buka Tagihan & paket" },
 };

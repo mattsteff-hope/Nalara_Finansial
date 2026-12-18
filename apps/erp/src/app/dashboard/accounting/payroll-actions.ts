@@ -11,6 +11,7 @@ import { postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { calculatePph21MonthlyCents, type PtkpStatus } from "@/lib/pph21";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 const PPH21_PAYABLE_CODE = "2104"; // Income Tax Payable — Art. 21 (Employee)
 
@@ -75,6 +76,10 @@ export async function createEmployeeAction(_prevState: PayrollFormState, formDat
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "payroll"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
+  }
+
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const position = String(formData.get("position") ?? "").trim();
@@ -114,6 +119,10 @@ export async function toggleEmployeeActiveAction(_prevState: PayrollFormState, f
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "payroll"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
+  }
+
   const employeeId = Number(formData.get("employeeId"));
   if (!Number.isInteger(employeeId)) return { error: t("settingsAuth.error.invalidRequest") };
 
@@ -143,6 +152,10 @@ export async function createPayRunAction(_prevState: PayrollFormState, formData:
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "payroll"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
@@ -315,6 +328,10 @@ export async function recordPayRunPaymentAction(_prevState: PayrollFormState, fo
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "payroll"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
+  }
+
   if (!canApproveAccounting(session.user.role)) {
     return { error: t("acctOps.payroll.error.forbiddenPayment", { role: roleLabel(session.user.role) }) };
   }
@@ -403,6 +420,10 @@ export async function voidPayRunAction(_prevState: PayrollFormState, formData: F
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "payroll"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
   }
 
   if (!canApproveAccounting(session.user.role)) {

@@ -14,6 +14,9 @@ import { LogSpendForm } from "./log-spend-form";
 import { ImportPanel } from "./import-panel";
 import { AuditTrailTable } from "./audit-trail-table";
 import { getServerI18n } from "@/lib/lang-server";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { FeatureUnavailable } from "@/components/feature-unavailable";
 
 /**
  * The project workspace: Overview / Budget & Actuals / Audit Trail, per
@@ -37,6 +40,16 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
     .where(and(eq(projects.id, projectId), eq(projects.companyId, companyId)))
     .limit(1);
   if (!project) notFound();
+
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "projects")) {
+    return (
+      <main className="flex flex-1 flex-col gap-6">
+        <DashboardPageHeader titleKey="page.projects.title" />
+        <FeatureUnavailable feature="projects" />
+      </main>
+    );
+  }
 
   const lines = await db
     .select()

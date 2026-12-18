@@ -92,6 +92,8 @@ import type { BankFeedConfigRow, BankFeedTransactionRow } from "./bank-feed-pane
 import type { MarketplaceConnectorConfigRow, MarketplaceSettlementRow } from "./marketplace-view";
 import type { DeliveryProviderConfigRow, DeliverySettlementRow } from "./delivery-view";
 import type { PaymentProviderConfigRow } from "./payment-settings-panel";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
 
 /**
  * "Accounting" — the full double-entry bookkeeping feature (Phase 10,
@@ -113,6 +115,9 @@ export default async function AccountingPage({
   const { companyId } = session.user;
   const { lang, t } = await getServerI18n();
   const fiscalYear = fy && /^\d{4}$/.test(fy) ? fy : String(new Date().getFullYear());
+  const entitlements = companyId ? await getCompanyEntitlements(companyId) : null;
+  const canUsePayroll = Boolean(entitlements && hasFeature(entitlements, "payroll"));
+  const canUseIntegrations = Boolean(entitlements && hasFeature(entitlements, "integrations"));
 
   const allAccounts = companyId
     ? await db
@@ -720,7 +725,7 @@ export default async function AccountingPage({
   }));
   const employeeById2 = new Map(employeeRowsRaw.map((e) => [e.id, e]));
 
-  const payRunsRaw = companyId
+  const payRunsRaw = companyId && canUsePayroll
     ? await db.select().from(payRuns).where(eq(payRuns.companyId, companyId)).orderBy(desc(payRuns.payDate), desc(payRuns.id))
     : [];
   const payRunIds = payRunsRaw.map((p) => p.id);
@@ -1239,7 +1244,7 @@ export default async function AccountingPage({
   }));
 
   // ---------- Tier 2: Marketplace settlement sync ----------
-  const marketplaceConfigsRaw = companyId
+  const marketplaceConfigsRaw = companyId && canUseIntegrations
     ? await db.select().from(marketplaceConnectorConfigs).where(eq(marketplaceConnectorConfigs.companyId, companyId))
     : [];
   const marketplaceConfigs: MarketplaceConnectorConfigRow[] = marketplaceConfigsRaw.map((c) => ({
@@ -1252,7 +1257,7 @@ export default async function AccountingPage({
     lastSyncedAt: c.lastSyncedAt ? c.lastSyncedAt.toISOString() : null,
   }));
 
-  const marketplaceSettlementsRaw = companyId
+  const marketplaceSettlementsRaw = companyId && canUseIntegrations
     ? await db
         .select()
         .from(marketplaceSettlements)
@@ -1278,7 +1283,7 @@ export default async function AccountingPage({
   }
 
   // ---------- Delivery-platform settlement sync (Phase 28) ----------
-  const deliveryConfigsRaw = companyId
+  const deliveryConfigsRaw = companyId && canUseIntegrations
     ? await db.select().from(deliveryProviderConfigs).where(eq(deliveryProviderConfigs.companyId, companyId))
     : [];
   const deliveryConfigs: DeliveryProviderConfigRow[] = deliveryConfigsRaw.map((c) => ({
@@ -1291,7 +1296,7 @@ export default async function AccountingPage({
     lastSyncedAt: c.lastSyncedAt ? c.lastSyncedAt.toISOString() : null,
   }));
 
-  const deliverySettlementsRaw = companyId
+  const deliverySettlementsRaw = companyId && canUseIntegrations
     ? await db
         .select()
         .from(deliverySettlements)
@@ -1387,6 +1392,8 @@ export default async function AccountingPage({
           budgetVsActual={budgetVsActual}
           sakEmkmNotesText={sakEmkmNotesText}
           currentUserRole={session.user.role}
+          canUsePayroll={canUsePayroll}
+          canUseIntegrations={canUseIntegrations}
         />
       )}
     </main>

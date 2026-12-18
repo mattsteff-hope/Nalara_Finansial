@@ -40,6 +40,7 @@ export type ResolvedEntitlements = {
   plan: PlanDefinition;
   effectiveStatus: SubscriptionStatus;
   trialEndsAt: Date | null;
+  currentPeriodEnd: Date | null;
   trialActive: boolean;
   trialExpired: boolean;
   hasSubscription: boolean;
@@ -112,6 +113,7 @@ export function resolveEntitlements(input: {
       plan,
       effectiveStatus: "cancelled",
       trialEndsAt: null,
+      currentPeriodEnd: null,
       trialActive: false,
       trialExpired: false,
       hasSubscription: false,
@@ -130,6 +132,7 @@ export function resolveEntitlements(input: {
     plan,
     effectiveStatus: derived.status,
     trialEndsAt: subscription.trialEndsAt,
+    currentPeriodEnd: subscription.currentPeriodEnd,
     trialActive: derived.trialActive,
     trialExpired: derived.trialExpired,
     hasSubscription: true,

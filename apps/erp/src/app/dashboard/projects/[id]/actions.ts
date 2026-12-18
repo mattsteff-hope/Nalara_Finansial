@@ -9,12 +9,14 @@ import { requireSession } from "@nalara/auth";
 import { logAudit, recalcContingencyLine } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 type Translator = Awaited<ReturnType<typeof getServerI18n>>["t"];
 
 /** Marker so callers can tell a missing company link from a missing project or an auth failure. */
 class CompanyLinkError extends Error {}
 class ProjectNotFoundError extends Error {}
+class FeatureNotIncludedError extends Error {}
 
 /** Every action here re-checks project.companyId === session.user.companyId, tenant isolation is never assumed from the URL alone. */
 async function requireProjectAccess(projectId: number) {
@@ -29,12 +31,17 @@ async function requireProjectAccess(projectId: number) {
     .limit(1);
   if (!project) throw new ProjectNotFoundError();
 
+  if (!(await companyHasFeature(companyId, "projects"))) throw new FeatureNotIncludedError();
+
   return { session, project };
 }
 
 function accessError(t: Translator, error: unknown) {
   if (error instanceof CompanyLinkError) return t("pos.notLinked");
   if (error instanceof ProjectNotFoundError) return t("projectAdmin.common.projectNotFound");
+  if (error instanceof FeatureNotIncludedError) {
+    return t("billing.error.featureNotIncluded", { feature: t("billing.feature.projects") });
+  }
   return t("projectAdmin.common.notAuthorized");
 }
 

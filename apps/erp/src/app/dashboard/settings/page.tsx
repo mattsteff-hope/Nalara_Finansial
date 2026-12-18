@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import Link from "next/link";
 import { db } from "@nalara/db";
 import { companies, users, warehouses } from "@nalara/db/schema";
 import { requireSession, ROLES } from "@nalara/auth";
@@ -55,6 +56,21 @@ export default async function SettingsPage() {
         descriptionKey="page.settings.description"
         values={{ company: company.name }}
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("billing.title")}</CardTitle>
+          <CardDescription>{t("billing.settings.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/dashboard/billing"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {t("billing.view")}
+          </Link>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

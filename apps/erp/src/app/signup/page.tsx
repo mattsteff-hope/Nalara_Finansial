@@ -63,6 +63,7 @@ export default function SignupPage() {
         <Button type="submit" disabled={pending} className="mt-2 h-11 rounded-lg text-[14px]">
           {pending ? t("signup.submitting") : t("signup.submit")}
         </Button>
+        <p className="text-center text-xs leading-relaxed text-muted-foreground">{t("billing.trialNote")}</p>
       </form>
 
       <p className="mt-6 text-center text-[13px] text-muted-foreground">

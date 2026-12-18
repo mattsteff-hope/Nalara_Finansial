@@ -7,6 +7,7 @@ import { projects } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { getServerI18n } from "@/lib/lang-server";
+import { companyHasFeature } from "@/lib/billing/server";
 
 const createProjectSchema = z.object({
   name: z.string().trim().min(2),
@@ -29,6 +30,10 @@ export async function createProjectAction(_prevState: CreateProjectState, formDa
   const companyId = session.user.companyId;
   if (!companyId) {
     return { error: t("pos.notLinked") };
+  }
+
+  if (!(await companyHasFeature(companyId, "projects"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.projects") }) };
   }
 
   const parsed = createProjectSchema.safeParse({

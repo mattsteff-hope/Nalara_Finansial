@@ -12,6 +12,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { getDeliveryConnector, DELIVERY_PLATFORM_LABELS, type DeliveryPlatformName, type DeliveryProviderName } from "@/lib/delivery-connector";
 import { getServerI18n } from "@/lib/lang-server";
 import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
+import { companyHasFeature } from "@/lib/billing/server";
 
 /**
  * Delivery-platform settlement sync (Phase 28) — GoFood, GrabFood. See
@@ -71,6 +72,10 @@ export async function saveDeliveryProviderConfigAction(_prevState: DeliveryFormS
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
+  }
+
   if (!canApproveAccounting(session.user.role)) {
     return { error: t("acctOps.delivery.error.forbiddenSettings", { role: roleLabel(session.user.role) }) };
   }
@@ -127,6 +132,10 @@ export async function pullDeliverySettlementsAction(_prevState: DeliveryFormStat
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
   const platform = String(formData.get("platform") ?? "");
@@ -219,6 +228,10 @@ export async function postDeliverySettlementAction(_prevState: DeliveryFormState
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
+  }
+
   if (!canApproveAccounting(session.user.role)) {
     return { error: t("acctOps.delivery.error.forbiddenPost", { role: roleLabel(session.user.role) }) };
   }
@@ -286,6 +299,10 @@ export async function ignoreDeliverySettlementAction(_prevState: DeliveryFormSta
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
   const settlementId = Number(formData.get("settlementId"));

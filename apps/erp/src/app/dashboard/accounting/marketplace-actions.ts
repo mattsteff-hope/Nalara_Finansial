@@ -12,6 +12,7 @@ import { formatCents } from "@nalara/accounting-core";
 import { getMarketplaceConnector, MARKETPLACE_LABELS, type MarketplaceName, type MarketplaceProviderName } from "@/lib/marketplace-connector";
 import { getServerI18n } from "@/lib/lang-server";
 import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
+import { companyHasFeature } from "@/lib/billing/server";
 
 /**
  * Marketplace settlement sync (Tier 2) — Shopee, Tokopedia, TikTok Shop.
@@ -59,6 +60,10 @@ export async function saveMarketplaceConnectorConfigAction(_prevState: Marketpla
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
   if (!canApproveAccounting(session.user.role)) {
@@ -117,6 +122,10 @@ export async function pullMarketplaceSettlementsAction(_prevState: MarketplaceFo
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
   const marketplace = String(formData.get("marketplace") ?? "");
@@ -209,6 +218,10 @@ export async function postMarketplaceSettlementAction(_prevState: MarketplaceFor
     return { error: authErrorMessage(error, t) };
   }
 
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
+  }
+
   if (!canApproveAccounting(session.user.role)) {
     return { error: t("acctOps.marketplace.error.forbiddenPost", { role: roleLabel(session.user.role) }) };
   }
@@ -276,6 +289,10 @@ export async function ignoreMarketplaceSettlementAction(_prevState: MarketplaceF
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
     return { error: authErrorMessage(error, t) };
+  }
+
+  if (!(await companyHasFeature(companyId, "integrations"))) {
+    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
   const settlementId = Number(formData.get("settlementId"));

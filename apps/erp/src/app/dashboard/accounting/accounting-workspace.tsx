@@ -116,6 +116,8 @@ export function AccountingWorkspace({
   budgetVsActual,
   sakEmkmNotesText,
   currentUserRole,
+  canUsePayroll,
+  canUseIntegrations,
 }: {
   fiscalYear: string;
   accounts: AccountOption[];
@@ -169,6 +171,8 @@ export function AccountingWorkspace({
   budgetVsActual: BudgetVsActualRow[];
   sakEmkmNotesText: string;
   currentUserRole: string;
+  canUsePayroll: boolean;
+  canUseIntegrations: boolean;
 }) {
   const { t } = useLanguage();
   const canWrite = canWriteAccounting(currentUserRole);
@@ -426,5 +430,11 @@ export function AccountingWorkspace({
     },
   ];
 
-  return <AccountingSidebarNav entries={navEntries} defaultActiveKey="entries" canWrite={canWrite} canApprove={canApprove} />;
+  const availableNavEntries = navEntries.filter((entry) => {
+    if (entry.key === "payroll") return canUsePayroll;
+    if (entry.key === "marketplace" || entry.key === "delivery") return canUseIntegrations;
+    return true;
+  });
+
+  return <AccountingSidebarNav entries={availableNavEntries} defaultActiveKey="entries" canWrite={canWrite} canApprove={canApprove} />;
 }
