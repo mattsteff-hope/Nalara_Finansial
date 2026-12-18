@@ -204,6 +204,27 @@
       "when": 1796953908892,
       "tag": "0028_glossy_demogoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797494120979,
+      "tag": "0029_lock_down_supabase_data_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797565231594,
+      "tag": "0030_friendly_dark_phoenix",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797568507953,
+      "tag": "0031_foundation_guards",
+      "breakpoints": true
     }
   ]
 }

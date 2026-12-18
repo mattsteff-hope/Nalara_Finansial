@@ -2,10 +2,12 @@ import { sql } from "drizzle-orm";
 import {
   pgTable,
   serial,
+  bigserial,
   text,
   integer,
   real,
   bigint,
+  jsonb,
   boolean,
   timestamp,
   date,
@@ -276,10 +278,38 @@ export const auditLog = pgTable("audit_log", {
   action: text("action").notNull(),
   detail: text("detail"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  txid: bigint("txid", { mode: "number" }).default(sql`txid_current()`),
 }, (table) => ({
   companyIdx: index("idx_audit_company").on(table.companyId),
   projectIdx: index("idx_audit_project").on(table.projectId),
   createdIdx: index("idx_audit_created").on(table.createdAt),
+  txidIdx: index("idx_audit_log_txid").on(table.txid),
+}));
+
+// ---------- database-level audit trail (Workstream A2) ----------
+// Written by the database triggers installed in the audit-capture migration;
+// this definition keeps the Drizzle schema/snapshot in sync with the physical
+// table. There is deliberately no FK to companies: audit history must outlive
+// the tenant row it describes.
+export const auditEvents = pgTable("audit_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  txid: bigint("txid", { mode: "number" }).notNull().default(sql`txid_current()`),
+  tableName: text("table_name").notNull(),
+  operation: text("operation").notNull(),
+  rowId: text("row_id").notNull(),
+  companyId: integer("company_id"),
+  oldRow: jsonb("old_row"),
+  newRow: jsonb("new_row"),
+  dbRole: text("db_role").notNull(),
+}, (table) => ({
+  companyOccurredIdx: index("idx_audit_events_company_occurred").on(table.companyId, table.occurredAt),
+  tableRowIdx: index("idx_audit_events_table_row").on(table.tableName, table.rowId, table.occurredAt),
+  txidIdx: index("idx_audit_events_txid").on(table.txid),
+  operationCheck: check(
+    "audit_events_operation_check",
+    sql`${table.operation} IN ('INSERT','UPDATE','DELETE')`,
+  ),
 }));
 
 // ---------- company_wide_summary ----------
@@ -779,6 +809,7 @@ export const inventoryStock = pgTable("inventory_stock", {
   averageCostCents: bigint("average_cost_cents", { mode: "number" }).notNull().default(0),
 }, (table) => ({
   itemWarehouseUnique: uniqueIndex("uq_inventory_stock_item_warehouse").on(table.itemId, table.warehouseId),
+  warehouseIdx: index("idx_inventory_stock_warehouse").on(table.warehouseId),
 }));
 
 export const inventoryMovements = pgTable("inventory_movements", {
@@ -805,6 +836,8 @@ export const inventoryMovements = pgTable("inventory_movements", {
 }, (table) => ({
   companyIdx: index("idx_inventory_movements_company").on(table.companyId),
   itemIdx: index("idx_inventory_movements_item").on(table.itemId),
+  cogsIdx: index("idx_inventory_movements_cogs").on(table.companyId, table.warehouseId, table.movementType, table.referenceType, table.createdAt),
+  listIdx: index("idx_inventory_movements_list").on(table.companyId, table.warehouseId, table.id),
   movementTypeCheck: check("inventory_movements_type_check", sql`${table.movementType} IN ('Receipt','Issue','Adjustment')`),
 }));
 
@@ -1861,6 +1894,8 @@ export const posShifts = pgTable("pos_shifts", {
 }, (table) => ({
   companyIdx: index("idx_pos_shifts_company").on(table.companyId),
   warehouseIdx: index("idx_pos_shifts_warehouse").on(table.warehouseId),
+  openIdx: index("idx_pos_shifts_open").on(table.companyId, table.warehouseId).where(sql`${table.status} = 'Open'`),
+  historyIdx: index("idx_pos_shifts_history").on(table.companyId, table.warehouseId, table.closedAt).where(sql`${table.status} = 'Closed'`),
   statusCheck: check("pos_shifts_status_check", sql`${table.status} IN ('Open','Closed')`),
 }));
 
@@ -1951,6 +1986,12 @@ export const posOrders = pgTable("pos_orders", {
   companyIdx: index("idx_pos_orders_company").on(table.companyId),
   warehouseIdx: index("idx_pos_orders_warehouse").on(table.warehouseId),
   reportIdx: index("idx_pos_orders_report").on(table.companyId, table.warehouseId, table.closedAt),
+  nativeReportIdx: index("idx_pos_orders_native_report")
+    .on(table.companyId, table.warehouseId, table.closedAt)
+    .where(sql`${table.status} = 'Completed' AND ${table.isImported} = false`),
+  importedReportIdx: index("idx_pos_orders_imported_report").on(table.companyId, table.warehouseId, table.closedAt).where(sql`${table.isImported} = true`),
+  openIdx: index("idx_pos_orders_open").on(table.companyId, table.warehouseId).where(sql`${table.status} = 'Open'`),
+  historyIdx: index("idx_pos_orders_history").on(table.companyId, table.warehouseId, table.createdAt),
   tableIdx: index("idx_pos_orders_table").on(table.tableId),
   customerIdx: index("idx_pos_orders_customer").on(table.customerId),
   numberUnique: uniqueIndex("uq_pos_orders_company_number").on(table.companyId, table.orderNumber),
@@ -2068,6 +2109,7 @@ export const posStockReceipts = pgTable("pos_stock_receipts", {
 }, (table) => ({
   companyIdx: index("idx_pos_stock_receipts_company").on(table.companyId),
   warehouseIdx: index("idx_pos_stock_receipts_warehouse").on(table.warehouseId),
+  listIdx: index("idx_pos_stock_receipts_list").on(table.companyId, table.warehouseId, table.id),
 }));
 
 export const posStockReceiptLines = pgTable("pos_stock_receipt_lines", {
@@ -2099,6 +2141,8 @@ export const posStockTakes = pgTable("pos_stock_takes", {
 }, (table) => ({
   companyIdx: index("idx_pos_stock_takes_company").on(table.companyId),
   warehouseIdx: index("idx_pos_stock_takes_warehouse").on(table.warehouseId),
+  reportIdx: index("idx_pos_stock_takes_report").on(table.companyId, table.warehouseId, table.createdAt),
+  listIdx: index("idx_pos_stock_takes_list").on(table.companyId, table.warehouseId, table.id),
 }));
 
 export const posStockTakeLines = pgTable("pos_stock_take_lines", {
@@ -2150,6 +2194,6 @@ export const posDayCloses = pgTable("pos_day_closes", {
 }, (table) => ({
   companyIdx: index("idx_pos_day_closes_company").on(table.companyId),
   warehouseIdx: index("idx_pos_day_closes_warehouse").on(table.warehouseId),
+  reportIdx: index("idx_pos_day_closes_report").on(table.companyId, table.warehouseId, table.businessDate),
   oneClosePerDay: uniqueIndex("uq_pos_day_closes_warehouse_date").on(table.warehouseId, table.businessDate),
 }));
-
