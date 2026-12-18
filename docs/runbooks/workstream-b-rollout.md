@@ -1,0 +1,195 @@
+# Workstream B2 rollout and billing override runbook
+
+**Applies to:** migration `0032_billing_entitlements`, the B2 subscription/entitlement
+model, the B2 feature gates and the platform-admin subscription controls. B3 hosted
+checkout, B4 paid upgrade, B5 public pricing and B6 legal/billing operations are not
+covered here yet.
+
+## Preconditions
+
+- Workstream A migrations `0029`, `0030` and `0031` are applied and verified. `0032`
+  depends on the A2 `audit_row_change` function and audit triggers created by `0031`.
+- A fresh, verified production backup has been taken; see
+  [`database-backup-restore.md`](database-backup-restore.md). Do not apply `0032`
+  without a backup that can be restored.
+- `packages/db/.env.local` contains the correct production **Session pooler**
+  connection string and current database password. As of 18 December 2026 the local
+  file still pointed at the Direct connection host and failed DNS (`ENOTFOUND`); the
+  supplied password was also rejected through the Session pooler (`28P01`).
+- The migration SQL is BOM-less. The journal/snapshot files are committed and there
+  is no unsupported hand-applied migration ledger state.
+- The B2 application code is ready to deploy after the database step. Local `main`
+  currently contains the B2 commits ahead of `origin/main`; pushing them must be
+  coordinated with any uncommitted POS/auth/i18n work from other sessions.
+
+## 1. Pre-migration checks
+
+Run with the production `DATABASE_URL` in the process environment, never from a
+committed file:
+
+```powershell
+$env:DATABASE_URL = 'postgresql://...'
+
+node tools/db/verify-migration-state.mjs
+node tools/db/verify-ledger-guards.mjs --scan-only
+node tools/db/verify-rls-hardening.mjs
+```
+
+The migration-state check must show the A migrations are coherent. `0032` is expected
+to be pending until it is applied. If the ledger is at `0028` or is missing an A
+migration, stop and reconcile it with the
+[Workstream A rollout runbook](workstream-a-rollout.md) before touching B2.
+
+Take and verify the backup now, immediately before applying `0032`.
+
+## 2. Apply migration `0032_billing_entitlements`
+
+Use the repository's normal Drizzle migration path (`drizzle-kit migrate`) in journal
+order. Do not hand-apply only the generated table DDL or only the custom SQL at the end
+of the file; the migration must be applied atomically.
+
+`0032` does all of the following:
+
+- creates `company_subscriptions` (one per company) and
+  `company_entitlement_overrides` (unique company + feature);
+- backfills every existing company to the internal `legacy` plan with `active` status;
+- installs a trigger on `companies` so every newly created company, including POS
+  signup, receives a `growth` plan with a 14-day `trialing` subscription;
+- enables RLS and revokes table/sequence grants from `anon` and `authenticated`;
+- installs audit triggers for both new tables using the A2 audit function.
+
+If the runner reports a partial failure, stop. Do not run hand-crafted DDL against
+production to "finish" the migration. Inspect the error with the backup/restore
+runbook and owner approval.
+
+The plan code and 14-day default are also encoded in
+`apps/erp/src/lib/billing/plans.ts`; changing one without a migration will make the
+database-created trial diverge from the application's plan catalogue.
+
+## 3. Post-migration verification
+
+```powershell
+node tools/db/verify-billing-entitlements.mjs
+node tools/db/verify-audit-trail.mjs
+node tools/db/verify-rls-hardening.mjs
+node tools/db/verify-migration-state.mjs
+```
+
+Expected results on the verified local baseline:
+
+- `verify-billing-entitlements.mjs` passes all 13 checks (tables, constraints, grants,
+  backfill coverage, trial trigger, audit triggers and override audit capture).
+- The audit-trail and RLS checks still pass; B2 adds two RLS-protected public tables
+  and their audit triggers.
+- Existing companies all have a subscription row. Do not create synthetic companies
+  in production just to test the trigger; the verifier uses rollback transactions.
+- `verify-migration-state.mjs` reports `0032_billing_entitlements` applied.
+
+Before deploying the ERP code, run a read-only smoke query to confirm every existing
+company has a subscription and that no unexpected `past_due` or `cancelled` rows were
+created by the backfill. The expected backfilled state is `legacy` / `active`.
+
+## 4. Deploy and smoke-test the ERP code
+
+Do not push or deploy the B2 code while migration `0032` is still pending: the
+accounting, settings, projects and billing pages now query the new tables.
+
+Deploy the ERP Worker only after the migration and checks above pass, and only after
+the other session's POS/auth/i18n changes are reconciled with the release branch. This
+runbook does not authorize a push.
+
+Smoke tests after deployment, using a staging or test company first:
+
+1. Open **Billing & plan** from Settings. Confirm the plan, status and included modules
+   render and that the page does not offer a checkout yet (B3 is not live).
+2. Confirm an existing company is on Founding access (`legacy` / `active`).
+3. Sign up a new test company and confirm it receives `growth` / `trialing` with a
+   trial end exactly 14 days after creation. Do not use a real customer address for
+   the test.
+4. Confirm Starter-only data remains accessible: Chart of Accounts management still
+   works on `/dashboard/annual-budget`, while budget ceilings, lines, spend logging,
+   imports and the company-wide roll-up are gated.
+5. Confirm a Starter-equivalent company cannot use payroll, marketplace/delivery
+   integrations or projects; server actions reject forged requests.
+6. Sign in as a platform admin, open the test company from the Practice Overview with
+   a support reason, and verify the Subscription administration controls as described
+   below. Use a dedicated test company, not a customer.
+
+## 5. Platform-admin support workflow
+
+Use **Practice Overview -> open company (logged reason) -> Subscription
+administration** on the company support page. Do not edit `company_subscriptions` or
+`company_entitlement_overrides` directly.
+
+### Plan, status and trial
+
+- Choose the plan (`starter`, `growth` or `legacy`), status (`trialing`, `active`,
+  `past_due` or `cancelled`) and optional trial end date.
+- Enter a reason of at least 5 characters and save.
+- A `trialing` subscription requires a trial end date. Date inputs are UTC calendar
+  days and are stored as the end of that UTC day.
+- Saving writes the subscription plus an application `audit_log` row in the same
+  transaction. The DB audit trigger also records the old/new row. The actor resolves
+  through `audit_log.txid` to the `audit_events` view.
+- The target company's Billing & plan page and the cached dashboard routes revalidate.
+
+### Feature overrides
+
+- Choose one feature, an action (`Grant`, `Revoke` or `Clear override`), an optional
+  expiry date and a reason.
+- Grant/revoke upserts the single override for that company + feature. Clearing
+  deletes it. Both paths write an app audit row in the same transaction.
+- Expired overrides are ignored by entitlement resolution. Overrides are applied after
+  plan features, so a grant can restore access during `past_due`/`cancelled` and a
+  revoke can remove a feature from an otherwise active plan.
+- Use the smallest, time-bounded override that solves the support case. Record the
+  reason for granting, revoking or clearing. A feature override is not a substitute
+  for correcting a plan/status that is wrong for all future billing.
+
+### Important operational note
+
+At the time of this runbook, B3 hosted checkout is not live. Granting Growth access
+manually is the only way to give a trial-expired company Growth features until B3 is
+delivered. Deploying the B2 feature gates without a checkout or extension policy will
+lock trial-expired companies out of Growth modules; plan that sequencing before
+launch.
+
+## 6. Known B2 boundaries
+
+- **Budgets:** payroll, projects, marketplace/delivery integrations and budget
+  management are Growth-gated. Chart-of-Accounts management remains available to
+  Starter. Read-only budget reporting and dashboard budget summaries are intentionally
+  left available for continuity; they are not budget-editing capabilities.
+- **Fair-use limits:** numeric limits have not been selected (B1 founder decision) and
+  therefore are not enforced yet. Plan/feature entitlements are enforced.
+- **AI beta:** no AI endpoint is built yet, so no server gate has been wired for it.
+- **B3/B4/B5/B6:** no hosted checkout, plan selection at signup, paid activation,
+  public pricing page or legal/billing-operations package is present yet. The customer
+  Billing & plan screen is read-only and states that paid activation is pending.
+
+## 7. Rollback and incident handling
+
+- Migration `0032` is additive and backup-safe; prefer fixing forward with a new
+  migration over dropping tables. The tables hold subscription/override history.
+- Rolling back the ERP code while leaving `0032` in place is safe at the database level:
+  older code ignores the new tables and the new-company trigger does not break existing
+  paths. Do not roll back the migration only; coordinate code and database changes.
+- Do not disable or remove the B2 audit triggers in production to make an edit easier.
+  The B2 app audit rows and DB audit events are the support audit trail.
+- If a subscription row is wrong, correct it through the platform-admin workflow with
+  a reason. If the workflow itself is unavailable, treat that as an incident and use
+  the backup/restore runbook rather than unlogged SQL.
+- After any repair, re-run the post-migration checks and do not mark the change done
+  until the audit actor can be resolved and the Billing & plan page reflects the
+  intended entitlement.
+
+## 8. Still required before public paid launch
+
+- B1 signed-off prices, fair-use limit numbers and packaging decisions.
+- B3 provider onboarding, hosted checkout, signature-verified idempotent webhooks,
+  receipts/trial reminders and safe past-due handling.
+- B4 plan choice at signup and the paid upgrade path.
+- B5 bilingual public pricing page and truthful capabilities section.
+- B6 terms/privacy/refund/AI notices, support address, billing support runbook and
+  SaaS PPN/receipt confirmation.
+- B7 decision on public claims not yet shipped.

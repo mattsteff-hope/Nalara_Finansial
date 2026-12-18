@@ -5,6 +5,13 @@
 the ERP backup-route hardening and the A5 operational guardrails. `0030` (POS index
 migration) is the prerequisite immediately before `0031`.
 
+> **Newer migration:** the Drizzle journal now also contains
+> `0032_billing_entitlements` immediately after `0031`. A normal `drizzle-kit migrate`
+> run on the latest checkout will apply it too. Follow
+> [`workstream-b-rollout.md`](workstream-b-rollout.md) for its dependencies, apply
+> order and checks; the A post-deploy checks below do not cover B2. Do not deploy B2
+> application code while `0032` is still pending.
+
 ## Preconditions
 
 - A fresh backup has been taken and the restore procedure in
