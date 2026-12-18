@@ -25,6 +25,7 @@ import { requireSession, assertOutletAccess, requirePosOperate, requirePosManage
 import { logAudit, type Tx } from "@nalara/accounting-core";
 import { postJournalEntry, voidJournalEntry, DEFAULT_PPN_RATE } from "@nalara/accounting-core";
 import { getPosSettings, taxLabel } from "@/lib/pos-settings";
+import { invalidateActiveOutlets } from "@/lib/outlets";
 import { verifyManagerPin } from "./pin/actions";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import {
@@ -502,6 +503,7 @@ export async function createOutletAction(_prevState: PosFormState, formData: For
     await logAudit(tx, { companyId, userName: actorName(session), action: "POS outlet added", detail: name });
   });
 
+  await invalidateActiveOutlets(companyId);
   revalidatePath("/");
   return { success: "Outlet added." };
 }
@@ -533,6 +535,7 @@ export async function updateOutletDetailsAction(_prevState: PosFormState, formDa
     await logAudit(tx, { companyId, userName: actorName(session), action: "POS outlet details updated", detail: `Outlet #${warehouseId}` });
   });
 
+  await invalidateActiveOutlets(companyId);
   revalidatePath("/");
   return { success: "Outlet details saved." };
 }
@@ -564,6 +567,7 @@ export async function regenerateOutletKioskLinkAction(_prevState: PosFormState, 
     await logAudit(tx, { companyId, userName: actorName(session), action: "POS outlet kiosk link regenerated", detail: `Outlet #${warehouseId}` });
   });
 
+  await invalidateActiveOutlets(companyId);
   revalidatePath("/");
   return { success: "Kiosk link regenerated." };
 }

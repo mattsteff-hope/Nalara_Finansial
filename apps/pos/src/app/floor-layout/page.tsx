@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@nalara/db";
-import { posFloorLayouts, posTables, warehouses } from "@nalara/db/schema";
+import { posFloorLayouts, posTables } from "@nalara/db/schema";
 import { requireSession, canManagePosSetup } from "@nalara/auth";
+import { getActiveOutlets } from "@/lib/outlets";
 import { FloorLayoutEditor, type FloorEditorTable } from "../floor-layout-editor";
 
 export const dynamic = "force-dynamic";
@@ -26,11 +27,9 @@ export default async function FloorLayoutPage({
   const params = await searchParams;
   const requestedOutletId = Number(params.outlet);
 
-  const outlets = await db
-    .select({ id: warehouses.id, name: warehouses.name })
-    .from(warehouses)
-    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
-    .orderBy(warehouses.id);
+  const outlets = (await getActiveOutlets(companyId))
+    .map((outlet) => ({ id: outlet.id, name: outlet.name }))
+    .sort((a, b) => a.id - b.id);
 
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
   if (!outlet) redirect("/");

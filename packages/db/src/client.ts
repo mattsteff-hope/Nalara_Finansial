@@ -2,6 +2,7 @@ import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { PgDatabase } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { SCALAR_DATE_TIME_OIDS, dateTimeWireSerializer } from "./serializers";
 
 // DATABASE_URL points at the Supabase-hosted Postgres instance (Supabase
 // used here purely as the Postgres host, see the project's tech-stack
@@ -61,8 +62,24 @@ export function getDb(): Database {
   // queries and each Supabase round trip is ~250-350ms, so max: 1 alone cost
   // 4-6s per navigation. 5 connections lets Promise.all batches actually run
   // in parallel while staying well under the Supabase pooler's limit (15).
-  const client = postgres(connectionString, { max: 5, idle_timeout: 20, connect_timeout: 10 });
+  // Connections are request-scoped (see above) and cannot be reused by another
+  // request, so long idle timeouts only hold Supabase pooler slots open after
+  // the response. 5s is long enough for a multi-wave page render while
+  // releasing the slots promptly under load.
+  const client = postgres(connectionString, { max: 5, idle_timeout: 5, connect_timeout: 10 });
   const instance = drizzle(client, { schema });
+  // Drizzle installs identity date/time serializers on the postgres.js client
+  // so its typed columns do the encoding themselves. Raw SQL passed to
+  // db.execute(sql`...`) has no column encoder, so a Date would reach
+  // postgres.js unconverted and crash. Restore string-producing serializers for
+  // the scalar date/time OIDs Drizzle replaced (typed values are already
+  // strings and pass through unchanged).
+  const pgOptions = (client as unknown as { options?: { serializers?: Record<string, (value: unknown) => unknown> } }).options;
+  if (pgOptions?.serializers) {
+    for (const oid of SCALAR_DATE_TIME_OIDS) {
+      pgOptions.serializers[oid] = dateTimeWireSerializer;
+    }
+  }
 
   if (key) {
     clientsByRequest.set(key, instance);

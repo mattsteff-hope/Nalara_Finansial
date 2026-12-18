@@ -65,11 +65,23 @@ export function PosChrome({
   // not trigger a server round trip. `clientTab` overrides the URL query until the
   // next real navigation.
   const queryTab = searchParams.get("tab") ?? "terminal";
-  const [clientTab, setClientTab] = useState<string | null>(null);
-  useEffect(() => {
-    setClientTab(null);
-  }, [pathname, searchParams]);
-  const currentTab = clientTab ?? queryTab;
+  const searchKey = searchParams.toString();
+  // Keep the optimistic tab bound to the URL transition it belongs to instead
+  // of clearing it from an effect (which caused an extra render on navigation).
+  // It matches either the pre-replaceState URL or the post-replaceState URL.
+  const [clientTab, setClientTab] = useState<{
+    tab: string;
+    fromPathname: string;
+    fromSearch: string;
+    toPathname: string;
+    toSearch: string;
+  } | null>(null);
+  const currentTab =
+    clientTab &&
+    ((clientTab.fromPathname === pathname && clientTab.fromSearch === searchKey) ||
+      (clientTab.toPathname === pathname && clientTab.toSearch === searchKey))
+      ? clientTab.tab
+      : queryTab;
   const outletName = outlets.find((outlet) => outlet.id === currentOutletId)?.name ?? "";
 
   const dashboardLink = { key: "dashboard", label: "Dasbor pemilik", href: `/dashboard?outlet=${currentOutletId}` };
@@ -90,17 +102,19 @@ export function PosChrome({
     ...(canOperate ? [{ label: "Staff PIN", href: "/pin" }] : []),
   ];
 
-  // Warm the RSC payload for every visible sidebar target shortly after the
-  // shell mounts, so tab clicks switch instantly instead of waiting for a
-  // server round trip (the loader is already tab-aware + parallelised).
+  // Warm only the owner dashboard (the heaviest, most-used report) shortly
+  // after the shell mounts so a click into it is instant. Deliberately do NOT
+  // prefetch every sidebar target: each full prefetch runs that page's DB
+  // queries, so prefetching ~8 targets on every mount created a burst of
+  // concurrent heavyweight loads and Supabase connections. Same-page tab
+  // links are client-side switches and need no server prefetch at all.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const hrefs = [dashboardLink.href, ...tabLinks.map((link) => link.href), ...operationLinks.map((link) => link.href)];
-      for (const href of hrefs) router.prefetch(href);
+      if (canReports && pathname !== "/dashboard") router.prefetch(dashboardLink.href);
     }, 250);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, pathname, currentOutletId, canReports, canCashier, canInventory, canViewKitchen, canOperate]);
+  }, [router, pathname, currentOutletId, canReports]);
 
   const handleTabNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string, key: string) => {
     if (pathname !== "/") return;
@@ -109,7 +123,13 @@ export function PosChrome({
     if (!targetKey) return;
     event.preventDefault();
     window.history.replaceState(null, "", href);
-    setClientTab(targetKey);
+    setClientTab({
+      tab: targetKey,
+      fromPathname: pathname,
+      fromSearch: searchKey,
+      toPathname: pathname,
+      toSearch: url.searchParams.toString(),
+    });
     switchPosTab(targetKey);
     setMenuOpen(false);
   };

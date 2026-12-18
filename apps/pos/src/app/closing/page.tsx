@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
-import { db } from "@nalara/db";
-import { warehouses } from "@nalara/db/schema";
 import { isKitchenOnlyRole, requireSession, canViewOwnerDashboard } from "@nalara/auth";
+import { getActiveOutlets } from "@/lib/outlets";
 import { getDayClose, getDaySummary, listRecentDayCloses, todayInBusinessTimeZone } from "@/lib/pos-reports";
 import { ClosingWorkspace } from "./closing-workspace";
 
@@ -20,11 +18,7 @@ export default async function ClosingPage({ searchParams }: PageProps<"/closing"
   if (isKitchenOnlyRole(session.user.role)) redirect("/kitchen");
   if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
-  const allOutlets = await db
-    .select({ id: warehouses.id, name: warehouses.name })
-    .from(warehouses)
-    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
-    .orderBy(warehouses.name);
+  const allOutlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
   if (allOutlets.length === 0) {
     return (
       <main className="flex flex-col gap-2 p-6">

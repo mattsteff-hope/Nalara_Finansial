@@ -12,11 +12,11 @@ import {
   posFloorLayouts,
   posTables,
   users,
-  warehouses,
 } from "@nalara/db/schema";
 import { requireSession, canApproveAccounting, canOperatePos, canManagePosSetup, canViewKitchenDisplay, isKitchenOnlyRole, isOutletScopedRole, canViewOwnerDashboard, canManageInventory, isManagerRole } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { getPosSettings } from "@/lib/pos-settings";
+import { getActiveOutlets } from "@/lib/outlets";
 import { PosChrome, PosNotLinked, PosOutletUnassigned, PosNoOutlets } from "./pos-chrome";
 import { PosWorkspace } from "./pos-workspace";
 import { cachedRows } from "@/lib/edge-cache";
@@ -45,11 +45,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
     redirect("/kitchen");
   }
 
-  const allOutlets = await db
-    .select({ id: warehouses.id, name: warehouses.name, address: warehouses.address, phone: warehouses.phone, kioskToken: warehouses.kioskToken })
-    .from(warehouses)
-    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
-    .orderBy(warehouses.name);
+  const allOutlets = await getActiveOutlets(companyId);
 
   // Store Setup (Phase 29) — the same outlet rows, reshaped for
   // store-setup-panel.tsx's "manage my outlets from inside POS" tab, and
@@ -223,7 +219,7 @@ export default async function PosPage({ searchParams }: PageProps<"/">) {
             createdAt: posOrders.createdAt,
           })
           .from(posOrders)
-          .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")))
+          .where(and(eq(posOrders.companyId, companyId), eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open")))
       : Promise.resolve([]),
     needHistoryTab
       ? db

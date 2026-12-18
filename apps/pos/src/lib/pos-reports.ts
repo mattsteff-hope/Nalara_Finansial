@@ -57,80 +57,70 @@ export type DaySummary = {
 export async function getDaySummary(companyId: number, warehouseId: number, businessDate: string): Promise<DaySummary> {
   const { start, end } = dayRange(businessDate);
 
-  const orders = await db
-    .select({
-      totalCents: posOrders.totalCents,
-      discountCents: posOrders.discountCents,
-      ppnCents: posOrders.ppnCents,
-      paymentMethod: posOrders.paymentMethod,
-    })
-    .from(posOrders)
-    .where(
-      and(
-        eq(posOrders.companyId, companyId),
-        eq(posOrders.warehouseId, warehouseId),
-        eq(posOrders.status, "Completed"),
-        eq(posOrders.isImported, false),
-        gte(posOrders.closedAt, start),
-        lt(posOrders.closedAt, end),
+  // All three aggregates are independent: run them together and let Postgres
+  // sum in one pass instead of streaming every order row into the Worker.
+  const [ordersRows, cogsRows, varianceRows] = await Promise.all([
+    db
+      .select({
+        orderCount: sql<number>`count(*)`,
+        salesCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
+        cashSalesCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'Cash'), 0)`,
+        cardSalesCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'Card'), 0)`,
+        qrisSalesCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'QRIS'), 0)`,
+        otherSalesCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} is null or ${posOrders.paymentMethod} not in ('Cash','Card','QRIS')), 0)`,
+        discountCents: sql<number>`coalesce(sum(${posOrders.discountCents}), 0)`,
+        ppnCents: sql<number>`coalesce(sum(${posOrders.ppnCents}), 0)`,
+      })
+      .from(posOrders)
+      .where(
+        and(
+          eq(posOrders.companyId, companyId),
+          eq(posOrders.warehouseId, warehouseId),
+          eq(posOrders.status, "Completed"),
+          eq(posOrders.isImported, false),
+          gte(posOrders.closedAt, start),
+          lt(posOrders.closedAt, end),
+        ),
       ),
-    );
-
-  let salesCents = 0;
-  let cashSalesCents = 0;
-  let cardSalesCents = 0;
-  let qrisSalesCents = 0;
-  let otherSalesCents = 0;
-  let discountCents = 0;
-  let ppnCents = 0;
-  for (const order of orders) {
-    salesCents += number(order.totalCents);
-    discountCents += number(order.discountCents);
-    ppnCents += number(order.ppnCents);
-    if (order.paymentMethod === "Cash") cashSalesCents += number(order.totalCents);
-    else if (order.paymentMethod === "Card") cardSalesCents += number(order.totalCents);
-    else if (order.paymentMethod === "QRIS") qrisSalesCents += number(order.totalCents);
-    else otherSalesCents += number(order.totalCents);
-  }
-
-  const [cogsRow] = await db
-    .select({ total: sql<number>`coalesce(sum(${inventoryMovements.totalCostCents}), 0)` })
-    .from(inventoryMovements)
-    .where(
-      and(
-        eq(inventoryMovements.companyId, companyId),
-        eq(inventoryMovements.warehouseId, warehouseId),
-        eq(inventoryMovements.movementType, "Issue"),
-        eq(inventoryMovements.referenceType, "invoice"),
-        gte(inventoryMovements.createdAt, start),
-        lt(inventoryMovements.createdAt, end),
+    db
+      .select({ total: sql<number>`coalesce(sum(${inventoryMovements.totalCostCents}), 0)` })
+      .from(inventoryMovements)
+      .where(
+        and(
+          eq(inventoryMovements.companyId, companyId),
+          eq(inventoryMovements.warehouseId, warehouseId),
+          eq(inventoryMovements.movementType, "Issue"),
+          eq(inventoryMovements.referenceType, "invoice"),
+          gte(inventoryMovements.createdAt, start),
+          lt(inventoryMovements.createdAt, end),
+        ),
       ),
-    );
-
-  const [varianceRow] = await db
-    .select({ total: sql<number>`coalesce(sum(${posStockTakes.netVarianceCents}), 0)` })
-    .from(posStockTakes)
-    .where(
-      and(
-        eq(posStockTakes.companyId, companyId),
-        eq(posStockTakes.warehouseId, warehouseId),
-        gte(posStockTakes.createdAt, start),
-        lt(posStockTakes.createdAt, end),
+    db
+      .select({ total: sql<number>`coalesce(sum(${posStockTakes.netVarianceCents}), 0)` })
+      .from(posStockTakes)
+      .where(
+        and(
+          eq(posStockTakes.companyId, companyId),
+          eq(posStockTakes.warehouseId, warehouseId),
+          gte(posStockTakes.createdAt, start),
+          lt(posStockTakes.createdAt, end),
+        ),
       ),
-    );
+  ]);
+  const ordersRow = ordersRows[0];
 
   return {
     businessDate,
-    orderCount: orders.length,
-    salesCents,
-    cashSalesCents,
-    cardSalesCents,
-    qrisSalesCents,
-    otherSalesCents,
-    discountCents,
-    ppnCents,
-    cogsCents: number(cogsRow?.total),
-    stockVarianceCents: number(varianceRow?.total),
+    orderCount: number(ordersRow?.orderCount),
+    salesCents: number(ordersRow?.salesCents),
+    cashSalesCents: number(ordersRow?.cashSalesCents),
+    cardSalesCents: number(ordersRow?.cardSalesCents),
+    qrisSalesCents: number(ordersRow?.qrisSalesCents),
+    otherSalesCents: number(ordersRow?.otherSalesCents),
+    discountCents: number(ordersRow?.discountCents),
+    ppnCents: number(ordersRow?.ppnCents),
+    cogsCents: number(cogsRows[0]?.total),
+    stockVarianceCents: number(varianceRows[0]?.total),
   };
 }
 
@@ -411,28 +401,29 @@ export type MarginReportRow = {
 
 export async function getMarginReport(companyId: number, warehouseId: number, days: number): Promise<MarginReportRow[]> {
   const start = rangeStart(days);
-  const soldRows = await db
-    .select({
-      menuItemId: posOrderLines.menuItemId,
-      name: posOrderLines.description,
-      quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
-      revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
-    })
-    .from(posOrderLines)
-    .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
-    .where(
-      and(
-        eq(posOrders.companyId, companyId),
-        eq(posOrders.warehouseId, warehouseId),
-        eq(posOrders.status, "Completed"),
-        eq(posOrders.isImported, false),
-        gte(posOrders.closedAt, start),
-      ),
-    )
-    .groupBy(posOrderLines.menuItemId, posOrderLines.description)
-    .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`);
-
-  const [recipeRows, stockRows] = await Promise.all([
+  // Sold items, recipes and stock costs are independent — load all three in one
+  // parallel batch instead of waiting for the sales query first.
+  const [soldRows, recipeRows, stockRows] = await Promise.all([
+    db
+      .select({
+        menuItemId: posOrderLines.menuItemId,
+        name: posOrderLines.description,
+        quantity: sql<number>`coalesce(sum(${posOrderLines.quantity}), 0)`,
+        revenueCents: sql<number>`coalesce(sum(${posOrderLines.amountCents}), 0)`,
+      })
+      .from(posOrderLines)
+      .innerJoin(posOrders, eq(posOrders.id, posOrderLines.orderId))
+      .where(
+        and(
+          eq(posOrders.companyId, companyId),
+          eq(posOrders.warehouseId, warehouseId),
+          eq(posOrders.status, "Completed"),
+          eq(posOrders.isImported, false),
+          gte(posOrders.closedAt, start),
+        ),
+      )
+      .groupBy(posOrderLines.menuItemId, posOrderLines.description)
+      .orderBy(sql`coalesce(sum(${posOrderLines.amountCents}), 0) desc`),
     db
       .select({ menuItemId: posRecipeLines.menuItemId, inventoryItemId: posRecipeLines.inventoryItemId, quantity: posRecipeLines.quantity })
       .from(posRecipeLines)
@@ -482,17 +473,19 @@ export type StockVarianceReport = {
 };
 
 export async function getStockVarianceReport(companyId: number, warehouseId: number, limit = 15): Promise<StockVarianceReport> {
-  const takes = await db
-    .select()
+  const recentTakeIds = db
+    .select({ id: posStockTakes.id })
     .from(posStockTakes)
     .where(and(eq(posStockTakes.companyId, companyId), eq(posStockTakes.warehouseId, warehouseId)))
     .orderBy(sql`${posStockTakes.id} desc`)
     .limit(limit);
-  if (takes.length === 0) return { takes: [] };
-  const lines = await db
+  const rows = await db
     .select({
+      takeId: posStockTakes.id,
+      memo: posStockTakes.memo,
+      netVarianceCents: posStockTakes.netVarianceCents,
+      createdAt: posStockTakes.createdAt,
       id: posStockTakeLines.id,
-      takeId: posStockTakeLines.takeId,
       sku: inventoryItems.sku,
       name: inventoryItems.name,
       unit: inventoryItems.unit,
@@ -501,30 +494,41 @@ export async function getStockVarianceReport(companyId: number, warehouseId: num
       varianceQuantity: posStockTakeLines.varianceQuantity,
       varianceCents: posStockTakeLines.varianceCents,
     })
-    .from(posStockTakeLines)
-    .innerJoin(inventoryItems, eq(inventoryItems.id, posStockTakeLines.inventoryItemId))
-    .where(inArray(posStockTakeLines.takeId, takes.map((take) => take.id)));
-  return {
-    takes: takes.map((take) => ({
-      id: take.id,
-      businessDateLabel: new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIME_ZONE }).format(take.createdAt),
-      memo: take.memo,
-      netVarianceCents: number(take.netVarianceCents),
-      createdAt: take.createdAt.toISOString(),
-      lines: lines
-        .filter((line) => line.takeId === take.id)
-        .map((line) => ({
-          id: line.id,
-          sku: line.sku,
-          name: line.name,
-          unit: line.unit,
-          expectedQuantity: line.expectedQuantity,
-          countedQuantity: line.countedQuantity,
-          varianceQuantity: line.varianceQuantity,
-          varianceCents: number(line.varianceCents),
-        })),
-    })),
-  };
+    .from(posStockTakes)
+    .leftJoin(posStockTakeLines, eq(posStockTakeLines.takeId, posStockTakes.id))
+    .leftJoin(inventoryItems, eq(inventoryItems.id, posStockTakeLines.inventoryItemId))
+    .where(inArray(posStockTakes.id, recentTakeIds))
+    .orderBy(sql`${posStockTakes.id} desc`);
+
+  type TakeRow = StockVarianceReport["takes"][number];
+  const byId = new Map<number, TakeRow>();
+  for (const row of rows) {
+    let take = byId.get(row.takeId);
+    if (!take) {
+      take = {
+        id: row.takeId,
+        businessDateLabel: new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIME_ZONE }).format(row.createdAt),
+        memo: row.memo,
+        netVarianceCents: number(row.netVarianceCents),
+        createdAt: row.createdAt.toISOString(),
+        lines: [],
+      };
+      byId.set(row.takeId, take);
+    }
+    if (row.id !== null) {
+      take.lines.push({
+        id: row.id,
+        sku: row.sku ?? "",
+        name: row.name ?? "",
+        unit: row.unit ?? "",
+        expectedQuantity: row.expectedQuantity ?? 0,
+        countedQuantity: row.countedQuantity ?? 0,
+        varianceQuantity: row.varianceQuantity ?? 0,
+        varianceCents: number(row.varianceCents),
+      });
+    }
+  }
+  return { takes: [...byId.values()] };
 }
 
 export type ReceivingReport = {
@@ -539,17 +543,19 @@ export type ReceivingReport = {
 };
 
 export async function getReceivingReport(companyId: number, warehouseId: number, limit = 15): Promise<ReceivingReport> {
-  const receipts = await db
-    .select()
+  const recentReceiptIds = db
+    .select({ id: posStockReceipts.id })
     .from(posStockReceipts)
     .where(and(eq(posStockReceipts.companyId, companyId), eq(posStockReceipts.warehouseId, warehouseId)))
     .orderBy(sql`${posStockReceipts.id} desc`)
     .limit(limit);
-  if (receipts.length === 0) return { receipts: [] };
-  const lines = await db
+  const rows = await db
     .select({
+      receiptId: posStockReceipts.id,
+      memo: posStockReceipts.memo,
+      totalCents: posStockReceipts.totalCents,
+      createdAt: posStockReceipts.createdAt,
       id: posStockReceiptLines.id,
-      receiptId: posStockReceiptLines.receiptId,
       sku: inventoryItems.sku,
       name: inventoryItems.name,
       unit: inventoryItems.unit,
@@ -557,28 +563,38 @@ export async function getReceivingReport(companyId: number, warehouseId: number,
       unitCostCents: posStockReceiptLines.unitCostCents,
       totalCostCents: posStockReceiptLines.totalCostCents,
     })
-    .from(posStockReceiptLines)
-    .innerJoin(inventoryItems, eq(inventoryItems.id, posStockReceiptLines.inventoryItemId))
-    .where(inArray(posStockReceiptLines.receiptId, receipts.map((receipt) => receipt.id)));
-  return {
-    receipts: receipts.map((receipt) => ({
-      id: receipt.id,
-      label: receipt.memo || `#${receipt.id}`,
-      memo: receipt.memo,
-      totalCents: number(receipt.totalCents),
-      createdAt: receipt.createdAt.toISOString(),
-      lines: lines
-        .filter((line) => line.receiptId === receipt.id)
-        .map((line) => ({
-          id: line.id,
-          sku: line.sku,
-          name: line.name,
-          unit: line.unit,
-          quantity: line.quantity,
-          unitCostCents: number(line.unitCostCents),
-          totalCostCents: number(line.totalCostCents),
-        })),
-    })),
-  };
-}
+    .from(posStockReceipts)
+    .leftJoin(posStockReceiptLines, eq(posStockReceiptLines.receiptId, posStockReceipts.id))
+    .leftJoin(inventoryItems, eq(inventoryItems.id, posStockReceiptLines.inventoryItemId))
+    .where(inArray(posStockReceipts.id, recentReceiptIds))
+    .orderBy(sql`${posStockReceipts.id} desc`);
 
+  type ReceiptRow = ReceivingReport["receipts"][number];
+  const byId = new Map<number, ReceiptRow>();
+  for (const row of rows) {
+    let receipt = byId.get(row.receiptId);
+    if (!receipt) {
+      receipt = {
+        id: row.receiptId,
+        label: row.memo || `#${row.receiptId}`,
+        memo: row.memo,
+        totalCents: number(row.totalCents),
+        createdAt: row.createdAt.toISOString(),
+        lines: [],
+      };
+      byId.set(row.receiptId, receipt);
+    }
+    if (row.id !== null) {
+      receipt.lines.push({
+        id: row.id,
+        sku: row.sku ?? "",
+        name: row.name ?? "",
+        unit: row.unit ?? "",
+        quantity: row.quantity ?? 0,
+        unitCostCents: number(row.unitCostCents),
+        totalCostCents: number(row.totalCostCents),
+      });
+    }
+  }
+  return { receipts: [...byId.values()] };
+}

@@ -1,11 +1,9 @@
-import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { db } from "@nalara/db";
-import { warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { getDashboardData, type DashboardSource } from "@/lib/dashboard-data";
+import { getActiveOutlets } from "@/lib/outlets";
 import { PosChrome } from "../pos-chrome";
 import { RecoposSyncButton } from "./recopos-sync-button";
 
@@ -47,11 +45,7 @@ export default async function OwnerDashboardPage({
   if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
   const params = await searchParams;
-  const outlets = await db
-    .select({ id: warehouses.id, name: warehouses.name })
-    .from(warehouses)
-    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
-    .orderBy(warehouses.name);
+  const outlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
   if (outlets.length === 0) redirect("/");
   const requestedOutletId = Number(params.outlet);
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
