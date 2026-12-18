@@ -184,7 +184,13 @@ export default async function AnnualBudgetDetailPage({
 
   const auditRows = companyId
     ? await db
-        .select()
+        .select({
+          id: auditLog.id,
+          userName: auditLog.userName,
+          action: auditLog.action,
+          detail: auditLog.detail,
+          createdAt: auditLog.createdAt,
+        })
         .from(auditLog)
         .where(and(eq(auditLog.companyId, companyId), isNull(auditLog.projectId)))
         .orderBy(desc(auditLog.createdAt))

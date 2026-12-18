@@ -11,6 +11,7 @@ import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { getMarketplaceConnector, MARKETPLACE_LABELS, type MarketplaceName, type MarketplaceProviderName } from "@/lib/marketplace-connector";
 import { getServerI18n } from "@/lib/lang-server";
+import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
 
 /**
  * Marketplace settlement sync (Tier 2) — Shopee, Tokopedia, TikTok Shop.
@@ -136,7 +137,20 @@ export async function pullMarketplaceSettlementsAction(_prevState: MarketplaceFo
     return { error: t("acctOps.marketplace.error.provider") };
   }
 
-  const fetched = await connector.fetchSettlements({ marketplace: marketplace as MarketplaceName, storeName: config.storeName });
+  const fetched = await withRetry(
+    () => connector.fetchSettlements({ marketplace: marketplace as MarketplaceName, storeName: config.storeName }),
+    { attempts: 3, baseDelayMs: 300 },
+  ).catch(async (error: unknown) => {
+    await reportOperationalFailure({
+      area: "sync",
+      event: "marketplace_settlements_pull_failed",
+      companyId,
+      error,
+      metadata: { marketplace, provider: config.provider },
+    });
+    return null;
+  });
+  if (fetched === null) return { error: t("acctOps.marketplace.error.pull") };
   if (fetched.length === 0) return { success: t("acctOps.marketplace.success.noNew") };
 
   try {
@@ -171,7 +185,14 @@ export async function pullMarketplaceSettlementsAction(_prevState: MarketplaceFo
         detail: `${MARKETPLACE_LABELS[marketplace as MarketplaceName]}: ${inserted} new settlement(s).`,
       });
     });
-  } catch {
+  } catch (error) {
+    await reportOperationalFailure({
+      area: "sync",
+      event: "marketplace_settlements_import_failed",
+      companyId,
+      error,
+      metadata: { marketplace, provider: config.provider },
+    });
     return { error: t("acctOps.marketplace.error.pull") };
   }
 

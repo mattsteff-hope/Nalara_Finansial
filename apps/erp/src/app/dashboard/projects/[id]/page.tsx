@@ -95,7 +95,13 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const remainingCents = totalBudgetCents - totalActualCents;
 
   const auditRows = await db
-    .select()
+    .select({
+      id: auditLog.id,
+      userName: auditLog.userName,
+      action: auditLog.action,
+      detail: auditLog.detail,
+      createdAt: auditLog.createdAt,
+    })
     .from(auditLog)
     .where(eq(auditLog.projectId, projectId))
     .orderBy(desc(auditLog.createdAt))

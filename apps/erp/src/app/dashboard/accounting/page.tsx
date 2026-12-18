@@ -1161,7 +1161,18 @@ export default async function AccountingPage({
   // audit_log table other views (Company Budget Level, per-project) also
   // read from.
   const auditLogRaw = companyId
-    ? await db.select().from(auditLog).where(eq(auditLog.companyId, companyId)).orderBy(desc(auditLog.createdAt)).limit(500)
+    ? await db
+        .select({
+          id: auditLog.id,
+          userName: auditLog.userName,
+          action: auditLog.action,
+          detail: auditLog.detail,
+          createdAt: auditLog.createdAt,
+        })
+        .from(auditLog)
+        .where(eq(auditLog.companyId, companyId))
+        .orderBy(desc(auditLog.createdAt))
+        .limit(500)
     : [];
   const auditLogRows: AuditLogRow[] = auditLogRaw.map((a) => ({
     id: a.id,

@@ -11,6 +11,7 @@ import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { getDeliveryConnector, DELIVERY_PLATFORM_LABELS, type DeliveryPlatformName, type DeliveryProviderName } from "@/lib/delivery-connector";
 import { getServerI18n } from "@/lib/lang-server";
+import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
 
 /**
  * Delivery-platform settlement sync (Phase 28) — GoFood, GrabFood. See
@@ -146,7 +147,20 @@ export async function pullDeliverySettlementsAction(_prevState: DeliveryFormStat
     return { error: t("acctOps.delivery.error.provider") };
   }
 
-  const fetched = await connector.fetchSettlements({ platform: platform as DeliveryPlatformName, storeName: config.storeName });
+  const fetched = await withRetry(
+    () => connector.fetchSettlements({ platform: platform as DeliveryPlatformName, storeName: config.storeName }),
+    { attempts: 3, baseDelayMs: 300 },
+  ).catch(async (error: unknown) => {
+    await reportOperationalFailure({
+      area: "sync",
+      event: "delivery_settlements_pull_failed",
+      companyId,
+      error,
+      metadata: { platform, provider: config.provider },
+    });
+    return null;
+  });
+  if (fetched === null) return { error: t("acctOps.delivery.error.pull") };
   if (fetched.length === 0) return { success: t("acctOps.delivery.success.noNew") };
 
   try {
@@ -181,7 +195,14 @@ export async function pullDeliverySettlementsAction(_prevState: DeliveryFormStat
         detail: `${DELIVERY_PLATFORM_LABELS[platform as DeliveryPlatformName]}: ${inserted} new settlement(s).`,
       });
     });
-  } catch {
+  } catch (error) {
+    await reportOperationalFailure({
+      area: "sync",
+      event: "delivery_settlements_import_failed",
+      companyId,
+      error,
+      metadata: { platform, provider: config.provider },
+    });
     return { error: t("acctOps.delivery.error.pull") };
   }
 
