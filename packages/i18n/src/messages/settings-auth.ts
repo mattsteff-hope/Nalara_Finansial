@@ -276,4 +276,80 @@ export const settingsAuth: Dict = {
     id: "Tagihan & paket menunjukkan apa yang termasuk dalam paket Anda saat ini.",
   },
   "billing.gate.cta": { en: "Open Billing & plan", id: "Buka Tagihan & paket" },
+
+  // ---------- Platform-admin subscription administration (Workstream B2) ----------
+  "billing.admin.title": { en: "Subscription administration", id: "Administrasi langganan" },
+  "billing.admin.description": {
+    en: "Change this company's plan, status or trial end, or apply audited feature overrides.",
+    id: "Ubah paket, status, atau akhir uji coba perusahaan ini, atau terapkan penimpaan fitur yang tercatat.",
+  },
+  "billing.admin.plan": { en: "Plan", id: "Paket" },
+  "billing.admin.status": { en: "Status", id: "Status" },
+  "billing.admin.trialEnd": { en: "Trial end (UTC)", id: "Akhir uji coba (UTC)" },
+  "billing.admin.reason": { en: "Reason", id: "Alasan" },
+  "billing.admin.reasonPlaceholder": {
+    en: "Why is this change being made?",
+    id: "Mengapa perubahan ini dilakukan?",
+  },
+  "billing.admin.save": { en: "Save subscription", id: "Simpan langganan" },
+  "billing.admin.override.title": { en: "Feature overrides", id: "Penimpaan fitur" },
+  "billing.admin.override.description": {
+    en: "Support/commercial exceptions for this company. Each change is audited.",
+    id: "Pengecualian dukungan/komersial untuk perusahaan ini. Setiap perubahan dicatat.",
+  },
+  "billing.admin.override.feature": { en: "Feature", id: "Fitur" },
+  "billing.admin.override.mode": { en: "Action", id: "Tindakan" },
+  "billing.admin.override.mode.grant": { en: "Grant", id: "Berikan" },
+  "billing.admin.override.mode.revoke": { en: "Revoke", id: "Cabut" },
+  "billing.admin.override.mode.clear": { en: "Clear override", id: "Hapus penimpaan" },
+  "billing.admin.override.expires": { en: "Expires (UTC)", id: "Kedaluwarsa (UTC)" },
+  "billing.admin.override.apply": { en: "Apply override", id: "Terapkan penimpaan" },
+  "billing.admin.override.existing": { en: "Existing overrides", id: "Penimpaan yang ada" },
+  "billing.admin.override.none": {
+    en: "No overrides for this company.",
+    id: "Tidak ada penimpaan untuk perusahaan ini.",
+  },
+  "billing.admin.override.granted": { en: "Granted", id: "Diberikan" },
+  "billing.admin.override.revoked": { en: "Revoked", id: "Dicabut" },
+  "billing.admin.override.expiresAt": { en: "Expires {date}", id: "Kedaluwarsa {date}" },
+  "billing.admin.override.updatedAt": { en: "Updated {date}", id: "Diperbarui {date}" },
+  "billing.admin.error.companyNotFound": { en: "Company not found.", id: "Perusahaan tidak ditemukan." },
+  "billing.admin.error.plan": { en: "Choose a valid plan.", id: "Pilih paket yang valid." },
+  "billing.admin.error.status": { en: "Choose a valid subscription status.", id: "Pilih status langganan yang valid." },
+  "billing.admin.error.trialDate": { en: "Enter a valid trial end date.", id: "Masukkan tanggal akhir uji coba yang valid." },
+  "billing.admin.error.trialDateRequired": {
+    en: "A trial subscription needs a trial end date.",
+    id: "Langganan uji coba memerlukan tanggal akhir uji coba.",
+  },
+  "billing.admin.error.reason": {
+    en: "Enter a reason of at least 5 characters.",
+    id: "Masukkan alasan minimal 5 karakter.",
+  },
+  "billing.admin.error.feature": { en: "Choose a valid feature.", id: "Pilih fitur yang valid." },
+  "billing.admin.error.mode": { en: "Choose a valid override action.", id: "Pilih tindakan penimpaan yang valid." },
+  "billing.admin.error.expiresAt": { en: "Enter a valid expiry date.", id: "Masukkan tanggal kedaluwarsa yang valid." },
+  "billing.admin.audit.subscriptionAction": {
+    en: "Subscription updated by platform admin",
+    id: "Langganan diubah oleh admin platform",
+  },
+  "billing.admin.audit.subscriptionDetail": {
+    en: "Plan {plan}; status {status}; reason: {reason}",
+    id: "Paket {plan}; status {status}; alasan: {reason}",
+  },
+  "billing.admin.audit.overrideAction": {
+    en: "Feature override changed by platform admin",
+    id: "Penimpaan fitur diubah oleh admin platform",
+  },
+  "billing.admin.audit.overrideDetail": {
+    en: "{mode} {feature}; reason: {reason}; expires: {expires}",
+    id: "{mode} {feature}; alasan: {reason}; kedaluwarsa: {expires}",
+  },
+  "billing.admin.audit.overrideClearAction": {
+    en: "Feature override cleared by platform admin",
+    id: "Penimpaan fitur dihapus oleh admin platform",
+  },
+  "billing.admin.audit.overrideClearDetail": {
+    en: "Cleared {feature}; reason: {reason}",
+    id: "Menghapus {feature}; alasan: {reason}",
+  },
 };

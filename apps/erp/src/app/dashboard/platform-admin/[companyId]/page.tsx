@@ -5,6 +5,8 @@ import {
   billPayments,
   chartOfAccounts,
   companies,
+  companyEntitlementOverrides,
+  companySubscriptions,
   creditNoteApplications,
   emergencyBudgetRequests,
   employees,
@@ -20,6 +22,7 @@ import { requirePlatformAdmin } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { getServerI18n } from "@/lib/lang-server";
+import { BillingAdminPanel } from "./billing-admin-panel";
 
 /**
  * One client company's support-case detail — only reachable after the
@@ -46,6 +49,17 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
       </main>
     );
   }
+
+  const [subscriptionRow] = await db
+    .select()
+    .from(companySubscriptions)
+    .where(eq(companySubscriptions.companyId, companyId))
+    .limit(1);
+  const overrideRows = await db
+    .select()
+    .from(companyEntitlementOverrides)
+    .where(eq(companyEntitlementOverrides.companyId, companyId))
+    .orderBy(companyEntitlementOverrides.featureKey);
 
   const customerRows = await db.select().from(customers).where(eq(customers.companyId, companyId));
   const vendorRows = await db.select().from(vendors).where(eq(vendors.companyId, companyId));
@@ -114,10 +128,36 @@ export default async function PlatformAdminCompanyDetailPage({ params }: { param
     .orderBy(desc(emergencyBudgetRequests.createdAt));
 
   return (
-    <main className="flex flex-1 flex-col gap-6">
-      <DashboardPageHeader title={company.name} descriptionKey="page.platformAdmin.detail.description" />
+      <main className="flex flex-1 flex-col gap-6">
+        <DashboardPageHeader title={company.name} descriptionKey="page.platformAdmin.detail.description" />
 
-      <Section
+        <Section title={t("billing.admin.title")}>
+          <p className="text-sm text-muted-foreground">{t("billing.admin.description")}</p>
+          <BillingAdminPanel
+            companyId={companyId}
+            subscription={
+              subscriptionRow
+                ? {
+                    planCode: subscriptionRow.planCode,
+                    status: subscriptionRow.status,
+                    trialEndsAt: subscriptionRow.trialEndsAt?.toISOString() ?? null,
+                    currentPeriodEnd: subscriptionRow.currentPeriodEnd?.toISOString() ?? null,
+                    cancelAtPeriodEnd: subscriptionRow.cancelAtPeriodEnd,
+                  }
+                : null
+            }
+            overrides={overrideRows.map((row) => ({
+              id: row.id,
+              featureKey: row.featureKey,
+              enabled: row.enabled,
+              reason: row.reason,
+              expiresAt: row.expiresAt?.toISOString() ?? null,
+              updatedAt: row.updatedAt.toISOString(),
+            }))}
+          />
+        </Section>
+
+        <Section
         title={t("projectAdmin.platformAdmin.detail.overdueReceivables", { count: overdueInvoices.length })}
       >
         {overdueInvoices.length === 0 ? (
