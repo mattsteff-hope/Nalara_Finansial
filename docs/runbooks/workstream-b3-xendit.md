@@ -76,8 +76,10 @@ the tenant.
   The callback token challenge has only been unit-tested against documented
   payload shapes, not a live Xendit sandbox delivery.
 - Hosted checkout (Payment Session `session_type: SUBSCRIPTION`), the API
-  client/secret key, B1 price inputs, checkout-to-success UX, receipts/trial
-  reminders and cancellation operations remain to be built.
+  client/secret key, checkout-to-success UX, receipts/trial reminders and
+  cancellation operations remain to be built. The B1 prices are now recorded in
+  `apps/erp/src/lib/billing/plans.ts` (Starter Rp99,000 and Growth Rp249,000
+  per company per month, excluding PPN); checkout amount wiring is still to do.
 - Xendit warns that callback ordering is not guaranteed. The current mapping
   applies state events in arrival order and is idempotent for duplicates, but
   does not yet sort or reconcile out-of-order delivery. Add ordering or a

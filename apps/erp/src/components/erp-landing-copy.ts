@@ -215,6 +215,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
         { label: "Alur kerja", href: "#workflow" },
         { label: "Modul", href: "#modules" },
         { label: "Bagan Akun", href: "#accounts" },
+        { label: "Harga", href: "/pricing" },
       ],
       login: "Masuk",
       signup: "Mulai gratis",
@@ -342,6 +343,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
             { label: "Alur kerja", href: "#workflow" },
             { label: "Modul", href: "#modules" },
             { label: "Bagan Akun", href: "#accounts" },
+            { label: "Harga", href: "/pricing" },
           ],
         },
         {
@@ -377,6 +379,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
         { label: "Workflow", href: "#workflow" },
         { label: "Modules", href: "#modules" },
         { label: "Chart of accounts", href: "#accounts" },
+        { label: "Pricing", href: "/pricing" },
       ],
       login: "Sign in",
       signup: "Start free",
@@ -504,6 +507,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
             { label: "Workflow", href: "#workflow" },
             { label: "Modules", href: "#modules" },
             { label: "Chart of accounts", href: "#accounts" },
+            { label: "Pricing", href: "/pricing" },
           ],
         },
         {

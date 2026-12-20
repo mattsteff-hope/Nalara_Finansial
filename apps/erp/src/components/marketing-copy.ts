@@ -136,6 +136,7 @@ const EN: MarketingCopy = {
   nav: {
     links: [
       { label: "Products", href: "#products" },
+      { label: "Pricing", href: "/pricing" },
       { label: "Platform", href: "#solutions" },
       { label: "Standards", href: "#pillars" },
       { label: "About", href: "#about" },
@@ -336,9 +337,10 @@ const EN: MarketingCopy = {
       {
         title: "Products",
         links: [
-          { label: "Nalara ERP", href: "#erp" },
-          { label: "Nalara POS", href: "#pos" },
-          { label: "Industry modules", href: "#products" },
+      { label: "Nalara ERP", href: "#erp" },
+      { label: "Nalara POS", href: "#pos" },
+      { label: "Pricing", href: "/pricing" },
+      { label: "Industry modules", href: "#products" },
           { label: "Platform", href: "#solutions" },
         ],
       },
@@ -384,6 +386,7 @@ const ID: MarketingCopy = {
   nav: {
     links: [
       { label: "Produk", href: "#products" },
+      { label: "Harga", href: "/pricing" },
       { label: "Platform", href: "#solutions" },
       { label: "Standar", href: "#pillars" },
       { label: "Tentang", href: "#about" },
@@ -588,9 +591,10 @@ const ID: MarketingCopy = {
       {
         title: "Produk",
         links: [
-          { label: "Nalara ERP", href: "#erp" },
-          { label: "Nalara POS", href: "#pos" },
-          { label: "Modul industri", href: "#products" },
+      { label: "Nalara ERP", href: "#erp" },
+      { label: "Nalara POS", href: "#pos" },
+      { label: "Harga", href: "/pricing" },
+      { label: "Modul industri", href: "#products" },
           { label: "Platform", href: "#solutions" },
         ],
       },

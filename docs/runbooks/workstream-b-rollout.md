@@ -20,8 +20,12 @@ covered here yet.
 - **Growth fair-use guardrails:** 50 active employees, 25 projects and 3 active
   marketplace/delivery connectors. Budgets and AI remain uncapped. Legacy/founding
   access is unlimited. Feature overrides do not lift the caps.
+- **B1 monthly prices:** Starter Rp99,000 and Growth Rp249,000 per company per
+  month, excluding PPN. Monthly billing first; annual pricing is not available.
+  The 14-day no-card Growth trial is unchanged.
 - **First billing provider:** Xendit Subscriptions. Credentials have not been supplied
-  yet; the adapter, hosted checkout and signature verification are still pending.
+  yet. Callback-token verification and subscription webhook mapping are implemented;
+  Payment Session creation, hosted-checkout UX and live verification are still pending.
 
 ## Production status (18 December 2026)
 
@@ -193,11 +197,20 @@ launch.
   enforced server-side for active Payroll employees, projects and active
   marketplace/delivery connectors. Budgets and AI are uncapped; `legacy` is unlimited.
   Feature overrides do not lift the caps. The Billing & plan page shows current usage
-  against each cap.
-- **AI beta:** no AI endpoint is built yet, so no server gate has been wired for it.
-- **B3/B4/B5/B6:** no hosted checkout, plan selection at signup, paid activation,
-  public pricing page or legal/billing-operations package is present yet. The customer
-  Billing & plan screen is read-only and states that paid activation is pending.
+  against each shipped capped metric; the connector readout stays hidden while the
+  integration module is in development.
+- **In-development feature keys:** the `integrations` and `ai` entitlement keys are
+  provisioned for the B2 gates, but only the mock connector exists and no AI endpoint
+  is built. Billing & plan labels both modules **In development**, and the public
+  pricing page lists them under roadmap rather than available features.
+- **B5 pricing page (local implementation, not deployed):** `/pricing` shows the
+  founder-set prices with a bilingual comparison, FAQ, and a truthful
+  capabilities/roadmap section. It is linked from both ERP landings and from the auth
+  screens. See [`workstream-b5-pricing.md`](workstream-b5-pricing.md). Public release
+  remains blocked by B7 claims reconciliation, B3 checkout and B4 plan selection.
+- **B3/B4/B6:** no hosted checkout, plan selection at signup, paid activation or
+  legal/billing-operations package is present yet. The customer Billing & plan screen
+  is read-only and states that paid activation is pending.
 
 ## 7. Rollback and incident handling
 
@@ -217,12 +230,13 @@ launch.
 
 ## 8. Still required before public paid launch
 
-- B1 signed-off prices and final packaging decisions (the fair-use guardrails were
-  recorded on 20 December 2026).
+- B1 final packaging validation and any later price changes. The initial pricing and
+  fair-use guardrails were recorded on 20 December 2026.
 - B3 Xendit onboarding and credentials, hosted checkout, live webhook
   verification, receipts/trial reminders and end-to-end paid-path verification.
 - B4 plan choice at signup and the paid upgrade path.
-- B5 bilingual public pricing page and truthful capabilities section.
+- Deploy the B5 bilingual pricing page only after B7 claims reconciliation, B3
+  checkout and the legal/support package are ready.
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and
   SaaS PPN/receipt confirmation.
 - B7 decision on public claims not yet shipped.

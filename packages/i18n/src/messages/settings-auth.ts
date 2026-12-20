@@ -233,6 +233,8 @@ export const settingsAuth: Dict = {
   "billing.trialEnds": { en: "Trial ends {date}", id: "Uji coba berakhir {date}" },
   "billing.periodEnds": { en: "Current period ends {date}", id: "Periode saat ini berakhir {date}" },
   "billing.nextDate": { en: "Next date", id: "Tanggal berikutnya" },
+  "billing.pricePerMonth": { en: "{price} / month", id: "{price} / bulan" },
+  "billing.priceExcludingTax": { en: "Excluding PPN", id: "Belum termasuk PPN" },
   "billing.trialNote": {
     en: "New companies start with a 14-day Growth trial, no card required.",
     id: "Perusahaan baru memulai uji coba Growth 14 hari tanpa kartu kredit.",
@@ -243,6 +245,7 @@ export const settingsAuth: Dict = {
   },
   "billing.includedFeatures": { en: "Included modules", id: "Modul yang termasuk" },
   "billing.included": { en: "Included", id: "Termasuk" },
+  "billing.inDevelopment": { en: "In development", id: "Sedang dikembangkan" },
   "billing.notIncluded": { en: "Not included", id: "Tidak termasuk" },
   "billing.noSubscription": { en: "No plan is attached to this company yet.", id: "Belum ada paket yang terlampir ke perusahaan ini." },
   "billing.noSubscriptionBody": {
@@ -376,4 +379,5 @@ export const settingsAuth: Dict = {
     en: "Cleared {feature}; reason: {reason}",
     id: "Menghapus {feature}; alasan: {reason}",
   },
+  "auth.viewPricing": { en: "See plans and pricing", id: "Lihat paket dan harga" },
 };

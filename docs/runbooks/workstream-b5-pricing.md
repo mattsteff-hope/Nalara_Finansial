@@ -1,0 +1,71 @@
+# Workstream B5 pricing page (local implementation)
+
+Status: **20 December 2026 — implemented on local `main`, not deployed or published.**
+
+## Page and links
+
+- Route: `/pricing` in the ERP app, implemented by
+  `apps/erp/src/app/pricing/page.tsx`, `src/components/pricing-page.tsx` and
+  `src/components/pricing-copy.ts`.
+- Linked from:
+  - the ERP-host landing (`/erp`, also the `erp.nalarafinansial.com` root rewrite)
+    in its desktop nav, mobile nav and footer;
+  - the apex marketing landing (`/`) in its desktop nav, mobile nav and footer;
+  - the sign-in and sign-up screens through the shared `AuthShell` pricing link.
+- The page is a client component under the existing `LanguageProvider` and
+  `ThemeToggle` so Indonesian and English switch without a reload. It uses the
+  ERP System-layer tokens and typography, not the Signal-layer landing styles.
+- It is statically prerendered and does not query the database or require a session.
+
+## Founder decisions reflected
+
+- Starter: **Rp99,000** per company per month.
+- Growth: **Rp249,000** per company per month.
+- Prices exclude PPN. Monthly billing is first; annual billing is not available.
+- Every new company gets the existing **14-day Growth trial, no card**.
+- Growth fair-use guardrails: 50 active employees, 25 projects and (once available)
+  3 active marketplace/delivery connectors. Budgets are uncapped.
+
+The single source of truth for the prices is `apps/erp/src/lib/billing/plans.ts`
+(`monthlyPriceCents`, stored in Rupiah cents). Both the `/pricing` page and the
+Billing & plan screen read it. A later price change needs one code change and must
+be reflected in the public page/FAQ review.
+
+## Truthful capabilities / roadmap
+
+The page deliberately separates:
+
+- **Available now:** core ledger, invoices, bills, tax and financial reports, plus
+  Growth payroll, budgets and projects; the 14-day trial.
+- **In development:** marketplace and delivery settlement connections, the AI
+  assistant, and self-serve paid activation/plan changes. These are not presented
+  as available purchases.
+- **Separate product:** Nalara POS has its own packaging and is not included in ERP
+  pricing.
+
+The connector implementation is still the mock connector, and no AI endpoint exists.
+This is why those two modules are labelled in development on the public page even
+though their entitlement keys and B2 gates exist. The in-app Billing & plan card uses
+the same status and hides the connector fair-use readout until integrations ship.
+
+The page visibly states that paid self-serve activation is not live yet. It must not
+be changed to imply that checkout is available until B3/B4 are live.
+
+## Still gating publication
+
+- **B7 public claims reconciliation is unresolved.** The existing landings still make
+  claims about five industry modules and WhatsApp reminders. The pricing page does
+  not repeat them, but publishing the full paid offer requires the founder's B7
+  decision and then aligning the landings. Adding the pricing link does not settle B7.
+- B3 hosted checkout, B4 plan selection/paid upgrade, B6 terms/privacy/refund/support
+  address and SaaS PPN/receipt confirmation remain outstanding.
+- No production deployment or push has been performed. Production is still at
+  migration `0032`; B3 migration `0033` remains pending.
+
+## Local verification
+
+- `apps/erp/src/lib/billing/prices.test.ts` covers the price values and both display
+  locales.
+- Existing plan/entitlement tests and the full test suite still pass.
+- `next build` prerenders `/pricing` and the links appear in the built pricing,
+  login/sign-up and ERP-landing HTML.

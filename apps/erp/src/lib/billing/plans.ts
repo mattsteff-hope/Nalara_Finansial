@@ -2,9 +2,11 @@
  * Commercial plan catalogue (Workstream B2).
  *
  * The catalogue lives in reviewed application code rather than an editable
- * database table. Prices and final packaging are separate founder decisions
- * (B1); this module deliberately defines only the plan identities and which
- * modules they unlock. The Growth fair-use guardrails are in `fair-use.ts`.
+ * database table. The founder set the public monthly prices on 20 December
+ * 2026: Starter Rp99,000 and Growth Rp249,000 per company per month. Prices
+ * are in rupiah cents (Rp1 = 100 cents), exclude PPN and are monthly-only at
+ * launch; annual pricing is not defined. Legacy is not sold and has no price.
+ * The Growth fair-use guardrails are in `fair-use.ts`.
  *
  * The database (migration 0032) mirrors three of these constants:
  *   - plan codes starter / growth / legacy
@@ -27,6 +29,18 @@ export function isFeatureKey(value: string): value is FeatureKey {
   return (FEATURE_KEYS as readonly string[]).includes(value);
 }
 
+/**
+ * Entitlement keys that are not yet shipped as customer-facing capabilities.
+ * Keep them in FEATURE_KEYS so gates and overrides stay prepared, but do not
+ * advertise them as available in Billing & plan or public pricing copy.
+ * Integrations currently ship only the mock connector; no AI endpoint exists.
+ */
+const IN_DEVELOPMENT_FEATURE_KEYS: readonly FeatureKey[] = ["integrations", "ai"];
+
+export function isFeatureShipped(feature: FeatureKey): boolean {
+  return !IN_DEVELOPMENT_FEATURE_KEYS.includes(feature);
+}
+
 export const PLAN_CODES = ["starter", "growth", "legacy"] as const;
 
 export type PlanCode = (typeof PLAN_CODES)[number];
@@ -42,6 +56,8 @@ export type PlanDefinition = {
   includedFeatures: readonly FeatureKey[];
   /** `legacy` is assigned only by migration/backoffice and is never sold. */
   visibility: "public" | "internal";
+  /** Monthly list price per company in rupiah cents; null when the plan is not sold. */
+  monthlyPriceCents: number | null;
 };
 
 export const TRIAL_LENGTH_DAYS = 14;
@@ -53,18 +69,21 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDefinition> = {
     name: "Starter",
     includedFeatures: [],
     visibility: "public",
+    monthlyPriceCents: 9_900_000,
   },
   growth: {
     code: "growth",
     name: "Growth",
     includedFeatures: FEATURE_KEYS,
     visibility: "public",
+    monthlyPriceCents: 24_900_000,
   },
   legacy: {
     code: "legacy",
     name: "Legacy",
     includedFeatures: FEATURE_KEYS,
     visibility: "internal",
+    monthlyPriceCents: null,
   },
 };
 

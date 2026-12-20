@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import Link from "next/link";
 import { TrendingUp } from "lucide-react";
 import { useLanguage } from "@nalara/i18n";
 import { CompassLogo } from "@/components/compass-mark";
@@ -198,6 +199,14 @@ export function AuthShell({
             <h1 className="font-heading mt-2 text-[30px] font-bold leading-[1.15] tracking-[-0.01em]">{title}</h1>
             {subtitle && <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">{subtitle}</p>}
             <div className="auth-surface mt-8">{children}</div>
+            <p className="mt-5 text-center text-xs text-muted-foreground">
+              <Link
+                href="/pricing"
+                className="font-medium underline decoration-border underline-offset-2 transition-colors hover:text-primary"
+              >
+                {t("auth.viewPricing")}
+              </Link>
+            </p>
           </div>
         </div>
 

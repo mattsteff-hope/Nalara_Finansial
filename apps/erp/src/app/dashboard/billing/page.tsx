@@ -1,12 +1,13 @@
-import { Check, X } from "lucide-react";
+import { Check, Clock3, X } from "lucide-react";
 import { requireSession } from "@nalara/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { getServerI18n } from "@/lib/lang-server";
 import { getCompanyEntitlements } from "@/lib/billing/server";
-import { FEATURE_KEYS } from "@/lib/billing/plans";
+import { FEATURE_KEYS, isFeatureShipped } from "@/lib/billing/plans";
 import { FAIR_USE_METRICS, fairUseLimitsForPlan } from "@/lib/billing/fair-use";
 import { getFairUseUsage } from "@/lib/billing/fair-use-server";
+import { formatIdrCents } from "@/lib/billing/price-format";
 
 /**
  * Read-only commercial state (Workstream B2/B4). The billing provider and
@@ -37,10 +38,18 @@ export default async function BillingPage() {
         ? t("billing.periodEnds", { date: dateFormatter.format(entitlements.currentPeriodEnd) })
         : null;
   const statusKey = `billing.status.${entitlements.effectiveStatus}`;
+  const monthlyPriceLine =
+    entitlements.plan.monthlyPriceCents === null
+      ? null
+      : `${t("billing.pricePerMonth", {
+          price: formatIdrCents(entitlements.plan.monthlyPriceCents, lang),
+        })} · ${t("billing.priceExcludingTax")}`;
   const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
   const fairUseMetrics = fairUseLimits
     ? FAIR_USE_METRICS.filter(
-        (metric) => entitlements.plan.code === "growth" || entitlements.features.includes(metric.feature),
+        (metric) =>
+          (entitlements.plan.code === "growth" || entitlements.features.includes(metric.feature)) &&
+          isFeatureShipped(metric.feature),
       )
     : [];
   const fairUseUsage =
@@ -71,6 +80,9 @@ export default async function BillingPage() {
                   <p className="mt-1 font-heading text-lg font-semibold">
                     {t(`billing.plan.${entitlements.plan.code}`)}
                   </p>
+                  {monthlyPriceLine ? (
+                    <p className="mt-1 text-sm text-muted-foreground">{monthlyPriceLine}</p>
+                  ) : null}
                 </div>
                 <div>
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">{t("billing.statusLabel")}</p>
@@ -103,16 +115,23 @@ export default async function BillingPage() {
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {FEATURE_KEYS.map((feature) => {
                   const included = entitlements.features.includes(feature);
+                  const shipped = isFeatureShipped(feature);
                   return (
                     <li key={feature} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
-                      {included ? (
+                      {included && shipped ? (
                         <Check className="size-4 text-primary" aria-hidden />
+                      ) : included ? (
+                        <Clock3 className="size-4 text-muted-foreground" aria-hidden />
                       ) : (
                         <X className="size-4 text-muted-foreground" aria-hidden />
                       )}
                       <span className="flex-1">{t(`billing.feature.${feature}`)}</span>
                       <span className="text-xs text-muted-foreground">
-                        {included ? t("billing.included") : t("billing.notIncluded")}
+                        {included
+                          ? shipped
+                            ? t("billing.included")
+                            : t("billing.inDevelopment")
+                          : t("billing.notIncluded")}
                       </span>
                     </li>
                   );
