@@ -7,8 +7,9 @@ The provider-neutral subscription event core and its migration `0033` exist on
 local `main`, together with Xendit callback verification and payload mapping.
 The provider-neutral trial-ending reminder job and its migration `0034` are also
 implemented (see below), as is the provider-neutral checkout-session core in
-migration `0035`. A concrete Xendit Payment Session adapter, checkout UI/API,
-actual charging, receipts and cancellation operations do not exist yet.
+migration `0035`. A concrete Xendit Payment Session adapter, real hosted-checkout
+UI/API, actual charging, receipts and cancellation operations do not exist yet.
+A dev-only mock checkout UI can exercise the B4 plan-selection flow locally.
 
 ## Implemented boundary
 
@@ -114,13 +115,31 @@ the tenant.
 - The checkout reference helper is now provider-neutral at
   `apps/erp/src/lib/billing/checkout-reference.ts`; the Xendit webhook parser
   uses the same `nalara-sub-<companyId>-<plan>-<uuid>` format.
-- There is **no browser UI, server action, API route, Xendit adapter or
-  mock-provider UI yet**. The service is ready for an adapter and an upgrade
-  entry point to be added when provider credentials/implementation resume.
+- **Dev-only B4 flow:** when `BILLING_PROVIDER=mock` outside production,
+  `getConfiguredBillingCheckoutProvider()` returns the mock adapter; it is
+  always null when `NODE_ENV=production`, even if the env var is set. An
+  eligible Client Admin (non-legacy, non-active plan) sees Starter/Growth plan
+  cards on Billing & plan. `startBillingCheckoutAction` creates a checkout
+  session and redirects to `/dashboard/billing?mockCheckout=<id>`. The inline
+  test-checkout card can complete or cancel. `completeMockCheckout` synthesizes
+  a canonical `checkout.paid` event through the production ingestion service
+  with provider `mock`, then marks the session completed; cancel marks the
+  session cancelled without changing subscription state. No real money moves
+  and no real provider webhook is involved.
+- The real Xendit Payment Session adapter and production upgrade path are still
+  pending. The generic checkout contract, table and mock UI are ready to be
+  wired to an adapter when credentials resume.
 - Local integration with a fake adapter on a migrated Postgres clone verified
   creation/open persistence, price mapping (Starter Rp99,000 and Growth
   Rp249,000 in cents), plan/initiator validation and failure handling. RLS,
   zero client grants, the audit trigger and the unique indexes were checked.
+- Unit coverage for the mock adapter/guard is in
+  `src/lib/billing/providers/mock-checkout-provider.test.ts`.
+- A local Postgres integration exercise verified the dev mock flow: start a
+  Growth checkout, complete it to an active Growth subscription with one
+  completed checkout row and one canonical event, repeat completion without a
+  duplicate event, and cancel an open Starter checkout while the subscription
+  stays on its Growth trial and later completion is refused.
 
 ## Deployment and remaining work
 

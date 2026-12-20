@@ -1,23 +1,38 @@
+import { and, eq } from "drizzle-orm";
 import { Check, Clock3, X } from "lucide-react";
-import { requireSession } from "@nalara/auth";
+import { db } from "@nalara/db";
+import { billingCheckoutSessions } from "@nalara/db/schema";
+import { ROLES, requireSession } from "@nalara/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { getServerI18n } from "@/lib/lang-server";
 import { getCompanyEntitlements } from "@/lib/billing/server";
-import { FEATURE_KEYS, isFeatureShipped } from "@/lib/billing/plans";
+import { FEATURE_KEYS, PLAN_CATALOG, isFeatureShipped } from "@/lib/billing/plans";
 import { FAIR_USE_METRICS, fairUseLimitsForPlan } from "@/lib/billing/fair-use";
 import { getFairUseUsage } from "@/lib/billing/fair-use-server";
 import { formatIdrCents } from "@/lib/billing/price-format";
+import { getConfiguredBillingCheckoutProvider } from "@/lib/billing/checkout-provider-config";
+import { cancelMockCheckoutAction, completeMockCheckoutAction, startBillingCheckoutAction } from "./actions";
 
 /**
- * Read-only commercial state (Workstream B2/B4). The billing provider and
- * self-serve checkout are Workstream B3, so this screen intentionally shows
- * only the current plan/trial and entitlement state.
+ * Commercial plan state (Workstream B2/B4). When a checkout adapter is
+ * configured, eligible Client Admins can select a plan and continue to the
+ * hosted checkout. The only adapter today is a dev-only local mock; production
+ * without an adapter remains read-only.
  */
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{
+    checkout?: string | string[];
+    checkoutError?: string | string[];
+    mockCheckout?: string | string[];
+  }>;
+}) {
   const session = await requireSession();
   const { companyId } = session.user;
   const { t, lang } = await getServerI18n();
+  const query = (await searchParams) ?? {};
 
   if (!companyId) {
     return (
@@ -54,10 +69,122 @@ export default async function BillingPage() {
     : [];
   const fairUseUsage =
     fairUseLimits && fairUseMetrics.length > 0 ? await getFairUseUsage(companyId) : null;
+  const checkoutProvider = getConfiguredBillingCheckoutProvider();
+  const isClientAdmin = session.user.role === ROLES.CLIENT_ADMIN;
+  const canShowPlanPicker =
+    checkoutProvider !== null &&
+    isClientAdmin &&
+    entitlements.plan.code !== "legacy" &&
+    entitlements.effectiveStatus !== "active";
+  const checkoutPlans = (["starter", "growth"] as const).map((code) => ({
+    code,
+    name: t(`billing.plan.${code}`),
+    price: formatIdrCents(PLAN_CATALOG[code].monthlyPriceCents ?? 0, lang),
+  }));
+
+  const rawMockCheckout = typeof query.mockCheckout === "string" ? query.mockCheckout : null;
+  const mockCheckoutId = rawMockCheckout === null ? null : Number(rawMockCheckout);
+  let mockCheckout: {
+    id: number;
+    planCode: string;
+    amountCents: number;
+    status: string;
+  } | null = null;
+  if (
+    checkoutProvider?.name === "mock" &&
+    isClientAdmin &&
+    mockCheckoutId !== null &&
+    Number.isSafeInteger(mockCheckoutId) &&
+    mockCheckoutId > 0
+  ) {
+    const [row] = await db
+      .select({
+        id: billingCheckoutSessions.id,
+        planCode: billingCheckoutSessions.planCode,
+        amountCents: billingCheckoutSessions.amountCents,
+        status: billingCheckoutSessions.status,
+      })
+      .from(billingCheckoutSessions)
+      .where(
+        and(
+          eq(billingCheckoutSessions.id, mockCheckoutId),
+          eq(billingCheckoutSessions.companyId, companyId),
+          eq(billingCheckoutSessions.provider, "mock"),
+        ),
+      )
+      .limit(1);
+    mockCheckout = row ?? null;
+  }
+  const checkoutStatus = typeof query.checkout === "string" ? query.checkout : null;
+  const checkoutError = typeof query.checkoutError === "string" ? query.checkoutError : null;
+  const showCheckoutBanner = checkoutProvider !== null;
+  const checkoutErrorMessage =
+    checkoutError === null
+      ? null
+      : checkoutError === "forbidden"
+        ? t("billing.checkout.adminOnly")
+        : t("billing.checkout.error");
 
   return (
     <main className="flex flex-1 flex-col gap-6">
       <DashboardPageHeader titleKey="billing.title" descriptionKey="billing.description" />
+
+      {showCheckoutBanner && checkoutStatus === "success" ? (
+        <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm text-foreground">
+          {t("billing.checkout.success")}
+        </p>
+      ) : null}
+      {showCheckoutBanner && checkoutStatus === "cancelled" ? (
+        <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+          {t("billing.checkout.cancelled")}
+        </p>
+      ) : null}
+      {showCheckoutBanner && checkoutErrorMessage ? (
+        <p role="alert" className="rounded-lg bg-status-critical-bg p-3 text-sm text-status-critical-fg">
+          {checkoutErrorMessage}
+        </p>
+      ) : null}
+
+      {mockCheckout && mockCheckout.status === "open" ? (
+        <Card className="border-primary/40">
+          <CardHeader>
+            <CardTitle>{t("billing.checkout.mockTitle")}</CardTitle>
+            <CardDescription>
+              {t("billing.checkout.mockDescription", {
+                plan: t(`billing.plan.${mockCheckout.planCode}`),
+              })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+              <span className="text-muted-foreground">{t("billing.checkout.amount")}</span>
+              <span className="font-heading text-xl font-semibold tabular-nums">
+                {formatIdrCents(mockCheckout.amountCents, lang)}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <form action={completeMockCheckoutAction}>
+                <input type="hidden" name="checkoutId" value={mockCheckout.id} />
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                >
+                  {t("billing.checkout.simulated")}
+                </button>
+              </form>
+              <form action={cancelMockCheckoutAction}>
+                <input type="hidden" name="checkoutId" value={mockCheckout.id} />
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium transition-colors hover:bg-muted"
+                >
+                  {t("billing.checkout.cancel")}
+                </button>
+              </form>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {!entitlements.hasSubscription ? (
         <Card>
@@ -140,6 +267,44 @@ export default async function BillingPage() {
             </CardContent>
           </Card>
 
+          {canShowPlanPicker ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("billing.checkout.title")}</CardTitle>
+                <CardDescription>{t("billing.checkout.description")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {checkoutPlans.map((plan) => (
+                    <form
+                      key={plan.code}
+                      action={startBillingCheckoutAction}
+                      className="flex flex-col rounded-xl border border-border bg-background p-4"
+                    >
+                      <input type="hidden" name="planCode" value={plan.code} />
+                      <h3 className="font-heading text-lg font-semibold">{plan.name}</h3>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        {t("billing.pricePerMonth", { price: plan.price })} ·{" "}
+                        {t("billing.priceExcludingTax")}
+                      </p>
+                      <button
+                        type="submit"
+                        className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                      >
+                        {t("billing.checkout.choosePlan", { plan: plan.name })}
+                      </button>
+                    </form>
+                  ))}
+                </div>
+                {checkoutProvider?.name === "mock" ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t("billing.checkout.testMode")}
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+
           {fairUseLimits && fairUseUsage && fairUseMetrics.length > 0 ? (
             <Card>
               <CardHeader>
@@ -164,7 +329,11 @@ export default async function BillingPage() {
             </Card>
           ) : null}
 
-          <p className="text-sm text-muted-foreground">{t("billing.upgradePending")}</p>
+          {checkoutProvider === null ? (
+            <p className="text-sm text-muted-foreground">{t("billing.upgradePending")}</p>
+          ) : !isClientAdmin && entitlements.plan.code !== "legacy" && entitlements.effectiveStatus !== "active" ? (
+            <p className="text-sm text-muted-foreground">{t("billing.checkout.adminOnly")}</p>
+          ) : null}
         </>
       )}
     </main>

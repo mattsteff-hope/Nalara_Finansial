@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Verify the Workstream B3 provider-agnostic billing webhook/trial-reminder foundation.
+// Verify the Workstream B3 provider-agnostic billing webhook/trial-reminder/checkout foundation.
 //
 // Usage:
 //   DATABASE_URL=postgresql://... node tools/db/verify-billing-webhook-core.mjs
 //
-// Requires migrations 0033 and 0034 (and therefore the A2/A3 baseline, B2
+// Requires migrations 0033 through 0035 (and therefore the A2/A3 baseline, B2
 // migration 0032 and the A2 audit function). Runs fixtures in a transaction
 // and rolls them back. Checks provider-linkage columns, the reminder marker,
-// the webhook ledger, RLS/privilege lockdown, the audit trigger and the
-// provider-event idempotency constraint.
+// the webhook ledger, the checkout-attempt ledger, RLS/privilege lockdown,
+// audit triggers and the provider-event idempotency constraint.
 
 import crypto from "node:crypto";
 import postgres from "postgres";
@@ -161,6 +161,63 @@ async function run() {
       "webhook plan-code constraint exists",
       checkConstraints.some((row) => row.conname === "billing_webhook_events_plan_code_check"),
     );
+
+    const checkoutTable = await tx`
+      select c.relrowsecurity
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'billing_checkout_sessions'
+    `;
+    assert("billing checkout ledger exists", checkoutTable.length === 1);
+    assert("billing checkout ledger has RLS enabled", checkoutTable[0]?.relrowsecurity === true);
+    const checkoutGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_table_grants
+      where table_schema = 'public'
+        and table_name = 'billing_checkout_sessions'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert("anon/authenticated have no checkout ledger table grants", checkoutGrants[0].n === 0, `found ${checkoutGrants[0].n}`);
+    const checkoutSequenceGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_usage_grants
+      where object_type = 'SEQUENCE'
+        and object_schema = 'public'
+        and object_name = 'billing_checkout_sessions_id_seq'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert(
+      "anon/authenticated have no checkout ledger sequence grants",
+      checkoutSequenceGrants[0].n === 0,
+      `found ${checkoutSequenceGrants[0].n}`,
+    );
+    const checkoutTrigger = await tx`
+      select t.tgname
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and t.tgname = 'audit_row_billing_checkout_sessions'
+    `;
+    assert("billing checkout ledger audit trigger exists", checkoutTrigger.length === 1);
+    const checkoutIndexes = await tx`
+      select indexname
+      from pg_indexes
+      where schemaname = 'public'
+        and tablename = 'billing_checkout_sessions'
+        and indexname in (
+          'uq_billing_checkout_sessions_reference',
+          'uq_billing_checkout_sessions_provider_session'
+        )
+    `;
+    assert("billing checkout unique indexes exist", checkoutIndexes.length === 2);
+    const checkoutChecks = await tx`
+      select count(*)::int as n
+      from pg_constraint
+      where conrelid = 'public.billing_checkout_sessions'::regclass and contype = 'c'
+    `;
+    assert("billing checkout constraints exist", checkoutChecks[0].n >= 4, `found ${checkoutChecks[0].n}`);
 
     const [company] = await tx`
       insert into public.companies (name)

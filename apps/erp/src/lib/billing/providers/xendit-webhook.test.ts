@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { validateBillingSubscriptionEvent } from "../subscription-events";
+import { addOneMonthlyPeriod } from "../billing-period";
 import {
   createBillingCheckoutReference,
   parseBillingCheckoutReference,
 } from "../checkout-reference";
 import {
-  addOneMonthlyPeriod,
   normalizeXenditSubscriptionWebhook,
   verifyXenditCallbackToken,
   XenditWebhookError,

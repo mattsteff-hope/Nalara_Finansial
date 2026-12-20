@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { BillingSubscriptionEvent } from "../subscription-events";
 import { parseBillingCheckoutReference } from "../checkout-reference";
+import { addOneMonthlyPeriod } from "../billing-period";
 
 /**
  * Xendit Subscriptions webhook boundary (Workstream B3).
@@ -74,34 +75,6 @@ function requireDate(value: unknown, field: string): Date {
     throw new XenditWebhookError(`Xendit webhook field "${field}" is not a valid date-time.`);
   }
   return parsed;
-}
-
-/**
- * Add one calendar month in UTC, clamping to the last day of the target month.
- * Xendit schedules monthly cycles; this derives the paid-period end from the
- * cycle's `scheduled_timestamp`. The plan is monthly-only while billing is
- * first launched, so this matches the subscription schedule.
- */
-export function addOneMonthlyPeriod(start: Date): Date {
-  if (Number.isNaN(start.getTime())) throw new RangeError("start must be a valid date.");
-
-  const targetMonthIndex = start.getUTCMonth() + 1;
-  const targetYear = start.getUTCFullYear() + Math.floor(targetMonthIndex / 12);
-  const targetMonth = targetMonthIndex % 12;
-  const daysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-  const targetDay = Math.min(start.getUTCDate(), daysInTargetMonth);
-
-  return new Date(
-    Date.UTC(
-      targetYear,
-      targetMonth,
-      targetDay,
-      start.getUTCHours(),
-      start.getUTCMinutes(),
-      start.getUTCSeconds(),
-      start.getUTCMilliseconds(),
-    ),
-  );
 }
 
 function requireReference(data: JsonObject) {

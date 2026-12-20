@@ -217,9 +217,15 @@ launch.
   capabilities/roadmap section. It is linked from both ERP landings and from the auth
   screens. See [`workstream-b5-pricing.md`](workstream-b5-pricing.md). Public release
   remains blocked by B3 checkout and B4 paid upgrade.
-- **B3/B4/B6:** no hosted checkout, plan selection at signup, paid activation or
-  legal/billing-operations package is present yet. The customer Billing & plan screen
-  is read-only and states that paid activation is pending.
+- **B3/B4 dev-only mock checkout:** outside production, setting
+  `BILLING_PROVIDER=mock` lets a Client Admin pick Starter/Growth on Billing & plan
+  and complete a simulated checkout to exercise the B4 upgrade flow. It never
+  charges money and is forcibly disabled in production. It is not a substitute for
+  a real provider adapter.
+- **B3/B4/B6:** no live hosted checkout (Xendit adapter), production paid activation,
+  receipts or legal/billing-operations package is present yet. Without a configured
+  adapter the customer Billing & plan screen remains read-only and says paid
+  activation is pending.
 
 ## 7. Rollback and incident handling
 
@@ -245,8 +251,8 @@ launch.
   verification, receipts and end-to-end paid-path verification. The trial
   reminder job exists but Inngest/Resend production scheduling still needs to be
   verified.
-- B4 paid upgrade and plan selection (the founder confirmed every new company starts
-  the 14-day Growth trial).
+- B4 paid upgrade and plan selection against a real provider (the founder confirmed
+  every new company starts the 14-day Growth trial). A dev-only mock path exists.
 - Deploy the B5 bilingual pricing page and the updated, shipped-only landings only
   after B3 checkout and the legal/support package are ready.
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and

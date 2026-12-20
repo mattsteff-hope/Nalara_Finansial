@@ -256,6 +256,43 @@ export const settingsAuth: Dict = {
     en: "Paid activation is not available yet. Checkout will be enabled here when billing launches.",
     id: "Aktivasi berbayar belum tersedia. Pembayaran akan diaktifkan di sini setelah layanan penagihan diluncurkan.",
   },
+  "billing.checkout.title": { en: "Choose a plan", id: "Pilih paket" },
+  "billing.checkout.description": {
+    en: "Select the plan to activate with checkout. Monthly billing, excluding PPN.",
+    id: "Pilih paket yang akan diaktifkan lewat checkout. Penagihan bulanan, belum termasuk PPN.",
+  },
+  "billing.checkout.choosePlan": { en: "Choose {plan}", id: "Pilih {plan}" },
+  "billing.checkout.testMode": {
+    en: "Test mode: this checkout uses a local mock provider. No real charge is made.",
+    id: "Mode uji: checkout ini memakai penyedia tiruan lokal. Tidak ada tagihan nyata.",
+  },
+  "billing.checkout.mockTitle": { en: "Test checkout", id: "Checkout uji" },
+  "billing.checkout.mockDescription": {
+    en: "No real payment will be taken. Complete this simulated payment to activate {plan}.",
+    id: "Tidak ada pembayaran nyata. Selesaikan pembayaran simulasi ini untuk mengaktifkan {plan}.",
+  },
+  "billing.checkout.amount": { en: "Amount due", id: "Jumlah tagihan" },
+  "billing.checkout.simulated": {
+    en: "Complete test payment",
+    id: "Selesaikan pembayaran uji",
+  },
+  "billing.checkout.cancel": { en: "Cancel", id: "Batalkan" },
+  "billing.checkout.success": {
+    en: "Test payment complete. Your plan is now active.",
+    id: "Pembayaran uji selesai. Paket Anda sekarang aktif.",
+  },
+  "billing.checkout.cancelled": {
+    en: "Test checkout cancelled.",
+    id: "Checkout uji dibatalkan.",
+  },
+  "billing.checkout.error": {
+    en: "Checkout could not be completed. Try again.",
+    id: "Checkout tidak dapat diselesaikan. Coba lagi.",
+  },
+  "billing.checkout.adminOnly": {
+    en: "Only a Client Admin can change the plan.",
+    id: "Hanya Client Admin yang dapat mengubah paket.",
+  },
   "billing.view": { en: "Open Billing & plan", id: "Buka Tagihan & paket" },
   "billing.settings.description": {
     en: "View your plan, trial status and included modules.",
