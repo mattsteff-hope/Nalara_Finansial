@@ -8,11 +8,12 @@ covered here yet.
 > **B3 groundwork (20 December 2026):** the local journal now includes migration
 > `0033_billing_webhook_core` (provider-linkage columns on
 > `company_subscriptions` plus the `billing_webhook_events` idempotency ledger).
-> It is provider-agnostic infrastructure, is additive, and is **not** applied to
-> production. Hosted checkout, provider adapters and signature verification have
-> not been built yet. If 0033 is present in a checkout, a normal `drizzle-kit migrate`
-> run will apply it after 0032; verify it with
-> `node tools/db/verify-billing-webhook-core.mjs`.
+> It is additive and is **not** applied to production. Hosted checkout and live
+> provider verification are still pending. The Xendit callback-token verification
+> and subscription payload mapping are now implemented; see
+> [`workstream-b3-xendit.md`](workstream-b3-xendit.md). If 0033 is present in a
+> checkout, a normal `drizzle-kit migrate` run will apply it after 0032; verify it
+> with `node tools/db/verify-billing-webhook-core.mjs`.
 
 ## Commercial decisions (20 December 2026)
 
@@ -218,7 +219,7 @@ launch.
 
 - B1 signed-off prices and final packaging decisions (the fair-use guardrails were
   recorded on 20 December 2026).
-- B3 Xendit onboarding and credentials, hosted checkout, provider signature
+- B3 Xendit onboarding and credentials, hosted checkout, live webhook
   verification, receipts/trial reminders and end-to-end paid-path verification.
 - B4 plan choice at signup and the paid upgrade path.
 - B5 bilingual public pricing page and truthful capabilities section.

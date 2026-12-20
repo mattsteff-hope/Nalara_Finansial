@@ -1,0 +1,85 @@
+# Workstream B3 — Xendit Subscriptions webhook boundary
+
+Status: **20 December 2026 — partially implemented, not live-verified, not deployed.**
+
+The founder selected **Xendit Subscriptions** as the first billing provider.
+The provider-neutral subscription event core and its migration `0033` already
+exist on local `main`. This slice adds Xendit callback verification and payload
+mapping; it does not yet create Payment Sessions, charge a customer, send
+receipts or reminders, or cancel a provider subscription.
+
+## Implemented boundary
+
+Endpoint: `POST /api/billing/webhooks/xendit` in the ERP app.
+
+- Configuration: `XENDIT_CALLBACK_TOKEN` is required (see `.env.example`).
+  With it unset the route returns `503` and never touches the database.
+- Authentication: `x-callback-token` must match the configured token. The
+  comparison hashes both values and uses a constant-time compare. A missing or
+  wrong token returns `401` before the body is parsed.
+- Request limit: 256 KiB; only the SHA-256 digest of the raw body is persisted.
+- Responses: `200` for processed, duplicate or deliberately ignored callbacks;
+  `400` for malformed/rejected events; `500` for unexpected processing errors so
+  Xendit can retry. The route logs identifiers and messages, never the raw body
+  or callback token.
+- Xendit authenticates these callbacks with its dashboard callback token. This
+  is the provider's verification mechanism; it is not an HMAC signature.
+
+## Event mapping
+
+The mapping follows Xendit's [subscription webhook reference](https://docs.xendit.co/apidocs/subscription-webhook)
+and [webhook guidance](https://docs.xendit.co/docs/handling-webhooks) checked
+on 20 December 2026.
+
+| Xendit callback | Canonical Nalara event |
+| --- | --- |
+| `recurring.cycle.succeeded`, `cycle_number = 1` | `checkout.paid` — sets the purchased public plan active |
+| `recurring.cycle.succeeded`, `cycle_number > 1` | `subscription.renewed` |
+| `recurring.cycle.failed` (after Xendit's retries) | `subscription.payment_failed` → safe `past_due` |
+| `recurring.plan.inactivated` | `subscription.cancelled` |
+
+Deliberately acknowledged and ignored: `recurring.plan.activated`,
+`recurring.cycle.created`, `recurring.cycle.retrying`,
+`recurring.cycle.force_attempt_failed`, and non-subscription Xendit events such
+as `payment.succeeded`. In particular, a retry does not remove access;
+entitlement changes only after final success or final failure.
+
+Provider event IDs are deterministic because Xendit subscription callbacks do
+not carry a top-level event ID: `<event>:<cycle id>` for cycle events and
+`<event>:<plan id>` for plan inactivation. Duplicate deliveries are rejected by
+the `(provider, provider_event_id)` ledger key in migration `0033`.
+
+For a successful cycle, `periodStart` is the cycle's `scheduled_timestamp` and
+`periodEnd` is one UTC calendar month later, clamped to month end. This matches
+the monthly-only initial launch. An annual plan would need interval-aware
+period calculation before use.
+
+## Tenant reference
+
+Subscription callbacks identify the Nalara company through the Payment Session
+`reference_id` that Nalara will set when checkout creation is implemented. Use
+`createXenditSubscriptionReference(companyId, planCode)` from
+`apps/erp/src/lib/billing/providers/xendit-reference.ts`:
+
+`nalara-sub-<companyId>-<starter|growth>-<uuid>`
+
+The parser accepts only positive company IDs and the two public plans. Legacy
+is never purchasable. The company ID is not accepted from user-supplied Xendit
+metadata; callback authenticity plus the server-issued reference establishes
+the tenant.
+
+## Deployment and remaining work
+
+- **Do not deploy the route before migration `0033` is applied and verified**
+  (`tools/db/verify-billing-webhook-core.mjs`). Production is still at `0032`.
+- Xendit credentials and webhook endpoint registration are still required.
+  The callback token challenge has only been unit-tested against documented
+  payload shapes, not a live Xendit sandbox delivery.
+- Hosted checkout (Payment Session `session_type: SUBSCRIPTION`), the API
+  client/secret key, B1 price inputs, checkout-to-success UX, receipts/trial
+  reminders and cancellation operations remain to be built.
+- Xendit warns that callback ordering is not guaranteed. The current mapping
+  applies state events in arrival order and is idempotent for duplicates, but
+  does not yet sort or reconcile out-of-order delivery. Add ordering or a
+  provider reconciliation job before relying on this for live paid accounts.
+- Unit coverage: `apps/erp/src/lib/billing/providers/xendit-webhook.test.ts`.
