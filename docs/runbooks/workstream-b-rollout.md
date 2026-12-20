@@ -5,6 +5,15 @@ model, the B2 feature gates and the platform-admin subscription controls. B3 hos
 checkout, B4 paid upgrade, B5 public pricing and B6 legal/billing operations are not
 covered here yet.
 
+> **B3 groundwork (20 December 2026):** the local journal now includes migration
+> `0033_billing_webhook_core` (provider-linkage columns on
+> `company_subscriptions` plus the `billing_webhook_events` idempotency ledger).
+> It is provider-agnostic infrastructure, is additive, and is **not** applied to
+> production. Hosted checkout, provider adapters and signature verification have
+> not been built yet. If 0033 is present in a checkout, a normal `drizzle-kit migrate`
+> run will apply it after 0032; verify it with
+> `node tools/db/verify-billing-webhook-core.mjs`.
+
 ## Production status (18 December 2026)
 
 Migrations `0029`–`0032` were applied to production after a pre-migration full logical

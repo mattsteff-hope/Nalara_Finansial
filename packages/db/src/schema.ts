@@ -167,10 +167,19 @@ export const companySubscriptions = pgTable("company_subscriptions", {
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  // Billing-provider linkage (Workstream B3). These identifiers are populated
+  // only after a provider-hosted checkout/payment has been verified; legacy
+  // and trial subscriptions have no provider subscription yet.
+  billingProvider: text("billing_provider"),
+  billingProviderSubscriptionId: text("billing_provider_subscription_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   companyUnique: uniqueIndex("uq_company_subscriptions_company").on(table.companyId),
+  billingProviderSubscriptionUnique: uniqueIndex("uq_company_subscriptions_billing_provider_subscription").on(
+    table.billingProvider,
+    table.billingProviderSubscriptionId,
+  ),
   planIdx: index("idx_company_subscriptions_plan").on(table.planCode),
   statusIdx: index("idx_company_subscriptions_status").on(table.status),
   planCheck: check(
@@ -208,6 +217,42 @@ export const companyEntitlementOverrides = pgTable("company_entitlement_override
   featureCheck: check(
     "company_entitlement_overrides_feature_key_check",
     sql`${table.featureKey} IN ('payroll','budgets','projects','integrations','ai')`,
+  ),
+}));
+
+// ---------- billing provider webhook ledger (Workstream B3) ----------
+// Provider-agnostic idempotency ledger. A provider-specific adapter must verify
+// the webhook signature and map the raw provider payload to canonical event
+// fields before calling the ingestion service. Only canonical fields and a
+// SHA-256 of the raw body are stored here — never the raw provider payload.
+// The event row is inserted in the same transaction as the subscription
+// change, so duplicate deliveries are acknowledged without re-applying them.
+export const billingWebhookEvents = pgTable("billing_webhook_events", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  providerEventId: text("provider_event_id").notNull(),
+  eventType: text("event_type").notNull(),
+  providerSubscriptionId: text("provider_subscription_id"),
+  providerCheckoutSessionId: text("provider_checkout_session_id"),
+  planCode: text("plan_code"),
+  periodStart: timestamp("period_start", { withTimezone: true }),
+  periodEnd: timestamp("period_end", { withTimezone: true }),
+  payloadHash: text("payload_hash").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).notNull(),
+}, (table) => ({
+  providerEventUnique: uniqueIndex("uq_billing_webhook_events_provider_event").on(
+    table.provider,
+    table.providerEventId,
+  ),
+  companyIdx: index("idx_billing_webhook_events_company").on(table.companyId),
+  receivedIdx: index("idx_billing_webhook_events_received").on(table.receivedAt),
+  planCheck: check(
+    "billing_webhook_events_plan_code_check",
+    sql`${table.planCode} IS NULL OR ${table.planCode} IN ('starter','growth','legacy')`,
   ),
 }));
 

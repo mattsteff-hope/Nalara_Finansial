@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// Verify the Workstream B3 provider-agnostic billing webhook foundation.
+//
+// Usage:
+//   DATABASE_URL=postgresql://... node tools/db/verify-billing-webhook-core.mjs
+//
+// Requires migration 0033 (and therefore the A2/A3 baseline, B2 migration 0032
+// and the A2 audit function). Runs fixtures in a transaction and rolls them
+// back. Checks provider-linkage columns, the webhook ledger, RLS/privilege
+// lockdown, the audit trigger and the provider-event idempotency constraint.
+
+import crypto from "node:crypto";
+import postgres from "postgres";
+
+const url = process.env.DATABASE_URL;
+if (!url) {
+  console.error("DATABASE_URL is not set");
+  process.exit(2);
+}
+
+let parsed;
+try {
+  parsed = new URL(url);
+} catch {
+  console.error("DATABASE_URL is not a valid URI");
+  process.exit(2);
+}
+const isLocal = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+const sql = postgres(url, { max: 1, connect_timeout: 15, ssl: isLocal ? false : "require" });
+
+class RollbackSignal extends Error {
+  constructor() {
+    super("__rollback_billing_webhook_test__");
+  }
+}
+
+const passed = [];
+function assert(label, condition, detail = "") {
+  if (!condition) throw new Error(`${label}${detail ? ` — ${detail}` : ""}`);
+  passed.push(label);
+  console.log(`PASS ${label}`);
+}
+
+async function run() {
+  const fixtureToken = crypto.randomUUID();
+  const payloadHash = crypto.createHash("sha256").update(fixtureToken).digest("hex");
+  const before = await sql`select count(*)::int as n from public.audit_events`;
+  let rollbackSucceeded = false;
+
+  await sql.begin(async (tx) => {
+    const columns = await tx`
+      select column_name
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'company_subscriptions'
+        and column_name in ('billing_provider', 'billing_provider_subscription_id')
+      order by column_name
+    `;
+    assert(
+      "company_subscriptions has provider-linkage columns",
+      columns.map((row) => row.column_name).join(",") === "billing_provider,billing_provider_subscription_id",
+      columns.map((row) => row.column_name).join(", "),
+    );
+
+    const subIndex = await tx`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'public'
+        and indexname = 'uq_company_subscriptions_billing_provider_subscription'
+    `;
+    assert(
+      "provider subscription unique index exists",
+      subIndex.length === 1 &&
+        /unique/i.test(subIndex[0].indexdef) &&
+        /billing_provider/.test(subIndex[0].indexdef) &&
+        /billing_provider_subscription_id/.test(subIndex[0].indexdef),
+      subIndex[0]?.indexdef ?? "missing",
+    );
+
+    const tableRows = await tx`
+      select c.relname, c.relrowsecurity
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'billing_webhook_events'
+    `;
+    assert("billing webhook ledger exists", tableRows.length === 1);
+    assert("billing webhook ledger has RLS enabled", tableRows[0]?.relrowsecurity === true);
+
+    const tableGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_table_grants
+      where table_schema = 'public'
+        and table_name = 'billing_webhook_events'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert("anon/authenticated have no webhook ledger table grants", tableGrants[0].n === 0, `found ${tableGrants[0].n}`);
+
+    const sequenceGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_usage_grants
+      where object_type = 'SEQUENCE'
+        and object_schema = 'public'
+        and object_name = 'billing_webhook_events_id_seq'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert(
+      "anon/authenticated have no webhook ledger sequence grants",
+      sequenceGrants[0].n === 0,
+      `found ${sequenceGrants[0].n}`,
+    );
+
+    const triggerRows = await tx`
+      select t.tgname
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and t.tgname = 'audit_row_billing_webhook_events'
+    `;
+    assert("billing webhook ledger audit trigger exists", triggerRows.length === 1);
+
+    const eventIndex = await tx`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'public'
+        and tablename = 'billing_webhook_events'
+        and indexname = 'uq_billing_webhook_events_provider_event'
+    `;
+    assert(
+      "provider event idempotency index exists",
+      eventIndex.length === 1 &&
+        /unique/i.test(eventIndex[0].indexdef) &&
+        /provider/.test(eventIndex[0].indexdef) &&
+        /provider_event_id/.test(eventIndex[0].indexdef),
+      eventIndex[0]?.indexdef ?? "missing",
+    );
+
+    const checkConstraints = await tx`
+      select conname
+      from pg_constraint
+      where conrelid = 'public.billing_webhook_events'::regclass and contype = 'c'
+    `;
+    assert(
+      "webhook plan-code constraint exists",
+      checkConstraints.some((row) => row.conname === "billing_webhook_events_plan_code_check"),
+    );
+
+    const [company] = await tx`
+      insert into public.companies (name)
+      values (${`__billing_webhook_test__${fixtureToken}`})
+      returning id
+    `;
+    const [event] = await tx`
+      insert into public.billing_webhook_events
+        (company_id, provider, provider_event_id, event_type, provider_subscription_id, plan_code,
+         period_start, period_end, payload_hash, processed_at)
+      values
+        (${company.id}, 'xendit', ${`evt_${fixtureToken}`}, 'checkout.paid', 'sub_verifier', 'growth',
+         now() - interval '1 hour', now() + interval '29 days', ${payloadHash}, now())
+      returning id
+    `;
+    assert("webhook event insert succeeds", Boolean(event?.id));
+    const stored = await tx`
+      select company_id, provider, provider_event_id, event_type, payload_hash
+      from public.billing_webhook_events
+      where id = ${event.id}
+    `;
+    assert(
+      "webhook event persists canonical fields",
+      stored[0]?.company_id === company.id &&
+        stored[0]?.provider === "xendit" &&
+        stored[0]?.event_type === "checkout.paid" &&
+        stored[0]?.payload_hash === payloadHash,
+    );
+    const auditRows = await tx`
+      select operation
+      from public.audit_events
+      where table_name = 'billing_webhook_events' and company_id = ${company.id}
+    `;
+    assert(
+      "webhook event insert is audited with company context",
+      auditRows.some((row) => row.operation === "INSERT"),
+    );
+
+    throw new RollbackSignal();
+  }).catch((error) => {
+    if (error instanceof RollbackSignal) rollbackSucceeded = true;
+    else throw error;
+  });
+
+  assert("fixture transaction rolled back cleanly", rollbackSucceeded);
+  const after = await sql`select count(*)::int as n from public.audit_events`;
+  assert("rollback left no audit events behind", before[0].n === after[0].n, `${before[0].n} -> ${after[0].n}`);
+
+  // Prove that two deliveries with the same (provider, provider_event_id) are
+  // rejected by the database (the application also short-circuits duplicates).
+  let duplicateRejected = false;
+  try {
+    await sql.begin(async (tx) => {
+      const [company] = await tx`
+        insert into public.companies (name)
+        values (${`__billing_webhook_dupe__${fixtureToken}`})
+        returning id
+      `;
+      const providerEventId = `evt_dupe_${fixtureToken}`;
+      await tx`
+        insert into public.billing_webhook_events
+          (company_id, provider, provider_event_id, event_type, provider_subscription_id, payload_hash, processed_at)
+        values
+          (${company.id}, 'xendit', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
+      `;
+      await tx`
+        insert into public.billing_webhook_events
+          (company_id, provider, provider_event_id, event_type, provider_subscription_id, payload_hash, processed_at)
+        values
+          (${company.id}, 'xendit', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
+      `;
+      throw new Error("duplicate provider event id was accepted");
+    });
+  } catch (error) {
+    if (error?.code === "23505") duplicateRejected = true;
+    else throw error;
+  }
+  assert("duplicate (provider, provider_event_id) is rejected", duplicateRejected);
+
+  console.log(`\nBilling webhook core database check: ${passed.length} checks passed.`);
+}
+
+let exitCode = 0;
+try {
+  await run();
+} catch (error) {
+  console.error(`FAIL: ${error.code ?? "none"} ${error.message}`);
+  exitCode = 1;
+} finally {
+  try {
+    await sql.end({ timeout: 2 });
+  } catch {}
+}
+process.exit(exitCode);
