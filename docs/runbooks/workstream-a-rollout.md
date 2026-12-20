@@ -7,8 +7,9 @@ migration) is the prerequisite immediately before `0031`.
 
 > **Newer migrations:** the Drizzle journal now contains Workstream B migrations
 > after `0031` (currently including `0032_billing_entitlements` and
-> `0033_billing_webhook_core` and `0034_billing_trial_reminders`). A normal
-> `drizzle-kit migrate` run on the latest checkout will apply them too. Follow
+> `0033_billing_webhook_core`, `0034_billing_trial_reminders` and
+> `0035_billing_checkout_sessions`). A normal `drizzle-kit migrate` run on the
+> latest checkout will apply them too. Follow
 > [`workstream-b-rollout.md`](workstream-b-rollout.md) for B2 and any later B
 > migration runbooks for their dependencies, apply order and checks; the A
 > post-deploy checks below do not cover Workstream B. Do not deploy B application

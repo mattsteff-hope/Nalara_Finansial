@@ -259,6 +259,48 @@ export const billingWebhookEvents = pgTable("billing_webhook_events", {
   ),
 }));
 
+// Durable hosted-checkout attempts (Workstream B3/B4). Provider-neutral:
+// adapters receive a pending row through the checkout service, create a
+// provider session and return its ID/URL; the row then becomes open until a
+// verified webhook event resolves the subscription. Amounts use the app's
+// rupiah-cents convention. Only public plans can be purchased.
+export const billingCheckoutSessions = pgTable("billing_checkout_sessions", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  planCode: text("plan_code").notNull(),
+  provider: text("provider").notNull(),
+  reference: text("reference").notNull(),
+  providerSessionId: text("provider_session_id"),
+  checkoutUrl: text("checkout_url"),
+  status: text("status").notNull().default("pending"),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  currency: text("currency").notNull().default("IDR"),
+  createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  referenceUnique: uniqueIndex("uq_billing_checkout_sessions_reference").on(table.reference),
+  providerSessionUnique: uniqueIndex("uq_billing_checkout_sessions_provider_session").on(
+    table.provider,
+    table.providerSessionId,
+  ),
+  companyStatusIdx: index("idx_billing_checkout_sessions_company_status").on(table.companyId, table.status),
+  planCheck: check(
+    "billing_checkout_sessions_plan_code_check",
+    sql`${table.planCode} IN ('starter','growth')`,
+  ),
+  statusCheck: check(
+    "billing_checkout_sessions_status_check",
+    sql`${table.status} IN ('pending','open','completed','cancelled','expired','failed')`,
+  ),
+  amountCheck: check("billing_checkout_sessions_amount_check", sql`${table.amountCents} > 0`),
+  currencyCheck: check("billing_checkout_sessions_currency_check", sql`${table.currency} = 'IDR'`),
+}));
+
 // ---------- NextAuth.js (Auth.js) adapter tables ----------
 // Standard Drizzle adapter shape (@auth/drizzle-adapter) for Postgres,
 // wired to the Supabase-hosted database. This is NextAuth talking to our

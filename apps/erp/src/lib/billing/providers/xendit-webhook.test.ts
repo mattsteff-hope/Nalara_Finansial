@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { validateBillingSubscriptionEvent } from "../subscription-events";
 import {
-  createXenditSubscriptionReference,
-  parseXenditSubscriptionReference,
-} from "./xendit-reference";
+  createBillingCheckoutReference,
+  parseBillingCheckoutReference,
+} from "../checkout-reference";
 import {
   addOneMonthlyPeriod,
   normalizeXenditSubscriptionWebhook,
@@ -56,23 +56,23 @@ describe("Xendit callback token verification", () => {
 
 describe("Xendit subscription references", () => {
   it("round-trips a company and public plan through a unique reference", () => {
-    const first = createXenditSubscriptionReference(42, "growth");
-    const second = createXenditSubscriptionReference(42, "growth");
+    const first = createBillingCheckoutReference(42, "growth");
+    const second = createBillingCheckoutReference(42, "growth");
     expect(first).toMatch(/^nalara-sub-42-growth-/);
     expect(first).not.toBe(second);
-    expect(parseXenditSubscriptionReference(first)).toMatchObject({ companyId: 42, planCode: "growth" });
-    expect(parseXenditSubscriptionReference(createXenditSubscriptionReference(42, "starter"))).toMatchObject({
+    expect(parseBillingCheckoutReference(first)).toMatchObject({ companyId: 42, planCode: "growth" });
+    expect(parseBillingCheckoutReference(createBillingCheckoutReference(42, "starter"))).toMatchObject({
       companyId: 42,
       planCode: "starter",
     });
   });
 
   it("rejects non-public plans and malformed or foreign references", () => {
-    expect(() => createXenditSubscriptionReference(42, "legacy")).toThrow(/public plan/i);
-    expect(parseXenditSubscriptionReference("nalara-sub-42-legacy-11111111-1111-4111-8111-111111111111")).toBeNull();
-    expect(parseXenditSubscriptionReference("someone-elses-reference")).toBeNull();
-    expect(parseXenditSubscriptionReference(REFERENCE.replace("growth", "starter"))).not.toBeNull();
-    expect(parseXenditSubscriptionReference(REFERENCE.replace("nalara-sub", "nalara-other"))).toBeNull();
+    expect(() => createBillingCheckoutReference(42, "legacy")).toThrow(/public plan/i);
+    expect(parseBillingCheckoutReference("nalara-sub-42-legacy-11111111-1111-4111-8111-111111111111")).toBeNull();
+    expect(parseBillingCheckoutReference("someone-elses-reference")).toBeNull();
+    expect(parseBillingCheckoutReference(REFERENCE.replace("growth", "starter"))).not.toBeNull();
+    expect(parseBillingCheckoutReference(REFERENCE.replace("nalara-sub", "nalara-other"))).toBeNull();
   });
 });
 

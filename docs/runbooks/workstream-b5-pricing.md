@@ -60,7 +60,7 @@ be changed to imply that checkout is available until B3/B4 are live.
 - B3 hosted checkout, B4 plan selection/paid upgrade, B6 terms/privacy/refund/support
   address and SaaS PPN/receipt confirmation remain outstanding.
 - No production deployment or push has been performed. Production is still at
-  migration `0032`; B3 migrations `0033` and `0034` remain pending.
+  migration `0032`; pending B3 migrations start at `0033`.
 
 ## Local verification
 

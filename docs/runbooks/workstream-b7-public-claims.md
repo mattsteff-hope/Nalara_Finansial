@@ -73,7 +73,7 @@ connector fair-use readout until integrations ship.
 
 ## Remaining before public launch
 
-Production is still at migration `0032`; migrations `0033` and `0034` remain pending and no
+Production is still at migration `0032`; in-progress B3 migrations start at `0033` and no
 push/deploy has been performed. B3 hosted checkout/live Xendit verification, B4 paid
 upgrade and B6 legal/support/tax-invoice readiness remain outstanding. B7 is no
 longer a blocker; future shipped capabilities must be added to the landings only

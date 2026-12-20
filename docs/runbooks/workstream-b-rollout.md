@@ -7,13 +7,15 @@ covered here yet.
 
 > **B3 groundwork (20 December 2026):** the local journal now includes
 > `0033_billing_webhook_core` (provider-linkage columns plus the webhook
-> idempotency ledger) and `0034_billing_trial_reminders` (nullable one-time
-> trial-reminder marker). Neither is applied to production; production remains
-> at `0032`. Hosted checkout and live provider verification are still pending.
-> Xendit callback-token verification, subscription payload mapping and the
-> provider-neutral daily trial reminder job are implemented; see
+> idempotency ledger), `0034_billing_trial_reminders` (nullable one-time
+> trial-reminder marker) and `0035_billing_checkout_sessions` (provider-neutral
+> hosted-checkout attempt ledger). None is applied to production; production remains
+> at `0032`. Hosted checkout creation/UI and live provider verification are still
+> pending. Xendit callback-token verification, subscription payload mapping, the
+> provider-neutral daily trial reminder job and the provider-neutral checkout
+> session service are implemented; see
 > [`workstream-b3-xendit.md`](workstream-b3-xendit.md). A normal
-> `drizzle-kit migrate` on this checkout applies 0033 then 0034 after 0032;
+> `drizzle-kit migrate` on this checkout applies 0033 through 0035 after 0032;
 > verify with `node tools/db/verify-billing-webhook-core.mjs`.
 
 ## Commercial decisions (20 December 2026)

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { BillingSubscriptionEvent } from "../subscription-events";
-import { parseXenditSubscriptionReference } from "./xendit-reference";
+import { parseBillingCheckoutReference } from "../checkout-reference";
 
 /**
  * Xendit Subscriptions webhook boundary (Workstream B3).
@@ -106,7 +106,7 @@ export function addOneMonthlyPeriod(start: Date): Date {
 
 function requireReference(data: JsonObject) {
   const referenceId = requireText(data.reference_id, "data.reference_id");
-  const reference = parseXenditSubscriptionReference(referenceId);
+  const reference = parseBillingCheckoutReference(referenceId);
   if (!reference) {
     throw new XenditWebhookError("Xendit subscription reference_id is not a recognised Nalara checkout reference.");
   }

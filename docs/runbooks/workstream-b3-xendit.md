@@ -6,8 +6,9 @@ The founder selected **Xendit Subscriptions** as the first billing provider.
 The provider-neutral subscription event core and its migration `0033` exist on
 local `main`, together with Xendit callback verification and payload mapping.
 The provider-neutral trial-ending reminder job and its migration `0034` are also
-implemented (see below). Hosted Payment Session creation, charging a customer,
-receipts and cancellation operations do not exist yet.
+implemented (see below), as is the provider-neutral checkout-session core in
+migration `0035`. A concrete Xendit Payment Session adapter, checkout UI/API,
+actual charging, receipts and cancellation operations do not exist yet.
 
 ## Implemented boundary
 
@@ -59,8 +60,8 @@ period calculation before use.
 
 Subscription callbacks identify the Nalara company through the Payment Session
 `reference_id` that Nalara will set when checkout creation is implemented. Use
-`createXenditSubscriptionReference(companyId, planCode)` from
-`apps/erp/src/lib/billing/providers/xendit-reference.ts`:
+`createBillingCheckoutReference(companyId, planCode)` from
+`apps/erp/src/lib/billing/checkout-reference.ts`:
 
 `nalara-sub-<companyId>-<starter|growth>-<uuid>`
 
@@ -95,9 +96,35 @@ the tenant.
   store a recipient locale. The template helper supports English for a future
   locale-aware sender.
 
+## Checkout-session core — provider-neutral (migration 0035)
+
+- Migration `0035_billing_checkout_sessions` adds a tenant-scoped checkout
+  attempt table with reference uniqueness, provider-session uniqueness, amount
+  and status checks, RLS/privilege lockdown and an audit trigger. Legacy is
+  rejected by the plan-code check; only `starter` and `growth` are purchasable
+  public plans.
+- `apps/erp/src/lib/billing/checkout-provider.ts` defines the neutral
+  `BillingCheckoutProvider` contract (`createHostedCheckout`) plus the pure
+  price mapping. `apps/erp/src/lib/billing/checkout.ts` implements
+  `startBillingCheckout`: validate the public plan, company and initiating user,
+  insert a pending row with a server-issued reference, call the injected
+  adapter, then store the provider session ID, hosted URL and expiry as `open`.
+  Provider failures mark the attempt `failed`. This service never grants
+  entitlement; only verified webhook ingestion does.
+- The checkout reference helper is now provider-neutral at
+  `apps/erp/src/lib/billing/checkout-reference.ts`; the Xendit webhook parser
+  uses the same `nalara-sub-<companyId>-<plan>-<uuid>` format.
+- There is **no browser UI, server action, API route, Xendit adapter or
+  mock-provider UI yet**. The service is ready for an adapter and an upgrade
+  entry point to be added when provider credentials/implementation resume.
+- Local integration with a fake adapter on a migrated Postgres clone verified
+  creation/open persistence, price mapping (Starter Rp99,000 and Growth
+  Rp249,000 in cents), plan/initiator validation and failure handling. RLS,
+  zero client grants, the audit trigger and the unique indexes were checked.
+
 ## Deployment and remaining work
 
-- **Do not deploy the B3 route/job before migrations `0033` and `0034` are
+- **Do not deploy the B3 route/job before migrations `0033` through `0035` are
   applied and verified** (`tools/db/verify-billing-webhook-core.mjs`).
   Production is still at `0032`.
 - Xendit credentials and webhook endpoint registration are still required.
@@ -113,4 +140,5 @@ the tenant.
   does not yet sort or reconcile out-of-order delivery. Add ordering or a
   provider reconciliation job before relying on this for live paid accounts.
 - Unit coverage: `apps/erp/src/lib/billing/providers/xendit-webhook.test.ts` and
-  `apps/erp/src/lib/billing/trial-reminder-schedule.test.ts`.
+  `apps/erp/src/lib/billing/trial-reminder-schedule.test.ts`; checkout price
+  mapping is covered by `apps/erp/src/lib/billing/checkout-provider.test.ts`.
