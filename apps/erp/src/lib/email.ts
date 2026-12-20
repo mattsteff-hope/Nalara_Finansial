@@ -260,3 +260,73 @@ export async function sendDocumentPdfEmail(params: {
     throw new Error(`Failed to send ${labelLower} email: ${error.message}`);
   }
 }
+
+function formatTrialEndInJakarta(date: Date, lang: EmailLang): string {
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Trial-ending email requires a valid trial end date.");
+  }
+  const formatter = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  });
+  return `${formatter.format(date)} WIB`;
+}
+
+/**
+ * One-time reminder before a Growth trial ends. It states what happens to
+ * Growth modules and links to Billing & plan. It deliberately does not imply
+ * that paid activation is live; the billing screen owns that availability.
+ */
+export async function sendTrialEndingSoonEmail(params: {
+  to: string;
+  companyName: string;
+  trialEndsAt: Date;
+  billingUrl: string;
+  lang?: EmailLang;
+}) {
+  const resend = getResendClient();
+  const lang = params.lang ?? "id";
+  const company = escapeHtml(params.companyName);
+  const endLabel = escapeHtml(formatTrialEndInJakarta(params.trialEndsAt, lang));
+
+  const subject =
+    lang === "id"
+      ? `Uji coba Growth Nalara untuk ${params.companyName} akan berakhir`
+      : `Your Nalara Growth trial for ${params.companyName} ends soon`;
+  const heading = lang === "id" ? "Uji coba Growth Anda akan berakhir" : "Your Growth trial ends soon";
+  const greeting = lang === "id" ? "Bapak/Ibu," : "Hello,";
+  const buttonLabel = lang === "id" ? "Lihat Tagihan & paket" : "Open Billing & plan";
+  const footerText =
+    lang === "id"
+      ? "Anda menerima email ini karena perusahaan Anda sedang menjalani uji coba Growth di Nalara Finansial."
+      : "You are receiving this email because your company is on a Growth trial at Nalara Finansial.";
+
+  const body =
+    lang === "id"
+      ? `<p style="margin:0 0 14px 0;">${greeting}</p>
+         <p style="margin:0;">Uji coba Growth untuk <strong>${company}</strong> berakhir pada <strong>${endLabel}</strong>. Setelah tanggal tersebut, modul Growth seperti Penggajian, Anggaran, dan Proyek tidak lagi tersedia.</p>
+         <p style="margin:14px 0 0 0;">Fitur akuntansi inti tetap dapat Anda gunakan.</p>
+         <p style="margin:0;">Buka Tagihan &amp; paket untuk meninjau status paket dan informasi penagihan yang tersedia.</p>
+         ${actionButton(params.billingUrl, buttonLabel)}`
+      : `<p style="margin:0 0 14px 0;">${greeting}</p>
+         <p style="margin:0;">The Growth trial for <strong>${company}</strong> ends on <strong>${endLabel}</strong>. After that date, Growth modules such as Payroll, Budgets and Projects will no longer be available.</p>
+         <p style="margin:14px 0 0 0;">Core accounting features remain available.</p>
+         <p style="margin:0;">Open Billing &amp; plan to review your plan status and available billing information.</p>
+         ${actionButton(params.billingUrl, buttonLabel)}`;
+
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to: params.to,
+    subject,
+    html: emailShell({ preheader: subject, heading, bodyHtml: body, footerText, lang }),
+    text:
+      lang === "id"
+        ? `${greeting}\n\nUji coba Growth untuk ${params.companyName} berakhir pada ${formatTrialEndInJakarta(params.trialEndsAt, lang)}. Setelah tanggal tersebut, modul Growth seperti Penggajian, Anggaran, dan Proyek tidak lagi tersedia.\n\nFitur akuntansi inti tetap dapat Anda gunakan. Buka Tagihan & paket untuk meninjau status paket dan informasi penagihan yang tersedia:\n\n${params.billingUrl}`
+        : `${greeting}\n\nThe Growth trial for ${params.companyName} ends on ${formatTrialEndInJakarta(params.trialEndsAt, lang)}. After that date, Growth modules such as Payroll, Budgets and Projects will no longer be available.\n\nCore accounting features remain available. Open Billing & plan to review your plan status and available billing information:\n\n${params.billingUrl}`,
+  });
+
+  if (error) {
+    throw new Error(`Failed to send trial-ending email: ${error.message}`);
+  }
+}

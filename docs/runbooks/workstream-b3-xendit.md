@@ -3,10 +3,11 @@
 Status: **20 December 2026 — partially implemented, not live-verified, not deployed.**
 
 The founder selected **Xendit Subscriptions** as the first billing provider.
-The provider-neutral subscription event core and its migration `0033` already
-exist on local `main`. This slice adds Xendit callback verification and payload
-mapping; it does not yet create Payment Sessions, charge a customer, send
-receipts or reminders, or cancel a provider subscription.
+The provider-neutral subscription event core and its migration `0033` exist on
+local `main`, together with Xendit callback verification and payload mapping.
+The provider-neutral trial-ending reminder job and its migration `0034` are also
+implemented (see below). Hosted Payment Session creation, charging a customer,
+receipts and cancellation operations do not exist yet.
 
 ## Implemented boundary
 
@@ -68,20 +69,48 @@ is never purchasable. The company ID is not accepted from user-supplied Xendit
 metadata; callback authenticity plus the server-issued reference establishes
 the tenant.
 
+## Trial-ending reminders — provider-neutral (migration 0034)
+
+- Migration `0034_billing_trial_reminders` adds the nullable
+  `company_subscriptions.trial_reminder_sent_at` marker.
+- The Inngest job `billing-trial-ending-reminder`
+  (`apps/erp/src/inngest/billing-reminders.ts`, registered on `/api/inngest`)
+  runs daily at 01:00 UTC / 08:00 WIB.
+- For a `growth` + `trialing` subscription whose trial ends within the next
+  three days, the runner sends one reminder to every Client Admin through
+  `sendTrialEndingSoonEmail` (Resend). It states the trial end in WIB, which
+  modules stop (Payroll, Budgets, Projects), that core accounting remains, and
+  links to `/dashboard/billing`. It does not claim paid activation is live.
+- The marker is claimed before sending, preventing duplicate sends from a
+  repeated or concurrent run. If every email for a company fails, the claim is
+  released for the next daily run. A missing `RESEND_API_KEY` makes the runner
+  a no-op without claiming any row.
+- Requirements: migration `0034` applied; Inngest production configured
+  (`INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`); `RESEND_API_KEY`, `EMAIL_FROM`
+  and `NEXT_PUBLIC_APP_URL` present. No live Inngest/Resend scheduling test has
+  been performed yet. A local Postgres integration test with a mocked sender
+  verified recipient selection, one-time claiming, skipping non-admins and
+  no-admin trials.
+- Email language defaults to Indonesian because the app does not currently
+  store a recipient locale. The template helper supports English for a future
+  locale-aware sender.
+
 ## Deployment and remaining work
 
-- **Do not deploy the route before migration `0033` is applied and verified**
-  (`tools/db/verify-billing-webhook-core.mjs`). Production is still at `0032`.
+- **Do not deploy the B3 route/job before migrations `0033` and `0034` are
+  applied and verified** (`tools/db/verify-billing-webhook-core.mjs`).
+  Production is still at `0032`.
 - Xendit credentials and webhook endpoint registration are still required.
   The callback token challenge has only been unit-tested against documented
   payload shapes, not a live Xendit sandbox delivery.
 - Hosted checkout (Payment Session `session_type: SUBSCRIPTION`), the API
-  client/secret key, checkout-to-success UX, receipts/trial reminders and
-  cancellation operations remain to be built. The B1 prices are now recorded in
+  client/secret key, checkout-to-success UX, receipts and cancellation
+  operations remain to be built. The B1 prices are now recorded in
   `apps/erp/src/lib/billing/plans.ts` (Starter Rp99,000 and Growth Rp249,000
   per company per month, excluding PPN); checkout amount wiring is still to do.
 - Xendit warns that callback ordering is not guaranteed. The current mapping
   applies state events in arrival order and is idempotent for duplicates, but
   does not yet sort or reconcile out-of-order delivery. Add ordering or a
   provider reconciliation job before relying on this for live paid accounts.
-- Unit coverage: `apps/erp/src/lib/billing/providers/xendit-webhook.test.ts`.
+- Unit coverage: `apps/erp/src/lib/billing/providers/xendit-webhook.test.ts` and
+  `apps/erp/src/lib/billing/trial-reminder-schedule.test.ts`.

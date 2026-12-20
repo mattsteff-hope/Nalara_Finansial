@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Verify the Workstream B3 provider-agnostic billing webhook foundation.
+// Verify the Workstream B3 provider-agnostic billing webhook/trial-reminder foundation.
 //
 // Usage:
 //   DATABASE_URL=postgresql://... node tools/db/verify-billing-webhook-core.mjs
 //
-// Requires migration 0033 (and therefore the A2/A3 baseline, B2 migration 0032
-// and the A2 audit function). Runs fixtures in a transaction and rolls them
-// back. Checks provider-linkage columns, the webhook ledger, RLS/privilege
-// lockdown, the audit trigger and the provider-event idempotency constraint.
+// Requires migrations 0033 and 0034 (and therefore the A2/A3 baseline, B2
+// migration 0032 and the A2 audit function). Runs fixtures in a transaction
+// and rolls them back. Checks provider-linkage columns, the reminder marker,
+// the webhook ledger, RLS/privilege lockdown, the audit trigger and the
+// provider-event idempotency constraint.
 
 import crypto from "node:crypto";
 import postgres from "postgres";
@@ -60,6 +61,21 @@ async function run() {
       "company_subscriptions has provider-linkage columns",
       columns.map((row) => row.column_name).join(",") === "billing_provider,billing_provider_subscription_id",
       columns.map((row) => row.column_name).join(", "),
+    );
+
+    const reminderColumn = await tx`
+      select data_type, is_nullable
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'company_subscriptions'
+        and column_name = 'trial_reminder_sent_at'
+    `;
+    assert(
+      "trial reminder marker column exists",
+      reminderColumn.length === 1 &&
+        reminderColumn[0].data_type === "timestamp with time zone" &&
+        reminderColumn[0].is_nullable === "YES",
+      reminderColumn[0]?.data_type ?? "missing",
     );
 
     const subIndex = await tx`

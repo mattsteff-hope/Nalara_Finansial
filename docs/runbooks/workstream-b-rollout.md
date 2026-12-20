@@ -5,15 +5,16 @@ model, the B2 feature gates and the platform-admin subscription controls. B3 hos
 checkout, B4 paid upgrade, B5 public pricing and B6 legal/billing operations are not
 covered here yet.
 
-> **B3 groundwork (20 December 2026):** the local journal now includes migration
-> `0033_billing_webhook_core` (provider-linkage columns on
-> `company_subscriptions` plus the `billing_webhook_events` idempotency ledger).
-> It is additive and is **not** applied to production. Hosted checkout and live
-> provider verification are still pending. The Xendit callback-token verification
-> and subscription payload mapping are now implemented; see
-> [`workstream-b3-xendit.md`](workstream-b3-xendit.md). If 0033 is present in a
-> checkout, a normal `drizzle-kit migrate` run will apply it after 0032; verify it
-> with `node tools/db/verify-billing-webhook-core.mjs`.
+> **B3 groundwork (20 December 2026):** the local journal now includes
+> `0033_billing_webhook_core` (provider-linkage columns plus the webhook
+> idempotency ledger) and `0034_billing_trial_reminders` (nullable one-time
+> trial-reminder marker). Neither is applied to production; production remains
+> at `0032`. Hosted checkout and live provider verification are still pending.
+> Xendit callback-token verification, subscription payload mapping and the
+> provider-neutral daily trial reminder job are implemented; see
+> [`workstream-b3-xendit.md`](workstream-b3-xendit.md). A normal
+> `drizzle-kit migrate` on this checkout applies 0033 then 0034 after 0032;
+> verify with `node tools/db/verify-billing-webhook-core.mjs`.
 
 ## Commercial decisions (20 December 2026)
 
@@ -239,7 +240,9 @@ launch.
 - B1 final packaging validation and any later price changes. The initial pricing and
   fair-use guardrails were recorded on 20 December 2026.
 - B3 Xendit onboarding and credentials, hosted checkout, live webhook
-  verification, receipts/trial reminders and end-to-end paid-path verification.
+  verification, receipts and end-to-end paid-path verification. The trial
+  reminder job exists but Inngest/Resend production scheduling still needs to be
+  verified.
 - B4 paid upgrade and plan selection (the founder confirmed every new company starts
   the 14-day Growth trial).
 - Deploy the B5 bilingual pricing page and the updated, shipped-only landings only

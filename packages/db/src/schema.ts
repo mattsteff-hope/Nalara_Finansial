@@ -160,10 +160,13 @@ export const companySubscriptions = pgTable("company_subscriptions", {
     .notNull()
     .references(() => companies.id, { onDelete: "cascade" }),
   planCode: text("plan_code").notNull(),
-  status: text("status").notNull(),
-  trialStartedAt: timestamp("trial_started_at", { withTimezone: true }),
-  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
-  currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
+    status: text("status").notNull(),
+    trialStartedAt: timestamp("trial_started_at", { withTimezone: true }),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    // One-time trial-ending reminder marker used by the provider-neutral
+    // billing reminder job (migration 0034). NULL until claimed for delivery.
+    trialReminderSentAt: timestamp("trial_reminder_sent_at", { withTimezone: true }),
+    currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
