@@ -2,9 +2,9 @@
  * Commercial plan catalogue (Workstream B2).
  *
  * The catalogue lives in reviewed application code rather than an editable
- * database table. Prices, fair-use limits and final packaging are separate
- * founder decisions (B1); this module deliberately defines only the plan
- * identities and which modules they unlock.
+ * database table. Prices and final packaging are separate founder decisions
+ * (B1); this module deliberately defines only the plan identities and which
+ * modules they unlock. The Growth fair-use guardrails are in `fair-use.ts`.
  *
  * The database (migration 0032) mirrors three of these constants:
  *   - plan codes starter / growth / legacy

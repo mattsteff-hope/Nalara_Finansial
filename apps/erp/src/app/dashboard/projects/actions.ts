@@ -7,7 +7,10 @@ import { projects } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { getServerI18n } from "@/lib/lang-server";
-import { companyHasFeature } from "@/lib/billing/server";
+import { getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { fairUseLimitsForPlan, hasReachedFairUseLimit } from "@/lib/billing/fair-use";
+import { countProjects } from "@/lib/billing/fair-use-server";
 
 const createProjectSchema = z.object({
   name: z.string().trim().min(2),
@@ -32,8 +35,16 @@ export async function createProjectAction(_prevState: CreateProjectState, formDa
     return { error: t("pos.notLinked") };
   }
 
-  if (!(await companyHasFeature(companyId, "projects"))) {
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "projects")) {
     return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.projects") }) };
+  }
+  const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
+  if (
+    fairUseLimits &&
+    hasReachedFairUseLimit(await countProjects(companyId), fairUseLimits.projects)
+  ) {
+    return { error: t("billing.limit.projects", { limit: fairUseLimits.projects }) };
   }
 
   const parsed = createProjectSchema.safeParse({

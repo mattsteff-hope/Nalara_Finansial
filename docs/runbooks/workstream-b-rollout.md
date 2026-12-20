@@ -14,6 +14,14 @@ covered here yet.
 > run will apply it after 0032; verify it with
 > `node tools/db/verify-billing-webhook-core.mjs`.
 
+## Commercial decisions (20 December 2026)
+
+- **Growth fair-use guardrails:** 50 active employees, 25 projects and 3 active
+  marketplace/delivery connectors. Budgets and AI remain uncapped. Legacy/founding
+  access is unlimited. Feature overrides do not lift the caps.
+- **First billing provider:** Xendit Subscriptions. Credentials have not been supplied
+  yet; the adapter, hosted checkout and signature verification are still pending.
+
 ## Production status (18 December 2026)
 
 Migrations `0029`–`0032` were applied to production after a pre-migration full logical
@@ -180,8 +188,11 @@ launch.
   management are Growth-gated. Chart-of-Accounts management remains available to
   Starter. Read-only budget reporting and dashboard budget summaries are intentionally
   left available for continuity; they are not budget-editing capabilities.
-- **Fair-use limits:** numeric limits have not been selected (B1 founder decision) and
-  therefore are not enforced yet. Plan/feature entitlements are enforced.
+- **Fair-use limits:** Growth guardrails were selected on 20 December 2026 and are
+  enforced server-side for active Payroll employees, projects and active
+  marketplace/delivery connectors. Budgets and AI are uncapped; `legacy` is unlimited.
+  Feature overrides do not lift the caps. The Billing & plan page shows current usage
+  against each cap.
 - **AI beta:** no AI endpoint is built yet, so no server gate has been wired for it.
 - **B3/B4/B5/B6:** no hosted checkout, plan selection at signup, paid activation,
   public pricing page or legal/billing-operations package is present yet. The customer
@@ -205,9 +216,10 @@ launch.
 
 ## 8. Still required before public paid launch
 
-- B1 signed-off prices, fair-use limit numbers and packaging decisions.
-- B3 provider onboarding, hosted checkout, signature-verified idempotent webhooks,
-  receipts/trial reminders and safe past-due handling.
+- B1 signed-off prices and final packaging decisions (the fair-use guardrails were
+  recorded on 20 December 2026).
+- B3 Xendit onboarding and credentials, hosted checkout, provider signature
+  verification, receipts/trial reminders and end-to-end paid-path verification.
 - B4 plan choice at signup and the paid upgrade path.
 - B5 bilingual public pricing page and truthful capabilities section.
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and

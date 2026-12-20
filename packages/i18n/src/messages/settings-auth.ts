@@ -218,8 +218,8 @@ export const settingsAuth: Dict = {
   // ---------- Billing & plan (Workstream B2) ----------
   "billing.title": { en: "Billing & plan", id: "Tagihan & paket" },
   "billing.description": {
-    en: "Your current plan, trial status and included modules.",
-    id: "Paket, status uji coba, dan modul yang termasuk.",
+    en: "Your current plan, trial status, included modules and fair-use limits.",
+    id: "Paket, status uji coba, modul yang termasuk, dan batas penggunaan wajar.",
   },
   "billing.currentPlan": { en: "Current plan", id: "Paket saat ini" },
   "billing.statusLabel": { en: "Status", id: "Status" },
@@ -238,8 +238,8 @@ export const settingsAuth: Dict = {
     id: "Perusahaan baru memulai uji coba Growth 14 hari tanpa kartu kredit.",
   },
   "billing.legacyNote": {
-    en: "This company keeps access to every current module under founding access.",
-    id: "Perusahaan ini tetap memiliki akses ke semua modul saat ini sebagai akses awal.",
+    en: "This company keeps access to every current module under founding access, with no Growth fair-use limits.",
+    id: "Perusahaan ini tetap memiliki akses ke semua modul saat ini sebagai akses awal, tanpa batas penggunaan wajar Growth.",
   },
   "billing.includedFeatures": { en: "Included modules", id: "Modul yang termasuk" },
   "billing.included": { en: "Included", id: "Termasuk" },
@@ -266,6 +266,30 @@ export const settingsAuth: Dict = {
   "billing.error.featureNotIncluded": {
     en: "The {feature} module is not included in your current plan. Open Billing & plan to review it.",
     id: "Modul {feature} tidak termasuk dalam paket Anda saat ini. Buka Tagihan & paket untuk meninjaunya.",
+  },
+  "billing.limits.title": { en: "Fair-use limits", id: "Batas penggunaan wajar" },
+  "billing.limits.description": {
+    en: "Growth guardrails keep Nalara reliable for growing SMEs. Current usage:",
+    id: "Perlindungan penggunaan wajar Growth menjaga Nalara tetap andal untuk UKM yang bertumbuh. Penggunaan saat ini:",
+  },
+  "billing.limits.employees": { en: "Active employees", id: "Karyawan aktif" },
+  "billing.limits.projects": { en: "Projects", id: "Proyek" },
+  "billing.limits.connectors": {
+    en: "Active marketplace/delivery connectors",
+    id: "Konektor marketplace/pengantaran aktif",
+  },
+  "billing.limits.usage": { en: "{used} of {limit}", id: "{used} dari {limit}" },
+  "billing.limit.employees": {
+    en: "The fair-use limit of {limit} active employees has been reached. Deactivate an employee or contact Nalara support to raise the limit.",
+    id: "Batas penggunaan wajar sebesar {limit} karyawan aktif telah tercapai. Nonaktifkan karyawan atau hubungi dukungan Nalara untuk menaikkan batas.",
+  },
+  "billing.limit.projects": {
+    en: "The fair-use limit of {limit} projects has been reached. Contact Nalara support if you need to raise the limit.",
+    id: "Batas penggunaan wajar sebesar {limit} proyek telah tercapai. Hubungi dukungan Nalara jika perlu menaikkan batas.",
+  },
+  "billing.limit.connectors": {
+    en: "The fair-use limit of {limit} active marketplace/delivery connectors has been reached. Deactivate a connector or contact Nalara support to raise the limit.",
+    id: "Batas penggunaan wajar sebesar {limit} konektor marketplace/pengantaran aktif telah tercapai. Nonaktifkan konektor atau hubungi dukungan Nalara untuk menaikkan batas.",
   },
   "billing.gate.title": {
     en: "{feature} is not included in your current plan",

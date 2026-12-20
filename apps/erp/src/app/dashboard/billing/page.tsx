@@ -5,6 +5,8 @@ import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { getServerI18n } from "@/lib/lang-server";
 import { getCompanyEntitlements } from "@/lib/billing/server";
 import { FEATURE_KEYS } from "@/lib/billing/plans";
+import { FAIR_USE_METRICS, fairUseLimitsForPlan } from "@/lib/billing/fair-use";
+import { getFairUseUsage } from "@/lib/billing/fair-use-server";
 
 /**
  * Read-only commercial state (Workstream B2/B4). The billing provider and
@@ -35,6 +37,14 @@ export default async function BillingPage() {
         ? t("billing.periodEnds", { date: dateFormatter.format(entitlements.currentPeriodEnd) })
         : null;
   const statusKey = `billing.status.${entitlements.effectiveStatus}`;
+  const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
+  const fairUseMetrics = fairUseLimits
+    ? FAIR_USE_METRICS.filter(
+        (metric) => entitlements.plan.code === "growth" || entitlements.features.includes(metric.feature),
+      )
+    : [];
+  const fairUseUsage =
+    fairUseLimits && fairUseMetrics.length > 0 ? await getFairUseUsage(companyId) : null;
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -110,6 +120,30 @@ export default async function BillingPage() {
               </ul>
             </CardContent>
           </Card>
+
+          {fairUseLimits && fairUseUsage && fairUseMetrics.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("billing.limits.title")}</CardTitle>
+                <CardDescription>{t("billing.limits.description")}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {fairUseMetrics.map((metric) => (
+                    <li key={metric.key} className="rounded-lg border border-border px-3 py-2 text-sm">
+                      <p className="text-muted-foreground">{t(metric.labelKey)}</p>
+                      <p className="mt-1 font-medium tabular-nums">
+                        {t("billing.limits.usage", {
+                          used: fairUseUsage[metric.key],
+                          limit: fairUseLimits[metric.key],
+                        })}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <p className="text-sm text-muted-foreground">{t("billing.upgradePending")}</p>
         </>

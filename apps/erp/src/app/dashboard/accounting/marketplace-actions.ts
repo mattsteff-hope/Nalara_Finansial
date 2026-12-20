@@ -12,7 +12,10 @@ import { formatCents } from "@nalara/accounting-core";
 import { getMarketplaceConnector, MARKETPLACE_LABELS, type MarketplaceName, type MarketplaceProviderName } from "@/lib/marketplace-connector";
 import { getServerI18n } from "@/lib/lang-server";
 import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
-import { companyHasFeature } from "@/lib/billing/server";
+import { companyHasFeature, getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { fairUseLimitsForPlan, hasReachedFairUseLimit } from "@/lib/billing/fair-use";
+import { countActiveConnectors } from "@/lib/billing/fair-use-server";
 
 /**
  * Marketplace settlement sync (Tier 2) — Shopee, Tokopedia, TikTok Shop.
@@ -62,7 +65,8 @@ export async function saveMarketplaceConnectorConfigAction(_prevState: Marketpla
     return { error: authErrorMessage(error, t) };
   }
 
-  if (!(await companyHasFeature(companyId, "integrations"))) {
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "integrations")) {
     return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
@@ -89,6 +93,28 @@ export async function saveMarketplaceConnectorConfigAction(_prevState: Marketpla
   const validIds = new Set(accountRows.map((a) => a.id));
   if (!validIds.has(revenueAccountId) || !validIds.has(feeExpenseAccountId) || !validIds.has(depositAccountId)) {
     return { error: t("acctOps.error.accountsNotFound") };
+  }
+
+  if (isActive) {
+    const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
+    if (fairUseLimits) {
+      const [existing] = await db
+        .select({ isActive: marketplaceConnectorConfigs.isActive })
+        .from(marketplaceConnectorConfigs)
+        .where(
+          and(
+            eq(marketplaceConnectorConfigs.companyId, companyId),
+            eq(marketplaceConnectorConfigs.marketplace, marketplace),
+          ),
+        )
+        .limit(1);
+      if (
+        existing?.isActive !== true &&
+        hasReachedFairUseLimit(await countActiveConnectors(companyId), fairUseLimits.activeConnectors)
+      ) {
+        return { error: t("billing.limit.connectors", { limit: fairUseLimits.activeConnectors }) };
+      }
+    }
   }
 
   try {

@@ -12,7 +12,10 @@ import { formatCents } from "@nalara/accounting-core";
 import { getDeliveryConnector, DELIVERY_PLATFORM_LABELS, type DeliveryPlatformName, type DeliveryProviderName } from "@/lib/delivery-connector";
 import { getServerI18n } from "@/lib/lang-server";
 import { reportOperationalFailure, withRetry } from "@/lib/operational-guardrails";
-import { companyHasFeature } from "@/lib/billing/server";
+import { companyHasFeature, getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { fairUseLimitsForPlan, hasReachedFairUseLimit } from "@/lib/billing/fair-use";
+import { countActiveConnectors } from "@/lib/billing/fair-use-server";
 
 /**
  * Delivery-platform settlement sync (Phase 28) — GoFood, GrabFood. See
@@ -72,7 +75,8 @@ export async function saveDeliveryProviderConfigAction(_prevState: DeliveryFormS
     return { error: authErrorMessage(error, t) };
   }
 
-  if (!(await companyHasFeature(companyId, "integrations"))) {
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "integrations")) {
     return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.integrations") }) };
   }
 
@@ -99,6 +103,28 @@ export async function saveDeliveryProviderConfigAction(_prevState: DeliveryFormS
   const validIds = new Set(accountRows.map((a) => a.id));
   if (!validIds.has(revenueAccountId) || !validIds.has(feeExpenseAccountId) || !validIds.has(depositAccountId)) {
     return { error: t("acctOps.error.accountsNotFound") };
+  }
+
+  if (isActive) {
+    const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
+    if (fairUseLimits) {
+      const [existing] = await db
+        .select({ isActive: deliveryProviderConfigs.isActive })
+        .from(deliveryProviderConfigs)
+        .where(
+          and(
+            eq(deliveryProviderConfigs.companyId, companyId),
+            eq(deliveryProviderConfigs.platform, platform),
+          ),
+        )
+        .limit(1);
+      if (
+        existing?.isActive !== true &&
+        hasReachedFairUseLimit(await countActiveConnectors(companyId), fairUseLimits.activeConnectors)
+      ) {
+        return { error: t("billing.limit.connectors", { limit: fairUseLimits.activeConnectors }) };
+      }
+    }
   }
 
   try {

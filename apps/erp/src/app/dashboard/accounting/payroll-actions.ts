@@ -11,7 +11,10 @@ import { postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { calculatePph21MonthlyCents, type PtkpStatus } from "@/lib/pph21";
 import { getServerI18n } from "@/lib/lang-server";
-import { companyHasFeature } from "@/lib/billing/server";
+import { companyHasFeature, getCompanyEntitlements } from "@/lib/billing/server";
+import { hasFeature } from "@/lib/billing/entitlements";
+import { fairUseLimitsForPlan, hasReachedFairUseLimit } from "@/lib/billing/fair-use";
+import { countActiveEmployees } from "@/lib/billing/fair-use-server";
 
 const PPH21_PAYABLE_CODE = "2104"; // Income Tax Payable — Art. 21 (Employee)
 
@@ -76,8 +79,16 @@ export async function createEmployeeAction(_prevState: PayrollFormState, formDat
     return { error: authErrorMessage(error, t) };
   }
 
-  if (!(await companyHasFeature(companyId, "payroll"))) {
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "payroll")) {
     return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
+  }
+  const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
+  if (
+    fairUseLimits &&
+    hasReachedFairUseLimit(await countActiveEmployees(companyId), fairUseLimits.activeEmployees)
+  ) {
+    return { error: t("billing.limit.employees", { limit: fairUseLimits.activeEmployees }) };
   }
 
   const name = String(formData.get("name") ?? "").trim();
@@ -119,9 +130,11 @@ export async function toggleEmployeeActiveAction(_prevState: PayrollFormState, f
     return { error: authErrorMessage(error, t) };
   }
 
-  if (!(await companyHasFeature(companyId, "payroll"))) {
+  const entitlements = await getCompanyEntitlements(companyId);
+  if (!hasFeature(entitlements, "payroll")) {
     return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.payroll") }) };
   }
+  const fairUseLimits = fairUseLimitsForPlan(entitlements.plan.code);
 
   const employeeId = Number(formData.get("employeeId"));
   if (!Number.isInteger(employeeId)) return { error: t("settingsAuth.error.invalidRequest") };
@@ -129,6 +142,13 @@ export async function toggleEmployeeActiveAction(_prevState: PayrollFormState, f
   const [employee] = await db.select().from(employees).where(and(eq(employees.id, employeeId), eq(employees.companyId, companyId))).limit(1);
   if (!employee) return { error: t("acctOps.payroll.error.employeeNotFound") };
   const nextActive = !employee.isActive;
+  if (
+    nextActive &&
+    fairUseLimits &&
+    hasReachedFairUseLimit(await countActiveEmployees(companyId), fairUseLimits.activeEmployees)
+  ) {
+    return { error: t("billing.limit.employees", { limit: fairUseLimits.activeEmployees }) };
+  }
 
   await db.transaction(async (tx) => {
     await tx.update(employees).set({ isActive: nextActive }).where(eq(employees.id, employee.id));
