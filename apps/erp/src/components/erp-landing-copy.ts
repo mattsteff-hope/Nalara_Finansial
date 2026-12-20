@@ -22,8 +22,7 @@ export type ErpModuleKey =
   | "inventory"
   | "payroll"
   | "tax"
-  | "budgeting"
-  | "sync";
+  | "budgeting";
 export type ErpCoaKey = "umum" | "jasa" | "dagang" | "manufaktur" | "koperasi";
 
 export type ErpLandingCopy = {
@@ -296,15 +295,14 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
       heading: "Ruang kerja untuk setiap bagian bisnis.",
       body: "Gunakan yang Anda butuhkan. Semua modul berbicara ke buku besar yang sama.",
       items: [
-        { key: "sales", title: "Penjualan", body: "Faktur, penawaran, nota kredit, dan pelaporan Coretax." },
+        { key: "sales", title: "Penjualan", body: "Faktur, penawaran, dan nota kredit." },
         { key: "purchases", title: "Pembelian", body: "Tagihan, pesanan pembelian, dan klaim biaya." },
         { key: "accounting", title: "Akuntansi", body: "Jurnal, buku besar, rekonsiliasi bank, dan aset tetap." },
         { key: "reports", title: "Laporan", body: "Laporan keuangan dan arus kas." },
         { key: "inventory", title: "Persediaan", body: "Item, gudang, stok, dan mutasi." },
         { key: "payroll", title: "Gaji", body: "Data karyawan dan proses penggajian." },
-        { key: "tax", title: "Pajak & pembayaran", body: "PPh Final UMKM, pengaturan pajak, dan QRIS." },
+        { key: "tax", title: "Pajak & pembayaran", body: "PPh Final UMKM dan pengaturan pajak." },
         { key: "budgeting", title: "Anggaran & proyek", body: "Anggaran tahunan, proyek, dan roll-up perusahaan." },
-        { key: "sync", title: "Sinkronisasi", body: "Penyelesaian marketplace dan pengiriman." },
       ],
     },
     accounts: {
@@ -460,15 +458,14 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
       heading: "A workspace for every part of the business.",
       body: "Use what you need. Every module speaks to the same ledger.",
       items: [
-        { key: "sales", title: "Sales", body: "Invoices, quotes, credit notes, and Coretax reporting." },
+        { key: "sales", title: "Sales", body: "Invoices, quotes, and credit notes." },
         { key: "purchases", title: "Purchases", body: "Bills, purchase orders, and expense claims." },
         { key: "accounting", title: "Accounting", body: "Journal entries, general ledger, bank reconciliation, and fixed assets." },
         { key: "reports", title: "Reports", body: "Financial statements and cash flow." },
         { key: "inventory", title: "Inventory", body: "Items, warehouses, stock, and movements." },
         { key: "payroll", title: "Payroll", body: "Employee data and payroll runs." },
-        { key: "tax", title: "Tax & payments", body: "PPh Final UMKM, tax settings, and QRIS." },
+        { key: "tax", title: "Tax & payments", body: "PPh Final UMKM and tax settings." },
         { key: "budgeting", title: "Budget & projects", body: "Annual budgets, projects, and the company-wide roll-up." },
-        { key: "sync", title: "Sync", body: "Marketplace and delivery settlements." },
       ],
     },
     accounts: {

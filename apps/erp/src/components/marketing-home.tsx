@@ -15,9 +15,9 @@
  * The approved company profile lives in the About section with the long
  * version on roomy breakpoints and the short version on mobile.
  *
- * Product model: Nalara ERP is the main ledger and covers all five industries
- * on the page. Nalara POS is presented beside it as a separate product that
- * shares the ledger. Never turn POS into a sixth industry module.
+ * Product model: Nalara ERP is the main ledger. Nalara POS is presented beside
+ * it as a separate product that shares the ledger. Public copy lists only
+ * capabilities that are shipped; see the Workstream B7 decision.
  *
  * Motion follows the brand book's 120 / 240 / 420ms cadence. MotionConfig
  * with reducedMotion="user" swaps movement for opacity for visitors who ask
@@ -32,12 +32,9 @@ import {
   BookOpen,
   Check,
   Languages,
-  Landmark,
   LayoutGrid,
-  Layers,
   MapPin,
   Menu,
-  MessageCircle,
   ReceiptText,
   Scale,
   ShieldCheck,
@@ -77,19 +74,13 @@ const EASE: [number, number, number, number] = [0.25, 0.1, 0.25, 1];
 
 const FEATURE_ICONS: Record<MarketingFeatureKey, typeof BookOpen> = {
   ledger: BookOpen,
-  verticals: Layers,
   tax: ReceiptText,
-  bank: Landmark,
-  whatsapp: MessageCircle,
   language: Languages,
 };
 
 const FEATURE_COLORS: Record<MarketingFeatureKey, string> = {
   ledger: COBALT,
-  verticals: JADE,
   tax: AMBER,
-  bank: COBALT,
-  whatsapp: JADE,
   language: RED,
 };
 
@@ -168,80 +159,6 @@ function TheCurrent({ size = 420, className = "" }: { size?: number; className?:
       />
       <circle cx={50} cy={76} r={6.5} fill={JADE} />
     </svg>
-  );
-}
-
-/* ── Five trades, one ledger: a quiet echo of the brand book's architecture page ── */
-const WHEEL_COLORS = [RED, COBALT, JADE, AMBER, PINE] as const;
-
-function polarToCartesian(cx: number, cy: number, radius: number, angle: number) {
-  const radians = ((angle - 90) * Math.PI) / 180;
-  return {
-    x: cx + radius * Math.cos(radians),
-    y: cy + radius * Math.sin(radians),
-  };
-}
-
-function wheelArc(startAngle: number, endAngle: number) {
-  const start = polarToCartesian(100, 100, 80, startAngle);
-  const end = polarToCartesian(100, 100, 80, endAngle);
-  return `M ${start.x} ${start.y} A 80 80 0 0 1 ${end.x} ${end.y}`;
-}
-
-const WHEEL_SEGMENTS = WHEEL_COLORS.map((color, index) => ({
-  color,
-  path: wheelArc(index * 72 + 2.5, (index + 1) * 72 - 2.5),
-}));
-
-function FiveTradesWheel({
-  size = 210,
-  title,
-  sub,
-}: {
-  size?: number;
-  title: string;
-  sub: string;
-}) {
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 200 200" className="h-full w-full" aria-hidden="true">
-        <circle
-          cx="100"
-          cy="100"
-          r="95"
-          fill="none"
-          stroke={INK}
-          strokeOpacity="0.16"
-          strokeWidth="1"
-          strokeDasharray="1 5"
-        />
-        <g>
-          {WHEEL_SEGMENTS.map((segment) => (
-            <path
-              key={segment.color}
-              d={segment.path}
-              fill="none"
-              stroke={segment.color}
-              strokeWidth="22"
-            />
-          ))}
-        </g>
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-10 text-center">
-        <span
-          className="leading-[0.95]"
-          style={{ fontFamily: DISPLAY_FONT, fontSize: size > 200 ? 21 : 18, color: INK }}
-        >
-          {title}
-        </span>
-        <span
-          className="mt-2 max-w-[110px] text-[7.5px] font-bold leading-[1.4] tracking-[0.18em] uppercase"
-          style={{ color: PINE }}
-        >
-          {sub}
-        </span>
-      </div>
-    </div>
   );
 }
 
@@ -713,7 +630,7 @@ function HeroSection({ copy, onSignup }: { copy: MarketingCopy; onSignup: () => 
   );
 }
 
-/* ── Products: ERP carries all five trades; POS is the separate counter product ── */
+/* ── Products: ERP runs the ledger; POS is the separate counter product ── */
 function ProductsSection({ copy, onSignup }: { copy: MarketingCopy; onSignup: () => void }) {
   const { erp, pos } = copy.products;
   return (
@@ -800,10 +717,9 @@ function ProductsSection({ copy, onSignup }: { copy: MarketingCopy; onSignup: ()
                 </div>
 
                 <div
-                  className="flex flex-col items-center justify-center gap-5 rounded-2xl p-5"
+                  className="flex flex-col items-center justify-center gap-4 rounded-2xl p-5"
                   style={{ background: PAPER_SOFT }}
                 >
-                  <FiveTradesWheel size={210} title={erp.wheelTitle} sub={erp.wheelSub} />
                   <div className="w-full">
                     <p
                       className="text-center text-[10px] font-bold tracking-[0.18em] uppercase"

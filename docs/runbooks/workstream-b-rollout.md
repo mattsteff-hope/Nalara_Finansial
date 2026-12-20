@@ -26,6 +26,12 @@ covered here yet.
 - **First billing provider:** Xendit Subscriptions. Credentials have not been supplied
   yet. Callback-token verification and subscription webhook mapping are implemented;
   Payment Session creation, hosted-checkout UX and live verification are still pending.
+- **B4 trial choice:** every new company keeps the 14-day Growth trial. There is no
+  plan picker at signup; plan selection happens later at upgrade.
+- **B7 public claims:** show only shipped capabilities at launch. WhatsApp reminders,
+  the five industry modules, bank/QRIS feeds, marketplace/delivery sync, e-Faktur/
+  Coretax transmission and low-stock alerts are not advertised; see
+  [`workstream-b7-public-claims.md`](workstream-b7-public-claims.md).
 
 ## Production status (18 December 2026)
 
@@ -207,7 +213,7 @@ launch.
   founder-set prices with a bilingual comparison, FAQ, and a truthful
   capabilities/roadmap section. It is linked from both ERP landings and from the auth
   screens. See [`workstream-b5-pricing.md`](workstream-b5-pricing.md). Public release
-  remains blocked by B7 claims reconciliation, B3 checkout and B4 plan selection.
+  remains blocked by B3 checkout and B4 paid upgrade.
 - **B3/B4/B6:** no hosted checkout, plan selection at signup, paid activation or
   legal/billing-operations package is present yet. The customer Billing & plan screen
   is read-only and states that paid activation is pending.
@@ -234,9 +240,9 @@ launch.
   fair-use guardrails were recorded on 20 December 2026.
 - B3 Xendit onboarding and credentials, hosted checkout, live webhook
   verification, receipts/trial reminders and end-to-end paid-path verification.
-- B4 plan choice at signup and the paid upgrade path.
-- Deploy the B5 bilingual pricing page only after B7 claims reconciliation, B3
-  checkout and the legal/support package are ready.
+- B4 paid upgrade and plan selection (the founder confirmed every new company starts
+  the 14-day Growth trial).
+- Deploy the B5 bilingual pricing page and the updated, shipped-only landings only
+  after B3 checkout and the legal/support package are ready.
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and
   SaaS PPN/receipt confirmation.
-- B7 decision on public claims not yet shipped.

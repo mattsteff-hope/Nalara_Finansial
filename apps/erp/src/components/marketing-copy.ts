@@ -11,7 +11,7 @@ import type { Lang } from "@nalara/i18n";
  * language at a time. No em dashes in customer-facing copy.
  */
 
-export type MarketingFeatureKey = "ledger" | "verticals" | "tax" | "bank" | "whatsapp" | "language";
+export type MarketingFeatureKey = "ledger" | "tax" | "language";
 export type MarketingPillarKey = "integrity" | "excellence" | "prudence";
 
 export type MarketingCopy = {
@@ -57,8 +57,6 @@ export type MarketingCopy = {
       bullets: string[];
       modulesLabel: string;
       modules: { name: string; detail: string }[];
-      wheelTitle: string;
-      wheelSub: string;
       cta: string;
       host: string;
     };
@@ -128,9 +126,9 @@ export const LANGUAGE_NAMES: Record<Lang, string> = {
 
 const EN: MarketingCopy = {
   seo: {
-    title: "Nalara Finansial | Industry-Specific ERP for Indonesian UMKM",
+    title: "Nalara Finansial | Web ERP for Indonesian UMKM",
     description:
-      "Nalara Finansial is a desktop-first web ERP for Indonesian UMKM. One double-entry ledger connects sales, purchasing, stock, cash and accounting, with five industry modules.",
+      "Nalara Finansial is a desktop-first web ERP for Indonesian UMKM. One double-entry ledger connects sales, purchasing, stock, cash and accounting.",
   },
   language: { label: "Language", switchTo: "Switch to" },
   nav: {
@@ -162,16 +160,16 @@ const EN: MarketingCopy = {
     eyebrow: "Desktop-first web ERP for Indonesian UMKM",
     title1: "Never guess your",
     titleEm: "cash position.",
-    body: "Nalara Finansial is the desktop-first web ERP for Indonesian UMKM. One double-entry ledger connects sales, purchasing, stock, cash and accounting, with five industry modules built around how the work happens.",
+    body: "Nalara Finansial is the desktop-first web ERP for Indonesian UMKM. One double-entry ledger connects sales, purchasing, stock, cash and accounting.",
     primaryCta: "Start Free Trial",
     secondaryCta: "See Products",
     illustrationCaption: "The Current",
   },
   products: {
     label: "Products",
-    headline: "Five trades. One ledger.",
+    headline: "One ledger. Every workflow.",
     intro:
-      "Nalara ERP covers all five industries on one double-entry ledger. Nalara POS runs the counter beside it.",
+      "Nalara ERP runs sales, purchasing, stock, cash and accounting on one double-entry ledger. Nalara POS runs the counter beside it.",
     quote: "The trade changes. The truth does not.",
     erp: {
       badge: "Live",
@@ -181,20 +179,18 @@ const EN: MarketingCopy = {
         "The main ledger. Sales, purchasing, stock, cash and accounting share one double-entry ledger, so owners and their teams work from the same numbers.",
       bullets: [
         "One ledger for sales, purchasing, stock, cash and accounting.",
-        "Five industry modules.",
-        "Indonesian tax workflows, bank and QRIS reconciliation, WhatsApp reminders.",
+        "Payroll, budgets and projects on the Growth plan.",
+        "Indonesian tax workflows.",
         "Bahasa Indonesia with a one-click switch to English.",
       ],
-      modulesLabel: "Five industry modules",
+      modulesLabel: "Inside Nalara ERP",
       modules: [
-        { name: "F&B and Horeca", detail: "Hotel, restaurant, cafe" },
-        { name: "Services", detail: "Agencies, clinics, consultants, contractors" },
-        { name: "Retail and Wholesale", detail: "Wholesale and trading" },
-        { name: "Garment and Manufacturing", detail: "Garment production" },
-        { name: "Automotive Workshops", detail: "Workshops and spare parts" },
+        { name: "Sales and invoicing", detail: "Invoices, customers and payments" },
+        { name: "Purchasing and bills", detail: "Suppliers, bills and payments" },
+        { name: "Inventory", detail: "Stock, movements and cost of goods" },
+        { name: "Accounting and reports", detail: "One double-entry ledger and financial statements" },
+        { name: "Growth modules", detail: "Payroll, budgets and projects" },
       ],
-      wheelTitle: "One ledger",
-      wheelSub: "SINGLE DOUBLE-ENTRY ENGINE",
       cta: "Sign up for ERP",
       host: "erp.nalarafinansial.com",
     },
@@ -207,7 +203,7 @@ const EN: MarketingCopy = {
       bullets: [
         "Table and floor management",
         "Kitchen display",
-        "Menu, loyalty and delivery sync",
+        "Menu and loyalty",
         "One ledger shared with ERP",
       ],
       note: "A separate product. The same ledger.",
@@ -219,7 +215,7 @@ const EN: MarketingCopy = {
     label: "Platform",
     headline: "One ledger. Local by design.",
     intro:
-      "The operational work and the financial record share one system. Tax workflows, bank and QRIS reconciliation, and WhatsApp reminders are part of the platform.",
+      "The operational work and the financial record share one system. Indonesian tax workflows and a bilingual interface are part of the platform.",
     features: [
       {
         key: "ledger",
@@ -228,26 +224,9 @@ const EN: MarketingCopy = {
           "Sales, purchasing, stock, cash and accounting share one ledger. Owners and teams work from the same numbers.",
       },
       {
-        key: "verticals",
-        title: "Five industry modules",
-        description:
-          "F&B and horeca, services, retail and wholesale, garment and manufacturing, automotive workshops.",
-      },
-      {
         key: "tax",
         title: "Indonesian tax workflows",
-        description: "Coretax and e-Faktur exports, with PPh 21, PPh 23 and PPh 4(2) calculations.",
-      },
-      {
-        key: "bank",
-        title: "Bank and QRIS reconciliation",
-        description: "Direct statement matching for BCA, Mandiri, BNI and BRI, plus local QRIS settlement reports.",
-      },
-      {
-        key: "whatsapp",
-        title: "WhatsApp reminders",
-        description:
-          "Send invoices, payment reminders and purchase approval requests straight to WhatsApp from the dashboard.",
+        description: "Indonesian tax calculations, including PPh 21, PPh 23 and PPh 4(2).",
       },
       {
         key: "language",
@@ -276,7 +255,7 @@ const EN: MarketingCopy = {
         test: "Can we defend this number and this price in plain language?",
         bullets: [
           "Flat, clear pricing with zero hidden fees.",
-          "Native Indonesian tax compliance (Coretax, e-Faktur, PPh Final PP 55) built directly into workflows.",
+          "Indonesian tax calculations, including PPh 21, PPh 23 and PPh Final UMKM.",
         ],
       },
       {
@@ -288,7 +267,7 @@ const EN: MarketingCopy = {
         test: "Does it remove friction without adding bloat?",
         bullets: [
           "Fast, desktop-first web ERP architecture.",
-          "Dedicated modules for specific Indonesian industries. No generic, one-size-fits-all templates.",
+          "Payroll, budgets and projects on the Growth plan, on the same ledger.",
         ],
       },
       {
@@ -300,14 +279,14 @@ const EN: MarketingCopy = {
           "We build sound judgment into daily operations. Plan for a slow month while you manage a busy one.",
         test: "What happens if next month is slower?",
         bullets: [
-          "Real-time HPP (COGS) tracking and low-stock reorder alerts.",
+          "Real-time HPP (COGS) tracking.",
           "Early cash-gap warnings before shortfalls become emergencies.",
         ],
       },
     ],
   },
   stats: [
-    { value: "5", label: "industry modules" },
+    { value: "14", label: "day Growth trial" },
     { value: "1", label: "double-entry ledger" },
     { value: "ID · EN", label: "languages, one click apart" },
     { value: "2", label: "products, one ledger" },
@@ -317,10 +296,10 @@ const EN: MarketingCopy = {
     headline: "Built for how your business works.",
     main: [
       "Nalara Finansial is a desktop-first web ERP for Indonesian UMKM owners who have outgrown manual ledgers and generic bookkeeping apps. It gives them the operational control and financial clarity large corporations take for granted. Sales, purchasing, stock, cash and accounting share one double-entry ledger, so owners and their teams work from the same numbers.",
-      "Five industry modules fit the way the work happens: F&B and horeca, services, retail and wholesale, garment and manufacturing, and automotive workshops. The platform includes Indonesian tax workflows, bank and QRIS reconciliation, and WhatsApp reminders. The interface runs in Bahasa Indonesia, with a one-click switch to English.",
+      "Sales, purchasing, stock, cash and accounting share one double-entry ledger, so owners and their teams work from the same numbers. Payroll, budgets and projects are available on the Growth plan. The interface runs in Bahasa Indonesia, with a one-click switch to English.",
     ],
     short:
-      "Nalara Finansial is a desktop-first web ERP for Indonesian UMKM owners who have outgrown manual ledgers and generic bookkeeping apps. One double-entry ledger connects sales, purchasing, stock, cash and accounting. The platform includes five industry modules, Indonesian tax workflows, bank and QRIS reconciliation and WhatsApp reminders.",
+      "Nalara Finansial is a desktop-first web ERP for Indonesian UMKM owners who have outgrown manual ledgers and generic bookkeeping apps. One double-entry ledger connects sales, purchasing, stock, cash and accounting, with payroll, budgets and projects on the Growth plan.",
     cta: "Start Free Trial",
   },
   cta: {
@@ -332,7 +311,7 @@ const EN: MarketingCopy = {
   },
   footer: {
     tagline:
-      "Reasoned finance and industry-specific ERP for Indonesian UMKM. We write it plainly. We build it precisely.",
+      "Reasoned finance and practical ERP for Indonesian UMKM. We write it plainly. We build it precisely.",
     columns: [
       {
         title: "Products",
@@ -340,7 +319,6 @@ const EN: MarketingCopy = {
       { label: "Nalara ERP", href: "#erp" },
       { label: "Nalara POS", href: "#pos" },
       { label: "Pricing", href: "/pricing" },
-      { label: "Industry modules", href: "#products" },
           { label: "Platform", href: "#solutions" },
         ],
       },
@@ -380,7 +358,7 @@ const ID: MarketingCopy = {
   seo: {
     title: "Nalara Finansial | ERP web untuk UMKM Indonesia",
     description:
-      "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi, dengan lima modul industri.",
+      "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi.",
   },
   language: { label: "Bahasa", switchTo: "Ganti ke" },
   nav: {
@@ -414,16 +392,16 @@ const ID: MarketingCopy = {
     eyebrow: "ERP web yang mengutamakan desktop untuk UMKM Indonesia",
     title1: "Jangan pernah menebak",
     titleEm: "posisi kas Anda.",
-    body: "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi, dengan lima modul industri yang mengikuti cara kerja di lapangan.",
+    body: "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi.",
     primaryCta: "Mulai Uji Coba Gratis",
     secondaryCta: "Lihat Produk",
     illustrationCaption: "The Current",
   },
   products: {
     label: "Produk",
-    headline: "Lima sektor. Satu buku besar.",
+    headline: "Satu buku besar. Semua alur kerja.",
     intro:
-      "Nalara ERP mencakup kelima industri di satu buku besar berpasangan. Nalara POS menjalankan konter di sampingnya.",
+      "Nalara ERP menjalankan penjualan, pembelian, stok, kas, dan akuntansi dalam satu buku besar berpasangan. Nalara POS melayani konter di sampingnya.",
     quote: "Bidangnya berubah. Kebenarannya tetap.",
     erp: {
       badge: "Aktif",
@@ -433,20 +411,18 @@ const ID: MarketingCopy = {
         "Buku besar utama. Penjualan, pembelian, stok, kas, dan akuntansi memakai satu buku besar berpasangan, jadi pemilik dan tim bekerja dari angka yang sama.",
       bullets: [
         "Satu buku besar untuk penjualan, pembelian, stok, kas, dan akuntansi.",
-        "Lima modul industri.",
-        "Kepatuhan pajak lokal, rekonsiliasi bank dan QRIS, pengingat WhatsApp.",
+        "Penggajian, anggaran, dan proyek di paket Growth.",
+        "Alur pajak Indonesia.",
         "Bahasa Indonesia dengan satu klik untuk beralih ke bahasa Inggris.",
       ],
-      modulesLabel: "Lima modul industri",
+      modulesLabel: "Isi Nalara ERP",
       modules: [
-        { name: "F&B dan horeca", detail: "Hotel, restoran, kafe" },
-        { name: "Jasa", detail: "Agensi, klinik, konsultan, kontraktor" },
-        { name: "Ritel dan grosir", detail: "Grosir dan perdagangan" },
-        { name: "Garmen dan manufaktur", detail: "Konveksi dan produksi" },
-        { name: "Bengkel otomotif", detail: "Bengkel dan suku cadang" },
+        { name: "Penjualan dan faktur", detail: "Faktur, pelanggan, dan pembayaran" },
+        { name: "Pembelian dan tagihan", detail: "Pemasok, tagihan, dan pembayaran" },
+        { name: "Persediaan", detail: "Stok, mutasi, dan harga pokok" },
+        { name: "Akuntansi dan laporan", detail: "Satu buku besar berpasangan dan laporan keuangan" },
+        { name: "Modul Growth", detail: "Penggajian, anggaran, dan proyek" },
       ],
-      wheelTitle: "Satu buku besar",
-      wheelSub: "SATU MESIN BERPASANGAN",
       cta: "Daftar untuk ERP",
       host: "erp.nalarafinansial.com",
     },
@@ -459,7 +435,7 @@ const ID: MarketingCopy = {
       bullets: [
         "Manajemen meja dan lantai",
         "Layar dapur",
-        "Menu, loyalitas, dan sinkronisasi pengiriman",
+        "Menu dan loyalitas",
         "Satu buku besar dengan ERP",
       ],
       note: "Produk terpisah. Buku besar yang sama.",
@@ -471,7 +447,7 @@ const ID: MarketingCopy = {
     label: "Platform",
     headline: "Satu buku besar. Lokal sejak awal.",
     intro:
-      "Pekerjaan operasional dan catatan keuangan memakai satu sistem. Alur pajak, rekonsiliasi bank dan QRIS, serta pengingat WhatsApp menjadi bagian dari platform.",
+      "Pekerjaan operasional dan catatan keuangan memakai satu sistem. Alur pajak Indonesia dan antarmuka dua bahasa menjadi bagian dari platform.",
     features: [
       {
         key: "ledger",
@@ -480,26 +456,9 @@ const ID: MarketingCopy = {
           "Penjualan, pembelian, stok, kas, dan akuntansi berbagi satu buku besar. Pemilik dan tim bekerja dari angka yang sama.",
       },
       {
-        key: "verticals",
-        title: "Lima modul industri",
-        description: "F&B dan horeca, jasa, ritel dan grosir, garmen dan manufaktur, serta bengkel otomotif.",
-      },
-      {
         key: "tax",
         title: "Alur kerja pajak Indonesia",
-        description: "Ekspor Coretax dan e-Faktur, dengan perhitungan PPh 21, PPh 23, dan PPh 4(2).",
-      },
-      {
-        key: "bank",
-        title: "Rekonsiliasi bank dan QRIS",
-        description:
-          "Pencocokan mutasi langsung untuk BCA, Mandiri, BNI, dan BRI, serta laporan penyelesaian QRIS lokal.",
-      },
-      {
-        key: "whatsapp",
-        title: "Pengingat WhatsApp",
-        description:
-          "Kirim invoice, pengingat pembayaran, dan permintaan persetujuan pembelian langsung ke WhatsApp dari dasbor.",
+        description: "Perhitungan pajak Indonesia, termasuk PPh 21, PPh 23, dan PPh 4(2).",
       },
       {
         key: "language",
@@ -529,7 +488,7 @@ const ID: MarketingCopy = {
         test: "Bisakah kami mempertanggungjawabkan angka dan harga ini dengan bahasa yang lugas?",
         bullets: [
           "Harga yang datar dan jelas, tanpa biaya tersembunyi.",
-          "Kepatuhan pajak Indonesia (Coretax, e-Faktur, PPh Final PP 55) tersedia langsung di dalam alur kerja.",
+          "Perhitungan pajak Indonesia, termasuk PPh 21, PPh 23, dan PPh Final UMKM.",
         ],
       },
       {
@@ -542,7 +501,7 @@ const ID: MarketingCopy = {
         test: "Apakah ini mengurangi hambatan tanpa menambah beban?",
         bullets: [
           "Arsitektur ERP web yang cepat dan mengutamakan desktop.",
-          "Modul khusus untuk industri Indonesia. Tanpa templat generik untuk semua.",
+          "Penggajian, anggaran, dan proyek di paket Growth, memakai buku besar yang sama.",
         ],
       },
       {
@@ -554,14 +513,14 @@ const ID: MarketingCopy = {
           "Kami menanamkan pertimbangan yang matang ke operasi harian. Rencanakan bulan yang sepi saat Anda mengelola bulan yang sibuk.",
         test: "Apa yang terjadi jika bulan depan lebih sepi?",
         bullets: [
-          "Pelacakan HPP (COGS) real-time dan peringatan stok rendah.",
+          "Pelacakan HPP (COGS) real-time.",
           "Peringatan dini kekurangan kas sebelum menjadi keadaan darurat.",
         ],
       },
     ],
   },
   stats: [
-    { value: "5", label: "modul industri" },
+    { value: "14", label: "hari uji coba Growth" },
     { value: "1", label: "buku besar berpasangan" },
     { value: "ID · EN", label: "bahasa, satu klik" },
     { value: "2", label: "produk, satu buku besar" },
@@ -571,10 +530,10 @@ const ID: MarketingCopy = {
     headline: "Dirancang untuk cara kerja bisnis Anda.",
     main: [
       "Nalara Finansial adalah ERP berbasis web yang mengutamakan desktop, dirancang untuk pemilik UMKM Indonesia yang sudah meninggalkan pembukuan manual dan aplikasi pembukuan generik. Nalara Finansial memberi mereka kendali operasional dan kejelasan keuangan yang biasa dinikmati perusahaan besar. Penjualan, pembelian, stok, kas, dan akuntansi memakai satu buku besar berpasangan, jadi pemilik dan tim bekerja dari angka yang sama.",
-      "Lima modul industri mengikuti cara kerja nyata di lapangan: F&B dan horeca, jasa, ritel dan grosir, garmen dan manufaktur, serta bengkel otomotif. Platform ini mencakup kepatuhan pajak lokal, rekonsiliasi bank dan QRIS, serta pengingat WhatsApp. Tampilannya tersedia dalam Bahasa Indonesia, dengan satu klik untuk beralih ke bahasa Inggris.",
+      "Penjualan, pembelian, stok, kas, dan akuntansi memakai satu buku besar berpasangan, jadi pemilik dan tim bekerja dari angka yang sama. Penggajian, anggaran, dan proyek tersedia di paket Growth. Tampilannya tersedia dalam Bahasa Indonesia, dengan satu klik untuk beralih ke bahasa Inggris.",
     ],
     short:
-      "Nalara Finansial adalah ERP berbasis web yang mengutamakan desktop untuk pemilik UMKM Indonesia yang sudah meninggalkan pembukuan manual dan aplikasi pembukuan generik. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi. Platform ini mencakup lima modul industri, kepatuhan pajak lokal, rekonsiliasi bank dan QRIS, serta pengingat WhatsApp.",
+      "Nalara Finansial adalah ERP berbasis web yang mengutamakan desktop untuk pemilik UMKM Indonesia yang sudah meninggalkan pembukuan manual dan aplikasi pembukuan generik. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi, dengan penggajian, anggaran, dan proyek di paket Growth.",
     cta: "Mulai Uji Coba Gratis",
   },
   cta: {
@@ -586,7 +545,7 @@ const ID: MarketingCopy = {
   },
   footer: {
     tagline:
-      "Keuangan yang bernalar dan ERP khusus industri untuk UMKM Indonesia. Kami menulisnya dengan lugas. Kami membangunnya dengan presisi.",
+      "Keuangan yang bernalar dan ERP praktis untuk UMKM Indonesia. Kami menulisnya dengan lugas. Kami membangunnya dengan presisi.",
     columns: [
       {
         title: "Produk",
@@ -594,7 +553,6 @@ const ID: MarketingCopy = {
       { label: "Nalara ERP", href: "#erp" },
       { label: "Nalara POS", href: "#pos" },
       { label: "Harga", href: "/pricing" },
-      { label: "Modul industri", href: "#products" },
           { label: "Platform", href: "#solutions" },
         ],
       },

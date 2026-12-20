@@ -53,10 +53,10 @@ be changed to imply that checkout is available until B3/B4 are live.
 
 ## Still gating publication
 
-- **B7 public claims reconciliation is unresolved.** The existing landings still make
-  claims about five industry modules and WhatsApp reminders. The pricing page does
-  not repeat them, but publishing the full paid offer requires the founder's B7
-  decision and then aligning the landings. Adding the pricing link does not settle B7.
+- **B7 is resolved.** On 20 December 2026 the founder chose to show only shipped
+  capabilities for this launch. Both public landings were updated to remove WhatsApp,
+  five industry modules, mock-only feeds/sync, e-Faktur/Coretax transmission and
+  low-stock claims; see [`workstream-b7-public-claims.md`](workstream-b7-public-claims.md).
 - B3 hosted checkout, B4 plan selection/paid upgrade, B6 terms/privacy/refund/support
   address and SaaS PPN/receipt confirmation remain outstanding.
 - No production deployment or push has been performed. Production is still at

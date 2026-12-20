@@ -18,7 +18,7 @@ import { MarketingHome } from "@/components/marketing-home";
 export const metadata: Metadata = {
   title: "Nalara Finansial | ERP web untuk UMKM Indonesia",
   description:
-    "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi, dengan lima modul industri.",
+    "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi.",
   keywords: [
     "Nalara Finansial",
     "UMKM",
@@ -31,17 +31,15 @@ export const metadata: Metadata = {
     "cash flow",
     "small business",
     "bookkeeping",
-    "F&B",
-    "horeca",
-    "retail",
-    "garment",
-    "automotive",
+    "penggajian",
+    "anggaran",
+    "proyek",
   ],
   authors: [{ name: "Nalara Finansial" }],
   openGraph: {
     title: "Nalara Finansial | ERP web untuk UMKM Indonesia",
     description:
-      "Satu buku besar berpasangan untuk penjualan, pembelian, stok, kas, dan akuntansi. Lima modul industri untuk UMKM Indonesia.",
+      "Satu buku besar berpasangan untuk penjualan, pembelian, stok, kas, dan akuntansi untuk UMKM Indonesia.",
     siteName: "Nalara Finansial",
     locale: "id_ID",
     alternateLocale: ["en_US"],

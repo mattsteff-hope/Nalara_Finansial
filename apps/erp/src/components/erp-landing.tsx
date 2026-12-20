@@ -11,7 +11,6 @@ import {
   Boxes,
   FolderKanban,
   Landmark,
-  Layers,
   LayoutDashboard,
   Menu,
   Monitor,
@@ -52,7 +51,6 @@ const MODULE_ICONS: Record<ErpModuleKey, LucideIcon> = {
   payroll: Users,
   tax: Landmark,
   budgeting: Wallet,
-  sync: Layers,
 };
 
 const PREVIEW_NAV_ICONS: LucideIcon[] = [LayoutDashboard, BookOpen, Wallet, FolderKanban];

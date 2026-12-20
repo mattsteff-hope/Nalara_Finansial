@@ -23,7 +23,6 @@ export const metadata: Metadata = {
     "manajemen stok",
     "pajak UMKM",
     "PPh Final UMKM",
-    "Coretax",
     "software akuntansi Indonesia",
   ],
   alternates: {
