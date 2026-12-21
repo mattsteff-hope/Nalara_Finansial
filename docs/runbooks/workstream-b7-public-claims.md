@@ -1,7 +1,6 @@
 # Workstream B7 — public claims reconciliation
 
-Status: **20 December 2026 — founder decision recorded and implemented on local
-`main`; not deployed.**
+Status: **20 December 2026 — implemented; deployment updated 21 December 2026.**
 
 ## Decision
 
@@ -73,8 +72,8 @@ connector fair-use readout until integrations ship.
 
 ## Remaining before public launch
 
-Production is still at migration `0032`; in-progress B3 migrations start at `0033` and no
-push/deploy has been performed. B3 hosted checkout/live Xendit verification, B4 paid
-upgrade and B6 legal/support/tax-invoice readiness remain outstanding. B7 is no
+Before the 21 December rollout production was at migration `0032`; B3 now uses a
+manual request/review flow instead of Xendit checkout. Automated hosted checkout,
+receipts and B6 legal/support/tax-invoice readiness remain outstanding. B7 is no
 longer a blocker; future shipped capabilities must be added to the landings only
-after they are real.
+after they are real. Deployment status is recorded in `workstream-b-rollout.md`.

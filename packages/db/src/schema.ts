@@ -101,6 +101,10 @@ export const users = pgTable("users", {
   // Kitchen Display and advance a ticket's status. See
   // packages/auth/src/pos-access.ts for their capability predicates.
   role: text("role").notNull().default("Client Admin"),
+  // Additional, scoped permission for the manual billing review queue
+  // (Workstream B3, migration 0036). Independent of the user's primary role;
+  // the first reviewer is granted explicitly after migration.
+  billingReviewer: boolean("billing_reviewer").notNull().default(false),
   // Home outlet for a POS-scoped teammate (Phase 26). Nullable and
   // meaningful for every role, not just Waiter/Kitchen, a Client
   // Admin/Accountant/Bookkeeper managing one physical location can be
@@ -299,6 +303,45 @@ export const billingCheckoutSessions = pgTable("billing_checkout_sessions", {
   ),
   amountCheck: check("billing_checkout_sessions_amount_check", sql`${table.amountCents} > 0`),
   currencyCheck: check("billing_checkout_sessions_currency_check", sql`${table.currency} = 'IDR'`),
+}));
+
+// Manual plan-request queue (Workstream B3, migration 0036). Before an
+// automated provider is enabled, a Client Admin submits a request for a
+// public plan and an explicitly flagged billing reviewer verifies payment and
+// approves/rejects it. Approval is the only path that changes the plan and
+// starts a one-month active period; every decision is audited.
+export const billingManualRequests = pgTable("billing_manual_requests", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  planCode: text("plan_code").notNull(),
+  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  currency: text("currency").notNull().default("IDR"),
+  status: text("status").notNull().default("pending"),
+  requestedByUserId: text("requested_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  paymentReference: text("payment_reference"),
+  decisionNote: text("decision_note"),
+  decidedByUserId: text("decided_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyStatusIdx: index("idx_billing_manual_requests_company_status").on(table.companyId, table.status),
+  statusCreatedIdx: index("idx_billing_manual_requests_status_created").on(table.status, table.createdAt),
+  onePendingPerCompany: uniqueIndex("uq_billing_manual_requests_company_pending")
+    .on(table.companyId)
+    .where(sql`${table.status} = 'pending'`),
+  planCheck: check(
+    "billing_manual_requests_plan_code_check",
+    sql`${table.planCode} IN ('starter','growth')`,
+  ),
+  statusCheck: check(
+    "billing_manual_requests_status_check",
+    sql`${table.status} IN ('pending','approved','rejected','withdrawn')`,
+  ),
+  amountCheck: check("billing_manual_requests_amount_check", sql`${table.amountCents} > 0`),
+  currencyCheck: check("billing_manual_requests_currency_check", sql`${table.currency} = 'IDR'`),
 }));
 
 // ---------- NextAuth.js (Auth.js) adapter tables ----------

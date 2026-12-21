@@ -14,7 +14,7 @@ const PERIOD_END = new Date("2027-01-20T01:00:00.000Z");
 
 function makeEvent(overrides: Partial<BillingSubscriptionEvent> = {}): BillingSubscriptionEvent {
   return {
-    provider: "xendit",
+    provider: "provider_test",
     providerEventId: "evt_1",
     eventType: "checkout.paid",
     companyId: 7,
@@ -35,7 +35,7 @@ function makeCurrent(overrides: Partial<BillingSubscriptionState> = {}): Billing
     currentPeriodEnd: new Date("2026-12-20T01:00:00.000Z"),
     cancelAtPeriodEnd: false,
     cancelledAt: null,
-    billingProvider: "xendit",
+    billingProvider: "provider_test",
     billingProviderSubscriptionId: "sub_1",
     ...overrides,
   };
@@ -61,7 +61,7 @@ describe("billing subscription events", () => {
       currentPeriodEnd: PERIOD_END,
       cancelAtPeriodEnd: false,
       cancelledAt: null,
-      billingProvider: "xendit",
+      billingProvider: "provider_test",
       billingProviderSubscriptionId: "sub_1",
       updatedAt: NOW,
     });

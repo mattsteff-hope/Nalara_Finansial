@@ -1,6 +1,6 @@
 # Workstream B5 pricing page (local implementation)
 
-Status: **20 December 2026 — implemented on local `main`, not deployed or published.**
+Status: **21 December 2026 — implemented; deployment status in "Still gating publication".**
 
 ## Page and links
 
@@ -38,7 +38,7 @@ The page deliberately separates:
 - **Available now:** core ledger, invoices, bills, tax and financial reports, plus
   Growth payroll, budgets and projects; the 14-day trial.
 - **In development:** marketplace and delivery settlement connections, the AI
-  assistant, and self-serve paid activation/plan changes. These are not presented
+  assistant, and automated self-serve checkout/renewals. These are not presented
   as available purchases.
 - **Separate product:** Nalara POS has its own packaging and is not included in ERP
   pricing.
@@ -48,8 +48,10 @@ This is why those two modules are labelled in development on the public page eve
 though their entitlement keys and B2 gates exist. The in-app Billing & plan card uses
 the same status and hides the connector fair-use readout until integrations ship.
 
-The page visibly states that paid self-serve activation is not live yet. It must not
-be changed to imply that checkout is available until B3/B4 are live.
+The page now states that paid activation is reviewed manually: a Client Admin can
+request Starter or Growth in Billing & plan, and a Nalara reviewer verifies payment
+before activating the plan. It must not imply that automated self-serve checkout,
+recurring billing or instant activation is available.
 
 ## Still gating publication
 
@@ -57,10 +59,9 @@ be changed to imply that checkout is available until B3/B4 are live.
   capabilities for this launch. Both public landings were updated to remove WhatsApp,
   five industry modules, mock-only feeds/sync, e-Faktur/Coretax transmission and
   low-stock claims; see [`workstream-b7-public-claims.md`](workstream-b7-public-claims.md).
-- B3 hosted checkout, B4 plan selection/paid upgrade, B6 terms/privacy/refund/support
-  address and SaaS PPN/receipt confirmation remain outstanding.
-- No production deployment or push has been performed. Production is still at
-  migration `0032`; pending B3 migrations start at `0033`.
+- B3 automated hosted checkout, recurring renewals and receipts; B6 terms/privacy/
+  refund/support address and SaaS PPN/receipt confirmation remain outstanding.
+  Manual plan request/review is implemented as the current paid path.
 
 ## Local verification
 

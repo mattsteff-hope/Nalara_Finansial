@@ -4,11 +4,12 @@
 // Usage:
 //   DATABASE_URL=postgresql://... node tools/db/verify-billing-webhook-core.mjs
 //
-// Requires migrations 0033 through 0035 (and therefore the A2/A3 baseline, B2
+// Requires migrations 0033 through 0036 (and therefore the A2/A3 baseline, B2
 // migration 0032 and the A2 audit function). Runs fixtures in a transaction
 // and rolls them back. Checks provider-linkage columns, the reminder marker,
-// the webhook ledger, the checkout-attempt ledger, RLS/privilege lockdown,
-// audit triggers and the provider-event idempotency constraint.
+// the webhook ledger, the dormant checkout-attempt ledger, the manual billing
+// request/review table and reviewer flag, RLS/privilege lockdown, audit
+// triggers and the provider-event idempotency constraint.
 
 import crypto from "node:crypto";
 import postgres from "postgres";
@@ -219,6 +220,85 @@ async function run() {
     `;
     assert("billing checkout constraints exist", checkoutChecks[0].n >= 4, `found ${checkoutChecks[0].n}`);
 
+    const reviewerColumn = await tx`
+      select is_nullable, column_default
+      from information_schema.columns
+      where table_schema = 'public' and table_name = 'users' and column_name = 'billing_reviewer'
+    `;
+    assert(
+      "billing reviewer flag exists with a false default",
+      reviewerColumn.length === 1 &&
+        reviewerColumn[0].is_nullable === "NO" &&
+        reviewerColumn[0].column_default === "false",
+      JSON.stringify(reviewerColumn),
+    );
+    const manualTable = await tx`
+      select c.relrowsecurity
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname = 'billing_manual_requests'
+    `;
+    assert("manual billing request table exists", manualTable.length === 1);
+    assert("manual billing request table has RLS enabled", manualTable[0]?.relrowsecurity === true);
+    const manualGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_table_grants
+      where table_schema = 'public'
+        and table_name = 'billing_manual_requests'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert("anon/authenticated have no manual billing table grants", manualGrants[0].n === 0, `found ${manualGrants[0].n}`);
+    const manualSequenceGrants = await tx`
+      select count(*)::int as n
+      from information_schema.role_usage_grants
+      where object_type = 'SEQUENCE'
+        and object_schema = 'public'
+        and object_name = 'billing_manual_requests_id_seq'
+        and grantee in ('anon', 'authenticated')
+    `;
+    assert(
+      "anon/authenticated have no manual billing sequence grants",
+      manualSequenceGrants[0].n === 0,
+      `found ${manualSequenceGrants[0].n}`,
+    );
+    const manualTrigger = await tx`
+      select t.tgname
+      from pg_trigger t
+      join pg_class c on c.oid = t.tgrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and t.tgname = 'audit_row_billing_manual_requests'
+    `;
+    assert("manual billing audit trigger exists", manualTrigger.length === 1);
+    const manualIndexes = await tx`
+      select indexname, indexdef
+      from pg_indexes
+      where schemaname = 'public'
+        and tablename = 'billing_manual_requests'
+        and indexname in (
+          'idx_billing_manual_requests_company_status',
+          'idx_billing_manual_requests_status_created',
+          'uq_billing_manual_requests_company_pending'
+        )
+    `;
+    assert("manual billing lookup and pending-unique indexes exist", manualIndexes.length === 3);
+    assert(
+      "manual billing pending-unique index is partial",
+      manualIndexes.some(
+        (row) =>
+          row.indexname === "uq_billing_manual_requests_company_pending" &&
+          String(row.indexdef).includes("WHERE") &&
+          String(row.indexdef).includes("pending"),
+      ),
+    );
+    const manualChecks = await tx`
+      select count(*)::int as n
+      from pg_constraint
+      where conrelid = 'public.billing_manual_requests'::regclass and contype = 'c'
+    `;
+    assert("manual billing constraints exist", manualChecks[0].n >= 4, `found ${manualChecks[0].n}`);
+
     const [company] = await tx`
       insert into public.companies (name)
       values (${`__billing_webhook_test__${fixtureToken}`})
@@ -229,7 +309,7 @@ async function run() {
         (company_id, provider, provider_event_id, event_type, provider_subscription_id, plan_code,
          period_start, period_end, payload_hash, processed_at)
       values
-        (${company.id}, 'xendit', ${`evt_${fixtureToken}`}, 'checkout.paid', 'sub_verifier', 'growth',
+        (${company.id}, 'provider_test', ${`evt_${fixtureToken}`}, 'checkout.paid', 'sub_verifier', 'growth',
          now() - interval '1 hour', now() + interval '29 days', ${payloadHash}, now())
       returning id
     `;
@@ -242,7 +322,7 @@ async function run() {
     assert(
       "webhook event persists canonical fields",
       stored[0]?.company_id === company.id &&
-        stored[0]?.provider === "xendit" &&
+        stored[0]?.provider === "provider_test" &&
         stored[0]?.event_type === "checkout.paid" &&
         stored[0]?.payload_hash === payloadHash,
     );
@@ -281,13 +361,13 @@ async function run() {
         insert into public.billing_webhook_events
           (company_id, provider, provider_event_id, event_type, provider_subscription_id, payload_hash, processed_at)
         values
-          (${company.id}, 'xendit', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
+          (${company.id}, 'provider_test', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
       `;
       await tx`
         insert into public.billing_webhook_events
           (company_id, provider, provider_event_id, event_type, provider_subscription_id, payload_hash, processed_at)
         values
-          (${company.id}, 'xendit', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
+          (${company.id}, 'provider_test', ${providerEventId}, 'checkout.paid', 'sub_verifier', ${payloadHash}, now())
       `;
       throw new Error("duplicate provider event id was accepted");
     });

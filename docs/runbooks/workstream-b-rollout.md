@@ -1,21 +1,21 @@
 # Workstream B2 rollout and billing override runbook
 
-**Applies to:** migration `0032_billing_entitlements`, the B2 subscription/entitlement
-model, the B2 feature gates and the platform-admin subscription controls. B3 hosted
-checkout, B4 paid upgrade, B5 public pricing and B6 legal/billing operations are not
-covered here yet.
+**Applies to:** migrations `0032`–`0036`, the B2 subscription/entitlement
+model, B2 feature gates, platform-admin subscription controls and the manual
+billing request/review flow. Automated hosted checkout, receipts and B6
+legal/billing operations are not live.
 
-> **B3 groundwork (20 December 2026):** the local journal now includes
-> `0033_billing_webhook_core` (provider-linkage columns plus the webhook
-> idempotency ledger), `0034_billing_trial_reminders` (nullable one-time
-> trial-reminder marker) and `0035_billing_checkout_sessions` (provider-neutral
-> hosted-checkout attempt ledger). None is applied to production; production remains
-> at `0032`. Hosted checkout creation/UI and live provider verification are still
-> pending. Xendit callback-token verification, subscription payload mapping, the
-> provider-neutral daily trial reminder job and the provider-neutral checkout
-> session service are implemented; see
-> [`workstream-b3-xendit.md`](workstream-b3-xendit.md). A normal
-> `drizzle-kit migrate` on this checkout applies 0033 through 0035 after 0032;
+> **B3 manual billing (21 December 2026):** the journal now includes
+> `0033_billing_webhook_core` (provider-linkage columns plus inert webhook
+> ledger), `0034_billing_trial_reminders` (one-time trial-reminder marker),
+> `0035_billing_checkout_sessions` (dormant provider-neutral checkout table)
+> and `0036_billing_manual_requests` (manual request/review queue plus the
+> `users.billing_reviewer` flag). The Xendit webhook route and adapter were
+> removed from this release; no provider credentials are required. Billing &
+> plan now submits manual requests and an explicitly granted reviewer approves
+> or rejects them. See
+> [`workstream-b3-manual-billing.md`](workstream-b3-manual-billing.md). A normal
+> `drizzle-kit migrate` on this checkout applies 0033 through 0036 after 0032;
 > verify with `node tools/db/verify-billing-webhook-core.mjs`.
 
 ## Commercial decisions (20 December 2026)
@@ -26,9 +26,11 @@ covered here yet.
 - **B1 monthly prices:** Starter Rp99,000 and Growth Rp249,000 per company per
   month, excluding PPN. Monthly billing first; annual pricing is not available.
   The 14-day no-card Growth trial is unchanged.
-- **First billing provider:** Xendit Subscriptions. Credentials have not been supplied
-  yet. Callback-token verification and subscription webhook mapping are implemented;
-  Payment Session creation, hosted-checkout UX and live verification are still pending.
+- **Billing provider:** deferred for this release. Xendit Subscriptions was the
+  earlier choice, but its webhook route and adapter were removed; automated
+  checkout, provider-managed renewal and receipts remain unimplemented. Paid plan
+  activation is a manual request/reviewer decision; no provider credentials are
+  required for the current flow.
 - **B4 trial choice:** every new company keeps the 14-day Growth trial. There is no
   plan picker at signup; plan selection happens later at upgrade.
 - **B7 public claims:** show only shipped capabilities at launch. WhatsApp reminders,
@@ -190,11 +192,12 @@ administration** on the company support page. Do not edit `company_subscriptions
 
 ### Important operational note
 
-At the time of this runbook, B3 hosted checkout is not live. Granting Growth access
-manually is the only way to give a trial-expired company Growth features until B3 is
-delivered. Deploying the B2 feature gates without a checkout or extension policy will
-lock trial-expired companies out of Growth modules; plan that sequencing before
-launch.
+Automated hosted checkout is not live. A trial-expired company can submit a manual
+plan request on Billing & plan; a billing reviewer must verify payment and approve it
+before Growth features return. Granting Growth access through the platform-admin
+control is still available for support cases. Deploying the B2 feature gates without
+the manual request flow or an extension policy would lock trial-expired companies out
+of Growth modules.
 
 ## 6. Known B2 boundaries
 
@@ -212,20 +215,21 @@ launch.
   provisioned for the B2 gates, but only the mock connector exists and no AI endpoint
   is built. Billing & plan labels both modules **In development**, and the public
   pricing page lists them under roadmap rather than available features.
-- **B5 pricing page (local implementation, not deployed):** `/pricing` shows the
+- **B5 pricing page (implementation; rollout status in §8):** `/pricing` shows the
   founder-set prices with a bilingual comparison, FAQ, and a truthful
   capabilities/roadmap section. It is linked from both ERP landings and from the auth
-  screens. See [`workstream-b5-pricing.md`](workstream-b5-pricing.md). Public release
-  remains blocked by B3 checkout and B4 paid upgrade.
-- **B3/B4 dev-only mock checkout:** outside production, setting
-  `BILLING_PROVIDER=mock` lets a Client Admin pick Starter/Growth on Billing & plan
-  and complete a simulated checkout to exercise the B4 upgrade flow. It never
-  charges money and is forcibly disabled in production. It is not a substitute for
-  a real provider adapter.
-- **B3/B4/B6:** no live hosted checkout (Xendit adapter), production paid activation,
-  receipts or legal/billing-operations package is present yet. Without a configured
-  adapter the customer Billing & plan screen remains read-only and says paid
-  activation is pending.
+  screens. The copy now describes manual activation review, not self-serve checkout.
+  See [`workstream-b5-pricing.md`](workstream-b5-pricing.md).
+- **B3/B4 manual billing:** a Client Admin can request Starter/Growth on Billing &
+  plan (legacy companies see no plan cards; active plans are only offered a higher
+  plan). A user with `users.billing_reviewer = true` or the `Nalara Platform Admin`
+  role can approve or reject pending requests on the same page. Approval activates
+  the selected plan for one month with `billing_provider = manual`; rejection and
+  withdrawal leave entitlements unchanged. See
+  [`workstream-b3-manual-billing.md`](workstream-b3-manual-billing.md).
+- **B3/B4/B6 remaining:** automated hosted checkout/renewal, receipts, dunning and
+  the legal/billing-operations package are not present. Trial reminders exist in
+  code; production Inngest/Resend scheduling still needs verification.
 
 ## 7. Rollback and incident handling
 
@@ -247,13 +251,10 @@ launch.
 
 - B1 final packaging validation and any later price changes. The initial pricing and
   fair-use guardrails were recorded on 20 December 2026.
-- B3 Xendit onboarding and credentials, hosted checkout, live webhook
-  verification, receipts and end-to-end paid-path verification. The trial
-  reminder job exists but Inngest/Resend production scheduling still needs to be
-  verified.
-- B4 paid upgrade and plan selection against a real provider (the founder confirmed
-  every new company starts the 14-day Growth trial). A dev-only mock path exists.
-- Deploy the B5 bilingual pricing page and the updated, shipped-only landings only
-  after B3 checkout and the legal/support package are ready.
+- Automated B3 checkout, renewal automation, receipts and end-to-end provider
+  verification (manual request/review is the current paid path). The trial reminder
+  job exists but Inngest/Resend production scheduling still needs to be verified.
+- B4 automated paid upgrade and renewal (the founder confirmed every new company
+  starts the 14-day Growth trial; manual request/review handles activation now).
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and
   SaaS PPN/receipt confirmation.

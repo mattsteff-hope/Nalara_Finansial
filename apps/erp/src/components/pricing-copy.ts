@@ -62,7 +62,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
       body: "Two clear ERP plans for Indonesian SMEs. Every new company starts with a 14-day Growth trial, with no card required.",
       cta: "Start a 14-day Growth trial",
       billingNotice:
-        "Paid self-serve activation is not live yet. New companies can start the Growth trial today. Checkout will appear in Billing & plan when paid billing opens.",
+        "Paid activation is reviewed manually for now. New companies can start the Growth trial today, then request Starter or Growth from Billing & plan. A Nalara reviewer verifies payment before activating the plan.",
     },
     plans: {
       heading: "Two plans for how SMEs actually work",
@@ -95,7 +95,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
       ],
       cardCta: "Start 14-day Growth trial",
       plansNote:
-        "Every new company starts on the Growth trial. Paid plan selection and checkout are coming when billing opens.",
+        "Every new company starts on the Growth trial. Request Starter or Growth in Billing & plan; a Nalara reviewer verifies payment before the plan activates.",
     },
     capability: {
       heading: "What is available today",
@@ -115,7 +115,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
           items: [
             "Marketplace and delivery settlement connections",
             "AI assistant",
-            "Self-serve paid activation and plan changes",
+            "Automated self-serve checkout and renewals",
           ],
         },
         {
@@ -137,7 +137,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
         {
           question: "What happens when the trial ends?",
           answer:
-            "Growth modules stop at the end of the trial and the core accounting features remain available. Paid self-serve activation is not live yet. We will announce checkout here and in Billing & plan when it opens.",
+            "Growth modules stop at the end of the trial and the core accounting features remain available. Request Starter or Growth in Billing & plan and include a payment reference. A Nalara reviewer verifies payment before activating the plan. Approval starts a one-month paid period.",
         },
         {
           question: "What are the Growth fair-use limits?",
@@ -177,7 +177,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
       body: "Dua paket ERP yang jelas untuk UMKM Indonesia. Setiap perusahaan baru memulai uji coba Growth selama 14 hari, tanpa kartu kredit.",
       cta: "Mulai uji coba Growth 14 hari",
       billingNotice:
-        "Aktivasi berbayar mandiri belum tersedia. Perusahaan baru dapat memulai uji coba Growth hari ini. Checkout akan muncul di Tagihan & paket saat penagihan berbayar dibuka.",
+        "Aktivasi berbayar untuk sementara ditinjau manual. Perusahaan baru dapat memulai uji coba Growth hari ini, lalu meminta Starter atau Growth di Tagihan & paket. Peninjau Nalara memverifikasi pembayaran sebelum mengaktifkan paket.",
     },
     plans: {
       heading: "Dua paket untuk cara UMKM benar-benar bekerja",
@@ -210,7 +210,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
       ],
       cardCta: "Mulai uji coba Growth 14 hari",
       plansNote:
-        "Semua perusahaan baru memulai uji coba Growth. Pemilihan paket dan checkout berbayar akan tersedia saat penagihan dibuka.",
+        "Semua perusahaan baru memulai uji coba Growth. Minta Starter atau Growth di Tagihan & paket; peninjau Nalara memverifikasi pembayaran sebelum paket aktif.",
     },
     capability: {
       heading: "Yang tersedia hari ini",
@@ -230,7 +230,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
           items: [
             "Koneksi dan rekonsiliasi penyelesaian marketplace dan pengantaran",
             "Asisten AI",
-            "Aktivasi berbayar mandiri dan perubahan paket",
+            "Checkout mandiri otomatis dan perpanjangan",
           ],
         },
         {
@@ -252,7 +252,7 @@ export const PRICING_COPY: Record<Lang, PricingCopy> = {
         {
           question: "Apa yang terjadi setelah uji coba berakhir?",
           answer:
-            "Modul Growth berhenti pada akhir uji coba dan fitur akuntansi inti tetap tersedia. Aktivasi berbayar mandiri belum tersedia. Kami akan mengumumkan checkout di halaman ini dan di Tagihan & paket saat dibuka.",
+            "Modul Growth berhenti pada akhir uji coba dan fitur akuntansi inti tetap tersedia. Minta Starter atau Growth di Tagihan & paket dan sertakan referensi pembayaran. Peninjau Nalara memverifikasi pembayaran sebelum mengaktifkan paket. Persetujuan memulai periode berbayar satu bulan.",
         },
         {
           question: "Bagaimana batas penggunaan wajar Growth?",

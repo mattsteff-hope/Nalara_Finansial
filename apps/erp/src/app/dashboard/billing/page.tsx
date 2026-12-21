@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Check, Clock3, X } from "lucide-react";
 import { db } from "@nalara/db";
-import { billingCheckoutSessions } from "@nalara/db/schema";
+import { billingManualRequests, companies } from "@nalara/db/schema";
 import { ROLES, requireSession } from "@nalara/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
@@ -11,22 +11,27 @@ import { FEATURE_KEYS, PLAN_CATALOG, isFeatureShipped } from "@/lib/billing/plan
 import { FAIR_USE_METRICS, fairUseLimitsForPlan } from "@/lib/billing/fair-use";
 import { getFairUseUsage } from "@/lib/billing/fair-use-server";
 import { formatIdrCents } from "@/lib/billing/price-format";
-import { getConfiguredBillingCheckoutProvider } from "@/lib/billing/checkout-provider-config";
-import { cancelMockCheckoutAction, completeMockCheckoutAction, startBillingCheckoutAction } from "./actions";
+import { canUserReviewManualBilling } from "@/lib/billing/manual-billing";
+import {
+  approveManualBillingRequestAction,
+  rejectManualBillingRequestAction,
+  submitManualBillingRequestAction,
+  withdrawManualBillingRequestAction,
+} from "./actions";
 
 /**
- * Commercial plan state (Workstream B2/B4). When a checkout adapter is
- * configured, eligible Client Admins can select a plan and continue to the
- * hosted checkout. The only adapter today is a dev-only local mock; production
- * without an adapter remains read-only.
+ * Commercial plan state (Workstream B2/B4). Paid activation is currently
+ * handled by a manual request/review queue: a Client Admin submits a request
+ * for a public plan and an explicitly flagged billing reviewer checks payment
+ * and approves or rejects it. No automated provider is wired in this release.
  */
 export default async function BillingPage({
   searchParams,
 }: {
   searchParams?: Promise<{
-    checkout?: string | string[];
-    checkoutError?: string | string[];
-    mockCheckout?: string | string[];
+    billingRequest?: string | string[];
+    billingReview?: string | string[];
+    billingError?: string | string[];
   }>;
 }) {
   const session = await requireSession();
@@ -69,119 +74,166 @@ export default async function BillingPage({
     : [];
   const fairUseUsage =
     fairUseLimits && fairUseMetrics.length > 0 ? await getFairUseUsage(companyId) : null;
-  const checkoutProvider = getConfiguredBillingCheckoutProvider();
+
   const isClientAdmin = session.user.role === ROLES.CLIENT_ADMIN;
-  const canShowPlanPicker =
-    checkoutProvider !== null &&
-    isClientAdmin &&
-    entitlements.plan.code !== "legacy" &&
-    entitlements.effectiveStatus !== "active";
-  const checkoutPlans = (["starter", "growth"] as const).map((code) => ({
+  const isReviewer = await canUserReviewManualBilling(session.user.id);
+
+  const [pendingRequest] = await db
+    .select({
+      id: billingManualRequests.id,
+      planCode: billingManualRequests.planCode,
+      amountCents: billingManualRequests.amountCents,
+      paymentReference: billingManualRequests.paymentReference,
+      createdAt: billingManualRequests.createdAt,
+      status: billingManualRequests.status,
+    })
+    .from(billingManualRequests)
+    .where(and(eq(billingManualRequests.companyId, companyId), eq(billingManualRequests.status, "pending")))
+    .limit(1);
+
+  const pendingReviewRequests = isReviewer
+    ? await db
+        .select({
+          id: billingManualRequests.id,
+          companyId: billingManualRequests.companyId,
+          companyName: companies.name,
+          planCode: billingManualRequests.planCode,
+          amountCents: billingManualRequests.amountCents,
+          paymentReference: billingManualRequests.paymentReference,
+          createdAt: billingManualRequests.createdAt,
+        })
+        .from(billingManualRequests)
+        .innerJoin(companies, eq(billingManualRequests.companyId, companies.id))
+        .where(eq(billingManualRequests.status, "pending"))
+        .orderBy(desc(billingManualRequests.createdAt))
+        .limit(100)
+    : [];
+
+  const planRank: Record<string, number> = { starter: 0, growth: 1 };
+  const availablePlanCodes = (["starter", "growth"] as const).filter((code) => {
+    if (entitlements.plan.code === "legacy") return false;
+    if (entitlements.effectiveStatus === "active") {
+      return planRank[code] > (planRank[entitlements.plan.code] ?? 0);
+    }
+    return true;
+  });
+  const offerPlanPicker =
+    isClientAdmin && pendingRequest === undefined && availablePlanCodes.length > 0;
+  const manualPlans = availablePlanCodes.map((code) => ({
     code,
     name: t(`billing.plan.${code}`),
     price: formatIdrCents(PLAN_CATALOG[code].monthlyPriceCents ?? 0, lang),
   }));
 
-  const rawMockCheckout = typeof query.mockCheckout === "string" ? query.mockCheckout : null;
-  const mockCheckoutId = rawMockCheckout === null ? null : Number(rawMockCheckout);
-  let mockCheckout: {
-    id: number;
-    planCode: string;
-    amountCents: number;
-    status: string;
-  } | null = null;
-  if (
-    checkoutProvider?.name === "mock" &&
-    isClientAdmin &&
-    mockCheckoutId !== null &&
-    Number.isSafeInteger(mockCheckoutId) &&
-    mockCheckoutId > 0
-  ) {
-    const [row] = await db
-      .select({
-        id: billingCheckoutSessions.id,
-        planCode: billingCheckoutSessions.planCode,
-        amountCents: billingCheckoutSessions.amountCents,
-        status: billingCheckoutSessions.status,
-      })
-      .from(billingCheckoutSessions)
-      .where(
-        and(
-          eq(billingCheckoutSessions.id, mockCheckoutId),
-          eq(billingCheckoutSessions.companyId, companyId),
-          eq(billingCheckoutSessions.provider, "mock"),
-        ),
-      )
-      .limit(1);
-    mockCheckout = row ?? null;
-  }
-  const checkoutStatus = typeof query.checkout === "string" ? query.checkout : null;
-  const checkoutError = typeof query.checkoutError === "string" ? query.checkoutError : null;
-  const showCheckoutBanner = checkoutProvider !== null;
-  const checkoutErrorMessage =
-    checkoutError === null
+  const billingRequest = typeof query.billingRequest === "string" ? query.billingRequest : null;
+  const billingReview = typeof query.billingReview === "string" ? query.billingReview : null;
+  const billingError = typeof query.billingError === "string" ? query.billingError : null;
+  const billingErrorMessage =
+    billingError === null
       ? null
-      : checkoutError === "forbidden"
-        ? t("billing.checkout.adminOnly")
-        : t("billing.checkout.error");
+      : billingError === "pending_exists"
+        ? t("billing.manual.error.pendingExists")
+        : billingError === "forbidden"
+          ? t("billing.manual.error.forbidden")
+          : billingError === "invalid_reference"
+            ? t("billing.manual.error.invalidReference")
+            : billingError === "invalid_note"
+              ? t("billing.manual.error.invalidNote")
+              : t("billing.manual.error.generic");
 
   return (
     <main className="flex flex-1 flex-col gap-6">
       <DashboardPageHeader titleKey="billing.title" descriptionKey="billing.description" />
 
-      {showCheckoutBanner && checkoutStatus === "success" ? (
+      {billingRequest === "submitted" ? (
         <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm text-foreground">
-          {t("billing.checkout.success")}
+          {t("billing.manual.submitted")}
         </p>
       ) : null}
-      {showCheckoutBanner && checkoutStatus === "cancelled" ? (
+      {billingRequest === "withdrawn" ? (
         <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-          {t("billing.checkout.cancelled")}
+          {t("billing.manual.withdrawn")}
         </p>
       ) : null}
-      {showCheckoutBanner && checkoutErrorMessage ? (
+      {isReviewer && billingReview === "approved" ? (
+        <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm text-foreground">
+          {t("billing.manual.reviewApproved")}
+        </p>
+      ) : null}
+      {isReviewer && billingReview === "rejected" ? (
+        <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+          {t("billing.manual.reviewRejected")}
+        </p>
+      ) : null}
+      {billingErrorMessage ? (
         <p role="alert" className="rounded-lg bg-status-critical-bg p-3 text-sm text-status-critical-fg">
-          {checkoutErrorMessage}
+          {billingErrorMessage}
         </p>
       ) : null}
 
-      {mockCheckout && mockCheckout.status === "open" ? (
+      {isReviewer ? (
         <Card className="border-primary/40">
           <CardHeader>
-            <CardTitle>{t("billing.checkout.mockTitle")}</CardTitle>
-            <CardDescription>
-              {t("billing.checkout.mockDescription", {
-                plan: t(`billing.plan.${mockCheckout.planCode}`),
-              })}
-            </CardDescription>
+            <CardTitle>{t("billing.manual.reviewTitle")}</CardTitle>
+            <CardDescription>{t("billing.manual.reviewDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/20 p-3 text-sm">
-              <span className="text-muted-foreground">{t("billing.checkout.amount")}</span>
-              <span className="font-heading text-xl font-semibold tabular-nums">
-                {formatIdrCents(mockCheckout.amountCents, lang)}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <form action={completeMockCheckoutAction}>
-                <input type="hidden" name="checkoutId" value={mockCheckout.id} />
-                <button
-                  type="submit"
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  {t("billing.checkout.simulated")}
-                </button>
-              </form>
-              <form action={cancelMockCheckoutAction}>
-                <input type="hidden" name="checkoutId" value={mockCheckout.id} />
-                <button
-                  type="submit"
-                  className="inline-flex h-10 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium transition-colors hover:bg-muted"
-                >
-                  {t("billing.checkout.cancel")}
-                </button>
-              </form>
-            </div>
+            {pendingReviewRequests.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("billing.manual.noPending")}</p>
+            ) : (
+              pendingReviewRequests.map((request) => (
+                <div key={request.id} className="rounded-xl border border-border bg-background p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{request.companyName}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {t("billing.manual.reviewRequest", {
+                          id: request.id,
+                          plan: t(`billing.plan.${request.planCode}`),
+                          date: dateFormatter.format(request.createdAt),
+                        })}
+                      </p>
+                    </div>
+                    <p className="font-heading text-lg font-semibold tabular-nums">
+                      {formatIdrCents(request.amountCents, lang)}
+                    </p>
+                  </div>
+                  {request.paymentReference ? (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {t("billing.manual.paymentReferenceLabel")}: {request.paymentReference}
+                    </p>
+                  ) : null}
+                  <form action={approveManualBillingRequestAction} className="mt-4 flex flex-col gap-3">
+                    <input type="hidden" name="requestId" value={request.id} />
+                    <label className="flex flex-col gap-1.5 text-sm">
+                      <span className="text-muted-foreground">{t("billing.manual.decisionNote")}</span>
+                      <input
+                        type="text"
+                        name="decisionNote"
+                        maxLength={500}
+                        placeholder={t("billing.manual.decisionNotePlaceholder")}
+                        className="h-9 rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                      >
+                        {t("billing.manual.approve")}
+                      </button>
+                      <button
+                        type="submit"
+                        formAction={rejectManualBillingRequestAction}
+                        className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-background px-3.5 text-sm font-medium transition-colors hover:bg-muted"
+                      >
+                        {t("billing.manual.reject")}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -267,18 +319,59 @@ export default async function BillingPage({
             </CardContent>
           </Card>
 
-          {canShowPlanPicker ? (
+          {pendingRequest ? (
             <Card>
               <CardHeader>
-                <CardTitle>{t("billing.checkout.title")}</CardTitle>
-                <CardDescription>{t("billing.checkout.description")}</CardDescription>
+                <CardTitle>{t("billing.manual.pendingTitle")}</CardTitle>
+                <CardDescription>{t("billing.manual.pendingDescription")}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <div className="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="text-muted-foreground">{t("billing.manual.planLabel")}</p>
+                    <p className="mt-1 font-medium">{t(`billing.plan.${pendingRequest.planCode}`)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">{t("billing.manual.amount")}</p>
+                    <p className="mt-1 font-medium tabular-nums">{formatIdrCents(pendingRequest.amountCents, lang)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">{t("billing.manual.submittedLabel")}</p>
+                    <p className="mt-1 font-medium">{dateFormatter.format(pendingRequest.createdAt)}</p>
+                  </div>
+                </div>
+                {pendingRequest.paymentReference ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("billing.manual.paymentReferenceLabel")}: {pendingRequest.paymentReference}
+                  </p>
+                ) : null}
+                {isClientAdmin ? (
+                  <form action={withdrawManualBillingRequestAction}>
+                    <input type="hidden" name="requestId" value={pendingRequest.id} />
+                    <button
+                      type="submit"
+                      className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-background px-3.5 text-sm font-medium transition-colors hover:bg-muted"
+                    >
+                      {t("billing.manual.withdraw")}
+                    </button>
+                  </form>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {offerPlanPicker ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("billing.manual.planTitle")}</CardTitle>
+                <CardDescription>{t("billing.manual.planDescription")}</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {checkoutPlans.map((plan) => (
+                  {manualPlans.map((plan) => (
                     <form
                       key={plan.code}
-                      action={startBillingCheckoutAction}
+                      action={submitManualBillingRequestAction}
                       className="flex flex-col rounded-xl border border-border bg-background p-4"
                     >
                       <input type="hidden" name="planCode" value={plan.code} />
@@ -287,20 +380,28 @@ export default async function BillingPage({
                         {t("billing.pricePerMonth", { price: plan.price })} ·{" "}
                         {t("billing.priceExcludingTax")}
                       </p>
+                      <label className="mt-4 flex flex-col gap-1.5 text-sm">
+                        <span className="text-muted-foreground">{t("billing.manual.paymentReferenceLabel")}</span>
+                        <input
+                          type="text"
+                          name="paymentReference"
+                          maxLength={200}
+                          placeholder={t("billing.manual.paymentReferencePlaceholder")}
+                          className="h-9 rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </label>
                       <button
                         type="submit"
                         className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                       >
-                        {t("billing.checkout.choosePlan", { plan: plan.name })}
+                        {t("billing.manual.requestPlan", { plan: plan.name })}
                       </button>
                     </form>
                   ))}
                 </div>
-                {checkoutProvider?.name === "mock" ? (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {t("billing.checkout.testMode")}
-                  </p>
-                ) : null}
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("billing.manual.planNote")}
+                </p>
               </CardContent>
             </Card>
           ) : null}
@@ -329,10 +430,8 @@ export default async function BillingPage({
             </Card>
           ) : null}
 
-          {checkoutProvider === null ? (
-            <p className="text-sm text-muted-foreground">{t("billing.upgradePending")}</p>
-          ) : !isClientAdmin && entitlements.plan.code !== "legacy" && entitlements.effectiveStatus !== "active" ? (
-            <p className="text-sm text-muted-foreground">{t("billing.checkout.adminOnly")}</p>
+          {!isClientAdmin && entitlements.plan.code !== "legacy" ? (
+            <p className="text-sm text-muted-foreground">{t("billing.manual.adminOnly")}</p>
           ) : null}
         </>
       )}

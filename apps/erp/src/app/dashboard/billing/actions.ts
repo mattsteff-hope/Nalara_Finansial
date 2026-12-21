@@ -4,23 +4,26 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ROLES, requireSession } from "@nalara/auth";
 import {
-  BillingCheckoutError,
-  startBillingCheckout,
-  type StartedBillingCheckout,
-} from "@/lib/billing/checkout";
-import { getConfiguredBillingCheckoutProvider } from "@/lib/billing/checkout-provider-config";
-import { getErpBaseUrl } from "@/lib/billing/erp-url";
-import {
-  cancelMockCheckout,
-  completeMockCheckout,
-  MockCheckoutError,
-} from "@/lib/billing/mock-checkout";
+  approveManualBillingRequest,
+  canUserReviewManualBilling,
+  createManualBillingRequest,
+  ManualBillingError,
+  rejectManualBillingRequest,
+  withdrawManualBillingRequest,
+} from "@/lib/billing/manual-billing";
 
 function fail(code: string): never {
-  redirect(`/dashboard/billing?checkoutError=${encodeURIComponent(code)}`);
+  redirect(`/dashboard/billing?billingError=${encodeURIComponent(code)}`);
 }
 
-async function requireCheckoutAdmin() {
+function actorOf(session: Awaited<ReturnType<typeof requireSession>>) {
+  return {
+    userId: session.user.id,
+    userName: session.user.name ?? session.user.email ?? "Unknown",
+  };
+}
+
+async function requireCompanyAdmin() {
   const session = await requireSession();
   const companyId = session.user.companyId;
   if (!companyId) fail("notLinked");
@@ -28,62 +31,90 @@ async function requireCheckoutAdmin() {
   return { session, companyId };
 }
 
-export async function startBillingCheckoutAction(formData: FormData): Promise<void> {
-  const { session, companyId } = await requireCheckoutAdmin();
-  const provider = getConfiguredBillingCheckoutProvider();
-  if (!provider) fail("unavailable");
+async function requireBillingReviewer() {
+  const session = await requireSession();
+  if (!(await canUserReviewManualBilling(session.user.id))) fail("forbidden");
+  return session;
+}
 
+export async function submitManualBillingRequestAction(formData: FormData): Promise<void> {
+  const { session, companyId } = await requireCompanyAdmin();
   const planCode = String(formData.get("planCode") ?? "");
-  const base = getErpBaseUrl();
-  let started: StartedBillingCheckout;
+  const rawReference = formData.get("paymentReference");
+  const paymentReference = typeof rawReference === "string" ? rawReference : null;
+
   try {
-    started = await startBillingCheckout({
+    await createManualBillingRequest({
       companyId,
       planCode,
-      createdByUserId: session.user.id,
-      provider,
-      successUrl: `${base}/dashboard/billing?checkout=success`,
-      cancelUrl: `${base}/dashboard/billing?checkout=cancelled`,
+      actor: actorOf(session),
+      paymentReference,
     });
   } catch (error) {
-    if (error instanceof BillingCheckoutError) {
-      console.error(`Billing checkout start failed (${error.code}).`);
-      fail(error.code);
-    }
-    throw error;
-  }
-  redirect(started.checkoutUrl);
-}
-
-async function requireMockCheckout(formData: FormData) {
-  const { companyId } = await requireCheckoutAdmin();
-  const provider = getConfiguredBillingCheckoutProvider();
-  if (!provider || provider.name !== "mock") fail("unavailable");
-  const checkoutId = Number(formData.get("checkoutId"));
-  if (!Number.isSafeInteger(checkoutId) || checkoutId <= 0) fail("invalid");
-  return { companyId, checkoutId };
-}
-
-export async function completeMockCheckoutAction(formData: FormData): Promise<void> {
-  const { companyId, checkoutId } = await requireMockCheckout(formData);
-  try {
-    await completeMockCheckout({ checkoutId, companyId });
-  } catch (error) {
-    if (error instanceof MockCheckoutError) fail(error.code);
+    if (error instanceof ManualBillingError) fail(error.code);
     throw error;
   }
   revalidatePath("/dashboard/billing");
-  redirect("/dashboard/billing?checkout=success");
+  redirect("/dashboard/billing?billingRequest=submitted");
 }
 
-export async function cancelMockCheckoutAction(formData: FormData): Promise<void> {
-  const { companyId, checkoutId } = await requireMockCheckout(formData);
+export async function withdrawManualBillingRequestAction(formData: FormData): Promise<void> {
+  const { session, companyId } = await requireCompanyAdmin();
+  const requestId = Number(formData.get("requestId"));
+  if (!Number.isSafeInteger(requestId) || requestId <= 0) fail("not_found");
+
   try {
-    await cancelMockCheckout({ checkoutId, companyId });
+    await withdrawManualBillingRequest({
+      requestId,
+      companyId,
+      actor: actorOf(session),
+    });
   } catch (error) {
-    if (error instanceof MockCheckoutError) fail(error.code);
+    if (error instanceof ManualBillingError) fail(error.code);
     throw error;
   }
   revalidatePath("/dashboard/billing");
-  redirect("/dashboard/billing?checkout=cancelled");
+  redirect("/dashboard/billing?billingRequest=withdrawn");
+}
+
+export async function approveManualBillingRequestAction(formData: FormData): Promise<void> {
+  const session = await requireBillingReviewer();
+  const requestId = Number(formData.get("requestId"));
+  if (!Number.isSafeInteger(requestId) || requestId <= 0) fail("not_found");
+  const rawNote = formData.get("decisionNote");
+  const decisionNote = typeof rawNote === "string" ? rawNote : null;
+
+  try {
+    await approveManualBillingRequest({
+      requestId,
+      reviewer: actorOf(session),
+      decisionNote,
+    });
+  } catch (error) {
+    if (error instanceof ManualBillingError) fail(error.code);
+    throw error;
+  }
+  revalidatePath("/dashboard/billing");
+  redirect("/dashboard/billing?billingReview=approved");
+}
+
+export async function rejectManualBillingRequestAction(formData: FormData): Promise<void> {
+  const session = await requireBillingReviewer();
+  const requestId = Number(formData.get("requestId"));
+  if (!Number.isSafeInteger(requestId) || requestId <= 0) fail("not_found");
+  const rawNote = formData.get("decisionNote");
+  const decisionNote = typeof rawNote === "string" ? rawNote : null;
+
+  try {
+    await rejectManualBillingRequest({
+      requestId,
+      reviewer: actorOf(session),
+      decisionNote,
+    });
+  } catch (error) {
+    if (error instanceof ManualBillingError) fail(error.code);
+    throw error;
+  }
+  revalidatePath("/dashboard/billing");
+  redirect("/dashboard/billing?billingReview=rejected");
 }

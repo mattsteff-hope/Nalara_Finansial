@@ -253,6 +253,13 @@
       "when": 1797779391173,
       "tag": "0035_billing_checkout_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797846027227,
+      "tag": "0036_billing_manual_requests",
+      "breakpoints": true
     }
   ]
 }

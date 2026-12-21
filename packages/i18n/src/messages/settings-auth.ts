@@ -293,6 +293,93 @@ export const settingsAuth: Dict = {
     en: "Only a Client Admin can change the plan.",
     id: "Hanya Client Admin yang dapat mengubah paket.",
   },
+  "billing.manual.reviewTitle": { en: "Manual billing review", id: "Tinjauan penagihan manual" },
+  "billing.manual.reviewDescription": {
+    en: "Pending plan requests from all companies. Verify payment before approving; approval activates the plan for one month.",
+    id: "Permintaan paket yang menunggu dari semua perusahaan. Verifikasi pembayaran sebelum menyetujui; persetujuan mengaktifkan paket selama satu bulan.",
+  },
+  "billing.manual.noPending": {
+    en: "No manual billing requests are waiting.",
+    id: "Tidak ada permintaan penagihan manual yang menunggu.",
+  },
+  "billing.manual.reviewRequest": {
+    en: "Request #{id} · {plan} · submitted {date}",
+    id: "Permintaan #{id} · {plan} · dikirim {date}",
+  },
+  "billing.manual.paymentReferenceLabel": {
+    en: "Payment reference (optional)",
+    id: "Referensi pembayaran (opsional)",
+  },
+  "billing.manual.decisionNote": { en: "Review note (optional)", id: "Catatan tinjauan (opsional)" },
+  "billing.manual.decisionNotePlaceholder": {
+    en: "Visible only in the audit record",
+    id: "Hanya terlihat di catatan audit",
+  },
+  "billing.manual.approve": { en: "Approve and activate", id: "Setujui dan aktifkan" },
+  "billing.manual.reject": { en: "Reject", id: "Tolak" },
+  "billing.manual.submitted": {
+    en: "Request submitted. A Nalara reviewer will verify your payment and update your plan.",
+    id: "Permintaan dikirim. Peninjau Nalara akan memverifikasi pembayaran Anda dan memperbarui paket.",
+  },
+  "billing.manual.withdrawn": {
+    en: "Request withdrawn. Your plan was not changed.",
+    id: "Permintaan ditarik. Paket Anda tidak berubah.",
+  },
+  "billing.manual.reviewApproved": {
+    en: "Request approved. The plan is now active for one month.",
+    id: "Permintaan disetujui. Paket sekarang aktif selama satu bulan.",
+  },
+  "billing.manual.reviewRejected": {
+    en: "Request rejected. The plan was not changed.",
+    id: "Permintaan ditolak. Paket tidak berubah.",
+  },
+  "billing.manual.error.pendingExists": {
+    en: "A manual billing request is already pending for this company.",
+    id: "Permintaan penagihan manual sudah menunggu untuk perusahaan ini.",
+  },
+  "billing.manual.error.forbidden": {
+    en: "You do not have permission to do that.",
+    id: "Anda tidak memiliki izin untuk tindakan itu.",
+  },
+  "billing.manual.error.invalidReference": {
+    en: "The payment reference is too long.",
+    id: "Referensi pembayaran terlalu panjang.",
+  },
+  "billing.manual.error.invalidNote": {
+    en: "The review note is too long.",
+    id: "Catatan tinjauan terlalu panjang.",
+  },
+  "billing.manual.error.generic": {
+    en: "The manual billing request could not be completed. Try again.",
+    id: "Permintaan penagihan manual tidak dapat diselesaikan. Coba lagi.",
+  },
+  "billing.manual.pendingTitle": { en: "Manual review pending", id: "Menunggu tinjauan manual" },
+  "billing.manual.pendingDescription": {
+    en: "A Nalara reviewer will check your payment and activate your plan. Your current access does not change until it is approved.",
+    id: "Peninjau Nalara akan memeriksa pembayaran Anda dan mengaktifkan paket. Akses saat ini tidak berubah sampai disetujui.",
+  },
+  "billing.manual.planLabel": { en: "Requested plan", id: "Paket yang diminta" },
+  "billing.manual.amount": { en: "Amount", id: "Jumlah" },
+  "billing.manual.submittedLabel": { en: "Submitted", id: "Dikirim" },
+  "billing.manual.withdraw": { en: "Withdraw request", id: "Tarik permintaan" },
+  "billing.manual.planTitle": { en: "Choose a plan", id: "Pilih paket" },
+  "billing.manual.planDescription": {
+    en: "Submit a request for a paid plan. A Nalara reviewer will verify payment before activating it.",
+    id: "Kirim permintaan untuk paket berbayar. Peninjau Nalara akan memverifikasi pembayaran sebelum mengaktifkannya.",
+  },
+  "billing.manual.paymentReferencePlaceholder": {
+    en: "Bank transfer ID or note (optional)",
+    id: "ID transfer bank atau catatan (opsional)",
+  },
+  "billing.manual.requestPlan": { en: "Request {plan}", id: "Minta {plan}" },
+  "billing.manual.planNote": {
+    en: "Requests are reviewed manually. Your plan does not change until a reviewer approves it. Access continues through the trial until then.",
+    id: "Permintaan ditinjau manual. Paket tidak berubah sampai peninjau menyetujuinya. Akses tetap berjalan selama uji coba sampai saat itu.",
+  },
+  "billing.manual.adminOnly": {
+    en: "Only a Client Admin can request a plan change.",
+    id: "Hanya Client Admin yang dapat meminta perubahan paket.",
+  },
   "billing.view": { en: "Open Billing & plan", id: "Buka Tagihan & paket" },
   "billing.settings.description": {
     en: "View your plan, trial status and included modules.",
