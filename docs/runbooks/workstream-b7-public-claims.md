@@ -1,6 +1,6 @@
 # Workstream B7 — public claims reconciliation
 
-Status: **20 December 2026 — implemented; deployment updated 21 December 2026.**
+Status: **deployed 21 December 2026 with rollout commit `4ea05ff`.**
 
 ## Decision
 
@@ -70,10 +70,11 @@ connector fair-use readout until integrations ship.
 - Public landing HTML should be checked for the pricing links and the removal of the
   banned claims after the build.
 
-## Remaining before public launch
+## Remaining work after the 21 December rollout
 
-Before the 21 December rollout production was at migration `0032`; B3 now uses a
-manual request/review flow instead of Xendit checkout. Automated hosted checkout,
-receipts and B6 legal/support/tax-invoice readiness remain outstanding. B7 is no
-longer a blocker; future shipped capabilities must be added to the landings only
-after they are real. Deployment status is recorded in `workstream-b-rollout.md`.
+The 21 December rollout deployed both landings and `/pricing`; production is at
+migration `0036` with the manual request/review flow instead of Xendit checkout.
+Automated hosted checkout, receipts and B6 legal/support/tax-invoice readiness
+remain outstanding. B7 is no longer a blocker; future shipped capabilities must
+be added to the landings only after they are real. Deployment status is recorded
+in `workstream-b-rollout.md`.

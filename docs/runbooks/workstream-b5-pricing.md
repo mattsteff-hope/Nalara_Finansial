@@ -1,6 +1,6 @@
-# Workstream B5 pricing page (local implementation)
+# Workstream B5 pricing page
 
-Status: **21 December 2026 — implemented; deployment status in "Still gating publication".**
+Status: **live since 21 December 2026** (rollout commit `4ea05ff`).
 
 ## Page and links
 
@@ -53,7 +53,7 @@ request Starter or Growth in Billing & plan, and a Nalara reviewer verifies paym
 before activating the plan. It must not imply that automated self-serve checkout,
 recurring billing or instant activation is available.
 
-## Still gating publication
+## Still gating full paid launch
 
 - **B7 is resolved.** On 20 December 2026 the founder chose to show only shipped
   capabilities for this launch. Both public landings were updated to remove WhatsApp,
@@ -62,6 +62,9 @@ recurring billing or instant activation is available.
 - B3 automated hosted checkout, recurring renewals and receipts; B6 terms/privacy/
   refund/support address and SaaS PPN/receipt confirmation remain outstanding.
   Manual plan request/review is implemented as the current paid path.
+- Production smoke check on 21 December 2026: `/pricing` returned 200 with the
+  manual-activation copy and both prices, both landings linked to it, and the old
+  "paid self-serve activation is not live yet" copy is gone.
 
 ## Local verification
 

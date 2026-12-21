@@ -18,6 +18,19 @@ legal/billing operations are not live.
 > `drizzle-kit migrate` on this checkout applies 0033 through 0036 after 0032;
 > verify with `node tools/db/verify-billing-webhook-core.mjs`.
 
+> **Production rollout — 21 December 2026:** fresh backup
+> `C:\Nalara Finansial\backups\nalara-full-20261221T095712Z.dump` (1,403,168 bytes,
+> SHA-256 `d15e0520a6706181870778aec832015ff270a971ab81ee715d8b395a31d586f7`,
+> `pg_restore --list` OK) was taken before migrating. Drizzle applied `0033`–`0036`;
+> production is at ledger `0036_billing_manual_requests` with no pending migrations.
+> Post-migration B2 (13/13), B3 (32/32), RLS (90/90) and audit (35/35) checks passed.
+> The billing-reviewer flag was granted to the founder-selected Client Admin
+> (`mattsteff@hopemityconsulting.com`); one of 11 users has the flag. `main` was
+> pushed `2dce7b4..4ea05ff`. Workers Builds published the ERP code: `/pricing` is
+> 200 with the manual-activation copy and prices, both landings have pricing links,
+> signed-out Billing redirects to `/login`, and the removed
+> `/api/billing/webhooks/xendit` route returns 404.
+
 ## Commercial decisions (20 December 2026)
 
 - **Growth fair-use guardrails:** 50 active employees, 25 projects and 3 active
@@ -215,7 +228,7 @@ of Growth modules.
   provisioned for the B2 gates, but only the mock connector exists and no AI endpoint
   is built. Billing & plan labels both modules **In development**, and the public
   pricing page lists them under roadmap rather than available features.
-- **B5 pricing page (implementation; rollout status in §8):** `/pricing` shows the
+- **B5 pricing page (live 21 December 2026):** `/pricing` shows the
   founder-set prices with a bilingual comparison, FAQ, and a truthful
   capabilities/roadmap section. It is linked from both ERP landings and from the auth
   screens. The copy now describes manual activation review, not self-serve checkout.
@@ -247,7 +260,7 @@ of Growth modules.
   until the audit actor can be resolved and the Billing & plan page reflects the
   intended entitlement.
 
-## 8. Still required before public paid launch
+## 8. Remaining limitations after the 21 December rollout
 
 - B1 final packaging validation and any later price changes. The initial pricing and
   fair-use guardrails were recorded on 20 December 2026.

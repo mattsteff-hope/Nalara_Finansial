@@ -80,10 +80,17 @@ approve its request.
   refusal, reviewer flag access, approval → active Growth with
   `billing_provider = manual` and a one-month period, idempotent re-approval,
   rejection leaving the trial, withdrawal and stale-decision refusal.
-- Production rollout: take and verify a fresh full backup, apply pending
-  migrations with Drizzle, verify the migration/RLS/entitlement checks, grant
-  `billing_reviewer` to the chosen reviewer, then push the branch for Workers
-  Builds. Do not deploy code before its DB migrations are present.
+- Production rollout completed on 21 December 2026: fresh backup
+  `C:\Nalara Finansial\backups\nalara-full-20261221T095712Z.dump` (1,403,168
+  bytes; SHA-256 `d15e0520a6706181870778aec832015ff270a971ab81ee715d8b395a31d586f7`;
+  `pg_restore --list` OK) was taken first, Drizzle applied `0033`–`0036` and the
+  post-migration checks passed: B3 32/32, B2 13/13, RLS 90/90, audit 35/35.
+  `billing_reviewer` was granted to the founder-selected Client Admin account
+  (`mattsteff@hopemityconsulting.com`; one reviewer out of 11 users).
+  `main` was pushed `2dce7b4..4ea05ff` and Workers Builds published it:
+  `/pricing` is 200 with manual-activation copy, both landings link to it, and
+  the removed `/api/billing/webhooks/xendit` returns 404. No provider credentials
+  were needed.
 - Post-migration read-only checks:
 
 ```powershell
