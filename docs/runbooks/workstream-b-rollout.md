@@ -242,7 +242,10 @@ of Growth modules.
   [`workstream-b3-manual-billing.md`](workstream-b3-manual-billing.md).
 - **B3/B4/B6 remaining:** automated hosted checkout/renewal, receipts, dunning and
   the legal/billing-operations package are not present. Trial reminders exist in
-  code; production Inngest/Resend scheduling still needs verification.
+  code; production Inngest/Resend scheduling still needs verification. The
+  internal manual-flow support guide is written in
+  [`billing-support.md`](billing-support.md); customer-facing legal documents,
+  support address, PPN/receipt treatment and notification emails remain open.
 
 ## 7. Rollback and incident handling
 
@@ -270,4 +273,6 @@ of Growth modules.
 - B4 automated paid upgrade and renewal (the founder confirmed every new company
   starts the 14-day Growth trial; manual request/review handles activation now).
 - B6 terms/privacy/refund/AI notices, support address, billing support runbook and
-  SaaS PPN/receipt confirmation.
+  SaaS PPN/receipt confirmation. The internal billing support runbook draft is
+  written in [`billing-support.md`](billing-support.md); it flags these
+  founder/accountant decisions rather than inventing them.

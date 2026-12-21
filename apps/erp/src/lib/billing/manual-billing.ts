@@ -4,6 +4,7 @@ import { db } from "@nalara/db";
 import { billingManualRequests, companies, companySubscriptions, users } from "@nalara/db/schema";
 import { logAudit } from "@nalara/accounting-core";
 import { addOneMonthlyPeriod } from "./billing-period";
+import { isManualPlanCode } from "./manual-plan-choices";
 import { formatIdrCents } from "./price-format";
 import { getPlanDefinition, PLAN_CATALOG } from "./plans";
 import {
@@ -76,7 +77,7 @@ export async function createManualBillingRequest(input: {
   if (!Number.isSafeInteger(input.companyId) || input.companyId <= 0) {
     throw new ManualBillingError("invalid_company", "A valid company is required.");
   }
-  if (!isPublicPlanCode(input.planCode)) {
+  if (!isManualPlanCode(input.planCode)) {
     throw new ManualBillingError("invalid_plan", "Only a public plan with a configured monthly price can be requested.");
   }
   const plan = PLAN_CATALOG[input.planCode];
@@ -154,10 +155,6 @@ export async function createManualBillingRequest(input: {
   }
 }
 
-function isPublicPlanCode(value: string): value is "starter" | "growth" {
-  return value === "starter" || value === "growth";
-}
-
 export async function approveManualBillingRequest(input: {
   requestId: number;
   reviewer: ManualBillingActor;
@@ -184,7 +181,7 @@ export async function approveManualBillingRequest(input: {
       .limit(1)
       .for("update");
     if (!request) throw new ManualBillingError("not_found", "Manual billing request was not found.");
-    if (!isPublicPlanCode(request.planCode)) {
+    if (!isManualPlanCode(request.planCode)) {
       throw new ManualBillingError("invalid_plan", "The manual billing request has an unsupported plan.");
     }
     if (request.status === "approved") {
@@ -284,7 +281,7 @@ export async function rejectManualBillingRequest(input: {
       .limit(1)
       .for("update");
     if (!request) throw new ManualBillingError("not_found", "Manual billing request was not found.");
-    if (!isPublicPlanCode(request.planCode)) {
+    if (!isManualPlanCode(request.planCode)) {
       throw new ManualBillingError("invalid_plan", "The manual billing request has an unsupported plan.");
     }
     if (request.status === "rejected") {

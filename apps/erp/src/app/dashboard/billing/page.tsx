@@ -12,6 +12,7 @@ import { FAIR_USE_METRICS, fairUseLimitsForPlan } from "@/lib/billing/fair-use";
 import { getFairUseUsage } from "@/lib/billing/fair-use-server";
 import { formatIdrCents } from "@/lib/billing/price-format";
 import { canUserReviewManualBilling } from "@/lib/billing/manual-billing";
+import { getAvailableManualPlanCodes } from "@/lib/billing/manual-plan-choices";
 import {
   approveManualBillingRequestAction,
   rejectManualBillingRequestAction,
@@ -109,13 +110,9 @@ export default async function BillingPage({
         .limit(100)
     : [];
 
-  const planRank: Record<string, number> = { starter: 0, growth: 1 };
-  const availablePlanCodes = (["starter", "growth"] as const).filter((code) => {
-    if (entitlements.plan.code === "legacy") return false;
-    if (entitlements.effectiveStatus === "active") {
-      return planRank[code] > (planRank[entitlements.plan.code] ?? 0);
-    }
-    return true;
+  const availablePlanCodes = getAvailableManualPlanCodes({
+    planCode: entitlements.plan.code,
+    effectiveStatus: entitlements.effectiveStatus,
   });
   const offerPlanPicker =
     isClientAdmin && pendingRequest === undefined && availablePlanCodes.length > 0;

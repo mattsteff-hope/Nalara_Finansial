@@ -74,7 +74,9 @@ approve its request.
 
 ## Verification and rollout
 
-- Unit suite: 177 tests pass after removing the Xendit adapter and old checkout-provider tests.
+- Unit suite: 181 tests pass after removing the Xendit adapter and old checkout-provider
+  tests and adding `manual-plan-choices.test.ts` (trial/past-due/cancelled,
+  active Starter/Growth, legacy and invalid plan-code cases).
 - Temporary local Postgres integration (migration `0032`–`0036` applied to the
   migration clone) verified submit-without-activation, pending duplicate
   refusal, reviewer flag access, approval → active Growth with
@@ -103,3 +105,7 @@ node tools/db/verify-migration-state.mjs
 The B3 verifier now also checks the manual-request table (RLS, grants,
 sequence, audit trigger, partial index and constraints) and the reviewer
 column.
+
+For support handling and escalation, see the internal
+[`billing-support.md`](billing-support.md) runbook. It records the missing
+founder/accountant inputs without inventing public policies.
