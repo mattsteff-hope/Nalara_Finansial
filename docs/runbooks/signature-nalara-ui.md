@@ -449,3 +449,53 @@ paper N, clay dot).
   the Rp10.000 imbalance and focused `journal-amount-3`; restoring balance
   cleared the summary and opened the review drawer. 189 tests, TypeScript,
   ESLint and production build pass.
+
+## Sidebar rail refinements
+
+- **One-time hover hint:** on desktop, an unpinned sidebar that has not shown
+  the hint before gets a small coachmark beside the rail explaining that
+  hovering reveals labels. It is hidden on mobile, has a **Mengerti / Got it**
+  button, and is dismissed when the user hovers/focuses the sidebar or toggles
+  it. The preference is persisted in
+  `nalara.workspace-sidebar.hover-hint-seen.v1`; once shown it does not return
+  after reload. If the sidebar is already pinned or the hint has been seen,
+  it is skipped.
+- **Custom rail tooltips:** native `title` attributes on rail links and the
+  workspace avatar are gone. Hovering a rail icon updates a fixed,
+  high-contrast tooltip (`role="tooltip"`) positioned 10px beyond the 68px rail,
+  showing the same label text that is available to screen readers. Leaving,
+  scrolling the nav, pressing Escape or opening the command palette clears it.
+- **Hover intent:** the rail now waits about 260ms before expanding to 252px,
+  so the tooltip is readable before the overlay opens; the tooltip then
+  unmounts as the full labels appear. Focus-visible expansion and the existing
+  140ms close delay are retained. The pin/unpin controls and collapsed/expanded
+  width state are still the existing `nalara.workspace-sidebar.pinned.v1`.
+- **Pin control inside the sidebar:** the expanded sidebar footer has a
+  full-width **Sematkan sidebar / Pin sidebar** button (with Pin icon), changing
+  to **Lepas sematan sidebar / Unpin sidebar** and `aria-pressed="true"` while
+  pinned. Unpinning from inside the footer keeps the sidebar hover-expanded
+  until the pointer leaves, then it collapses. The topbar toggle remains
+  available. The mobile drawer deliberately has no pin control.
+- **Recent shortcuts:** successful navigation to a known internal sidebar
+  route records its href in `nalara.workspace-sidebar.recent.v1` (most recent
+  first, unique, max 4). Recents hydrate from storage, filter to routes still
+  available to the current user, and render as links with their icons above
+  all sidebar sections under **Terbaru / Recent**. The active route is marked
+  with `aria-current`; clicking a recent shortcut navigates and moves it to
+  the front. The block is hidden when collapsed and shown in both the desktop
+  expanded sidebar and the mobile drawer.
+- Browser verified: first desktop load at `/dashboard` showed the hint and
+  persisted the seen flag plus `recent=["/dashboard"]`; the rail was 68px.
+  Hovering Accounting showed the custom `Akuntansi` tooltip at 68px, then
+  expanded to 252px and removed it. `title` was `null`. Clicking **Sematkan
+  sidebar** set `aria-pressed=true`, survived reload at 252px, and no hint
+  reappeared. Navigating Accounting -> Annual budget -> Settings -> Projects
+  produced `["Proyek","Pengaturan","Anggaran perusahaan","Akuntansi"]`,
+  with Recents above **Ruang kerja** (top 72 vs 261); clicking recent
+  **Pengaturan** moved it to the front, still persisted after reload.
+  Unpinning then leaving the rail collapsed to 68px after the close delay and
+  hid recents; reload stayed collapsed with no hint and no recent block,
+  while hovering reopened the persisted recents. The **Mengerti** button hid
+  the hint and left the seen flag set. At 390px the mobile drawer showed
+  **TERBARU** and links, no pin control, and zero horizontal overflow.
+  189 tests, TypeScript, ESLint and production build pass.

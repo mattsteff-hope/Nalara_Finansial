@@ -21,9 +21,12 @@ import {
   FileText,
   FolderOpen,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   Menu,
   PiggyBank,
+  Pin,
+  PinOff,
   Layers,
   ReceiptText,
   Search,
@@ -70,6 +73,8 @@ type PaletteEntry = {
   hint?: string;
 };
 
+type SidebarRailTooltip = { label: string; top: number };
+
 const QUICK_ACTION_ENTRIES = [
   { href: "/dashboard/accounting#entries", labelKey: "desk.quickJournal", icon: BookOpen },
   { href: "/dashboard/accounting#invoices", labelKey: "desk.quickInvoice", icon: ReceiptText },
@@ -79,8 +84,21 @@ const QUICK_ACTION_ENTRIES = [
 const EMPTY_QUICK_SEARCH: QuickSearchResults = { invoices: [], customers: [] };
 
 const SIDEBAR_PIN_KEY = "nalara.workspace-sidebar.pinned.v1";
+const SIDEBAR_HINT_KEY = "nalara.workspace-sidebar.hover-hint-seen.v1";
+const SIDEBAR_RECENT_KEY = "nalara.workspace-sidebar.recent.v1";
+const SIDEBAR_HOVER_DELAY_MS = 260;
+const MAX_SIDEBAR_RECENT = 4;
 const SIDEBAR_RAIL_WIDTH = 68;
 const SIDEBAR_OPEN_WIDTH = 252;
+
+function isNavItemActive(item: ShellNavItem, pathname: string | null) {
+  return (
+    !item.external &&
+    (pathname === item.href ||
+      (item.href !== "/dashboard" && Boolean(pathname?.startsWith(item.href))) ||
+      Boolean(item.activePrefixes?.some((prefix) => pathname?.startsWith(prefix))))
+  );
+}
 
 /**
  * The Enterprise ERP shell from Brand Book Vol. 02 §10 "Desktop UI".
@@ -127,6 +145,9 @@ export function AppShell({
   const [sidebarPinned, setSidebarPinned] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [sidebarFocused, setSidebarFocused] = useState(false);
+  const [sidebarHintVisible, setSidebarHintVisible] = useState(false);
+  const [railTooltip, setRailTooltip] = useState<SidebarRailTooltip | null>(null);
+  const [recentHrefs, setRecentHrefs] = useState<string[]>([]);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -138,7 +159,10 @@ export function AppShell({
   const userMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sidebarCloseTimer = useRef<number | null>(null);
+  const sidebarOpenTimer = useRef<number | null>(null);
   const sidebarPinHydrated = useRef(false);
+  const sidebarHintBootstrapped = useRef(false);
+  const recentHrefsHydrated = useRef(false);
   const quickSearchSeq = useRef(0);
   const sidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
@@ -188,14 +212,17 @@ export function AppShell({
     [sections],
   );
 
-  const currentLabelKey =
-    searchEntries.find(
-      (item) =>
-        !item.external &&
-        (pathname === item.href ||
-          (item.href !== "/dashboard" && pathname?.startsWith(item.href)) ||
-          item.activePrefixes?.some((prefix) => pathname?.startsWith(prefix))),
-    )?.labelKey ?? "shell.nav.workspace";
+  const currentSearchEntry = searchEntries.find((item) => isNavItemActive(item, pathname));
+  const currentLabelKey = currentSearchEntry?.labelKey ?? "shell.nav.workspace";
+  const currentNavHref = currentSearchEntry?.href ?? null;
+  const recentItems = useMemo(
+    () =>
+      recentHrefs
+        .map((href) => searchEntries.find((item) => item.href === href))
+        .filter((item): item is SearchEntry => Boolean(item && !item.external))
+        .slice(0, MAX_SIDEBAR_RECENT),
+    [recentHrefs, searchEntries],
+  );
 
   const normalizedQuery = query.trim().toLowerCase();
   const hasRecordQuery = normalizedQuery.length >= 2;
@@ -282,9 +309,70 @@ export function AppShell({
     }
   }, [sidebarPinned]);
 
+  useEffect(() => {
+    if (sidebarHintBootstrapped.current) return;
+    sidebarHintBootstrapped.current = true;
+    if (!window.matchMedia("(min-width: 1024px)").matches) return;
+    let seen = true;
+    let pinned = false;
+    try {
+      seen = window.localStorage.getItem(SIDEBAR_HINT_KEY) === "1";
+      pinned = window.localStorage.getItem(SIDEBAR_PIN_KEY) === "1";
+    } catch {
+      // Storage is optional; without it the hint is simply skipped.
+    }
+    if (seen || pinned) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSidebarHintVisible(true);
+    try {
+      window.localStorage.setItem(SIDEBAR_HINT_KEY, "1");
+    } catch {
+      // Storage is optional.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (recentHrefsHydrated.current) return;
+    recentHrefsHydrated.current = true;
+    try {
+      const raw = window.localStorage.getItem(SIDEBAR_RECENT_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        const valid = parsed
+          .filter(
+            (value): value is string =>
+              typeof value === "string" && searchEntries.some((item) => item.href === value && !item.external),
+          )
+          .filter((value, index, array) => array.indexOf(value) === index)
+          .slice(0, MAX_SIDEBAR_RECENT);
+        if (valid.length > 0) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setRecentHrefs(valid);
+        }
+      }
+    } catch {
+      // Storage is optional; recent shortcuts are a convenience.
+    }
+  }, [searchEntries]);
+
+  useEffect(() => {
+    if (!recentHrefsHydrated.current || !currentNavHref) return;
+    setRecentHrefs((previous) => {
+      if (previous[0] === currentNavHref) return previous;
+      const next = [currentNavHref, ...previous.filter((href) => href !== currentNavHref)].slice(0, MAX_SIDEBAR_RECENT);
+      try {
+        window.localStorage.setItem(SIDEBAR_RECENT_KEY, JSON.stringify(next));
+      } catch {
+        // Storage is optional.
+      }
+      return next;
+    });
+  }, [currentNavHref]);
+
   useEffect(
     () => () => {
       if (sidebarCloseTimer.current !== null) window.clearTimeout(sidebarCloseTimer.current);
+      if (sidebarOpenTimer.current !== null) window.clearTimeout(sidebarOpenTimer.current);
     },
     [],
   );
@@ -309,11 +397,16 @@ export function AppShell({
         setQuickOpen(true);
       }
       if (event.key === "Escape") {
+        if (sidebarOpenTimer.current !== null) {
+          window.clearTimeout(sidebarOpenTimer.current);
+          sidebarOpenTimer.current = null;
+        }
         setQuickOpen(false);
         setUserMenuOpen(false);
         setMobileOpen(false);
         setSidebarHovered(false);
         setSidebarFocused(false);
+        setRailTooltip(null);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -401,13 +494,46 @@ export function AppShell({
     }
   }
 
+  function clearSidebarOpenTimer() {
+    if (sidebarOpenTimer.current !== null) {
+      window.clearTimeout(sidebarOpenTimer.current);
+      sidebarOpenTimer.current = null;
+    }
+  }
+
+  function hideSidebarHint() {
+    setSidebarHintVisible(false);
+    try {
+      window.localStorage.setItem(SIDEBAR_HINT_KEY, "1");
+    } catch {
+      // Storage is optional.
+    }
+  }
+
+  function showRailTooltip(label: string, target: HTMLElement) {
+    const rect = target.getBoundingClientRect();
+    setRailTooltip({
+      label,
+      top: Math.max(28, Math.min(window.innerHeight - 28, rect.top + rect.height / 2)),
+    });
+  }
+
   function peekSidebar() {
     clearSidebarCloseTimer();
-    setSidebarHovered(true);
+    if (sidebarExpanded) return;
+    hideSidebarHint();
+    clearSidebarOpenTimer();
+    sidebarOpenTimer.current = window.setTimeout(() => {
+      sidebarOpenTimer.current = null;
+      setRailTooltip(null);
+      setSidebarHovered(true);
+    }, SIDEBAR_HOVER_DELAY_MS);
   }
 
   function scheduleSidebarClose() {
+    clearSidebarOpenTimer();
     clearSidebarCloseTimer();
+    setRailTooltip(null);
     sidebarCloseTimer.current = window.setTimeout(() => {
       sidebarCloseTimer.current = null;
       setSidebarHovered(false);
@@ -417,6 +543,9 @@ export function AppShell({
   function handleSidebarFocus(event: ReactFocusEvent<HTMLElement>) {
     if ((event.target as HTMLElement).matches(":focus-visible")) {
       clearSidebarCloseTimer();
+      clearSidebarOpenTimer();
+      setRailTooltip(null);
+      hideSidebarHint();
       setSidebarFocused(true);
     }
   }
@@ -428,10 +557,22 @@ export function AppShell({
 
   function toggleWorkspaceSidebar() {
     if (window.matchMedia("(min-width: 1024px)").matches) {
+      hideSidebarHint();
+      setRailTooltip(null);
       setSidebarPinned((value) => !value);
     } else {
       setMobileOpen(true);
     }
+  }
+
+  function toggleSidebarPin() {
+    hideSidebarHint();
+    if (sidebarPinned) {
+      clearSidebarCloseTimer();
+      clearSidebarOpenTimer();
+      setSidebarHovered(true);
+    }
+    setSidebarPinned((value) => !value);
   }
 
   function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -477,10 +618,49 @@ export function AppShell({
           hasDistinctCompany={hasDistinctCompany}
           logoDataUrl={logoDataUrl}
           activeUserCount={activeUserCount}
+          recentItems={recentItems}
+          pinned={sidebarPinned}
+          onTogglePin={toggleSidebarPin}
+          onRailTooltip={showRailTooltip}
+          onRailTooltipClear={() => setRailTooltip(null)}
           onNavigate={scheduleSidebarClose}
           collapsed={!sidebarExpanded}
         />
       </aside>
+
+      {sidebarHintVisible && !sidebarExpanded && (
+        <div
+          role="status"
+          className="fixed left-[78px] top-[68px] z-50 hidden w-[260px] rounded-2xl border border-border bg-card p-3 text-foreground shadow-[0_18px_50px_-16px_rgba(28,25,21,0.45)] lg:block"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Lightbulb className="size-3.5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold">{t("shell.sidebar.hintTitle")}</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{t("shell.sidebar.hintBody")}</p>
+              <button
+                type="button"
+                onClick={hideSidebarHint}
+                className="mt-2 text-[11px] font-medium text-primary underline-offset-4 transition-colors hover:underline"
+              >
+                {t("shell.sidebar.hintDismiss")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {railTooltip && !sidebarExpanded && !quickOpen && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[60] hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1.5 text-[11px] font-medium text-background shadow-lg lg:block"
+          style={{ left: SIDEBAR_RAIL_WIDTH + 10, top: railTooltip.top }}
+        >
+          {railTooltip.label}
+        </div>
+      )}
 
       {/* Mobile drawer */}
       {mobileOpen && (
@@ -500,6 +680,7 @@ export function AppShell({
               hasDistinctCompany={hasDistinctCompany}
               logoDataUrl={logoDataUrl}
               activeUserCount={activeUserCount}
+              recentItems={recentItems}
               onNavigate={() => setMobileOpen(false)}
               onClose={() => setMobileOpen(false)}
             />
@@ -723,6 +904,11 @@ function SidebarContent({
   hasDistinctCompany,
   logoDataUrl,
   activeUserCount,
+  recentItems = [],
+  pinned = false,
+  onTogglePin,
+  onRailTooltip,
+  onRailTooltipClear,
   onNavigate,
   onClose,
   collapsed = false,
@@ -734,6 +920,11 @@ function SidebarContent({
   hasDistinctCompany: boolean;
   logoDataUrl: string | null;
   activeUserCount: number;
+  recentItems?: SearchEntry[];
+  pinned?: boolean;
+  onTogglePin?: () => void;
+  onRailTooltip?: (label: string, target: HTMLElement) => void;
+  onRailTooltipClear?: () => void;
   onNavigate: () => void;
   onClose?: () => void;
   collapsed?: boolean;
@@ -758,7 +949,41 @@ function SidebarContent({
         )}
       </div>
 
-      <nav aria-label={t("shell.nav.mainAria")} className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2.5" : "px-3")}>
+      <nav
+        aria-label={t("shell.nav.mainAria")}
+        onScroll={collapsed ? onRailTooltipClear : undefined}
+        className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2.5" : "px-3")}
+      >
+        {!collapsed && recentItems.length > 0 && (
+          <section aria-label={t("shell.sidebar.recent")} className="mb-5">
+            <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground">
+              {t("shell.sidebar.recent")}
+            </p>
+            <div className="flex flex-col gap-0.5">
+              {recentItems.map((item) => {
+                const Icon = item.icon;
+                const active = isNavItemActive(item, pathname);
+                return (
+                  <Link
+                    key={`recent-${item.href}`}
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors duration-[120ms]",
+                      active
+                        ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/10"
+                        : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
         {sections.map((section, sectionIndex) => (
           <div key={section.labelKey} className={cn("mb-5 last:mb-0", collapsed && "mb-3 last:mb-0")}>
             {collapsed && sectionIndex > 0 && <div aria-hidden className="mx-auto mb-2 h-px w-6 bg-border" />}
@@ -768,20 +993,21 @@ function SidebarContent({
             <div className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon;
-                const active =
-                  !item.external &&
-                  (pathname === item.href ||
-                    (item.href !== "/dashboard" && pathname?.startsWith(item.href)) ||
-                    item.activePrefixes?.some((prefix) => pathname?.startsWith(prefix)));
+                const active = isNavItemActive(item, pathname);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={onNavigate}
+                    onMouseEnter={
+                      collapsed && onRailTooltip
+                        ? (event) => onRailTooltip(t(item.labelKey), event.currentTarget)
+                        : undefined
+                    }
+                    onMouseLeave={collapsed ? onRailTooltipClear : undefined}
                     target={item.external ? "_blank" : undefined}
                     rel={item.external ? "noopener noreferrer" : undefined}
                     aria-current={active ? "page" : undefined}
-                    title={collapsed ? t(item.labelKey) : undefined}
                     className={cn(
                       "flex items-center rounded-md text-[13px] transition-colors duration-[120ms]",
                       collapsed ? "justify-center px-0 py-2.5" : "gap-2.5 px-2.5 py-2",
@@ -805,7 +1031,12 @@ function SidebarContent({
         <div className={cn("rounded-lg border border-border bg-card p-3", collapsed && "border-0 bg-transparent p-0")}>
           <div className={cn("flex items-start gap-2.5", collapsed && "justify-center")}>
             <span
-              title={collapsed ? workspaceName : undefined}
+              onMouseEnter={
+                collapsed && onRailTooltip
+                  ? (event) => onRailTooltip(workspaceName, event.currentTarget)
+                  : undefined
+              }
+              onMouseLeave={collapsed ? onRailTooltipClear : undefined}
               className={cn("flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted", collapsed && "size-10")}
             >
               {logoDataUrl ? (
@@ -830,6 +1061,17 @@ function SidebarContent({
             </div>
           </div>
         </div>
+        {!collapsed && onTogglePin && (
+          <button
+            type="button"
+            onClick={onTogglePin}
+            aria-pressed={pinned}
+            className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-background/35 px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {pinned ? <PinOff className="size-3.5" aria-hidden /> : <Pin className="size-3.5" aria-hidden />}
+            {t(pinned ? "shell.sidebar.unpin" : "shell.sidebar.pin")}
+          </button>
+        )}
         <p className={cn("mt-3 px-1 text-[10px] text-muted-foreground", collapsed && "hidden")}>Nalara Brand Book · Edition 01</p>
       </div>
     </>

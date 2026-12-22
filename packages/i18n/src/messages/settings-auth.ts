@@ -534,6 +534,18 @@ export const settingsAuth: Dict = {
     en: "Toggle workspace navigation",
     id: "Tampilkan atau sembunyikan navigasi ruang kerja",
   },
+  "shell.sidebar.recent": { en: "Recent", id: "Terbaru" },
+  "shell.sidebar.hintTitle": {
+    en: "Hover the icon rail to see labels",
+    id: "Arahkan kursor ke rel ikon untuk melihat label",
+  },
+  "shell.sidebar.hintBody": {
+    en: "The sidebar expands on hover. Pin it open when you want labels to stay visible.",
+    id: "Sidebar terbuka saat kursor diarahkan. Sematkan agar label tetap terlihat.",
+  },
+  "shell.sidebar.hintDismiss": { en: "Got it", id: "Mengerti" },
+  "shell.sidebar.pin": { en: "Pin sidebar", id: "Sematkan sidebar" },
+  "shell.sidebar.unpin": { en: "Unpin sidebar", id: "Lepas sematan sidebar" },
   "desk.today": { en: "Today", id: "Hari ini" },
   "desk.todaySummary": {
     en: "{open} invoices open · {overdue} overdue",
