@@ -8,8 +8,6 @@ import { customers, vendors } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
-import { salesAuthErrorKey } from "./auth-error-key";
 
 /**
  * Customers and Vendors (Phase 11: invoicing + AP/AR) — lightweight
@@ -53,12 +51,11 @@ function revalidateAccounting() {
 // ---------- Customers ----------
 
 export async function createCustomerAction(_prevState: ContactFormState, formData: FormData): Promise<ContactFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const parsed = contactSchema.safeParse({
@@ -67,10 +64,7 @@ export async function createCustomerAction(_prevState: ContactFormState, formDat
     phone: formData.get("phone") || undefined,
     notes: formData.get("notes") || undefined,
   });
-  if (!parsed.success) {
-    const nameTooShort = parsed.error.issues.some((issue) => issue.path[0] === "name" && issue.code === "too_small");
-    return { error: t(nameTooShort ? "acctSales.contact.error.nameRequired" : "acctSales.contact.error.invalid") };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   const taxIdParsed = customerTaxIdSchema.safeParse({
     npwp: formData.get("npwp") || undefined,
@@ -96,30 +90,29 @@ export async function createCustomerAction(_prevState: ContactFormState, formDat
   });
 
   revalidateAccounting();
-  return { success: t("acctSales.contact.success.customerAdded") };
+  return { success: "Customer added." };
 }
 
 export async function toggleCustomerActiveAction(
   _prevState: ContactFormState,
   formData: FormData,
 ): Promise<ContactFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const customerId = Number(formData.get("customerId"));
-  if (!Number.isInteger(customerId)) return { error: t("acctSales.error.invalidRequest") };
+  if (!Number.isInteger(customerId)) return { error: "Invalid request." };
 
   const [customer] = await db
     .select()
     .from(customers)
     .where(and(eq(customers.id, customerId), eq(customers.companyId, companyId)))
     .limit(1);
-  if (!customer) return { error: t("acctSales.error.customerNotFound") };
+  if (!customer) return { error: "Customer not found." };
 
   const nextActive = !customer.isActive;
 
@@ -139,12 +132,11 @@ export async function toggleCustomerActiveAction(
 // ---------- Vendors ----------
 
 export async function createVendorAction(_prevState: ContactFormState, formData: FormData): Promise<ContactFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const parsed = contactSchema.safeParse({
@@ -153,10 +145,7 @@ export async function createVendorAction(_prevState: ContactFormState, formData:
     phone: formData.get("phone") || undefined,
     notes: formData.get("notes") || undefined,
   });
-  if (!parsed.success) {
-    const nameTooShort = parsed.error.issues.some((issue) => issue.path[0] === "name" && issue.code === "too_small");
-    return { error: t(nameTooShort ? "acctSales.contact.error.nameRequired" : "acctSales.contact.error.invalid") };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   await db.transaction(async (tx) => {
     await tx.insert(vendors).values({
@@ -175,30 +164,29 @@ export async function createVendorAction(_prevState: ContactFormState, formData:
   });
 
   revalidateAccounting();
-  return { success: t("acctSales.contact.success.vendorAdded") };
+  return { success: "Vendor added." };
 }
 
 export async function toggleVendorActiveAction(
   _prevState: ContactFormState,
   formData: FormData,
 ): Promise<ContactFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const vendorId = Number(formData.get("vendorId"));
-  if (!Number.isInteger(vendorId)) return { error: t("acctSales.error.invalidRequest") };
+  if (!Number.isInteger(vendorId)) return { error: "Invalid request." };
 
   const [vendor] = await db
     .select()
     .from(vendors)
     .where(and(eq(vendors.id, vendorId), eq(vendors.companyId, companyId)))
     .limit(1);
-  if (!vendor) return { error: t("acctSales.contact.error.vendorNotFound") };
+  if (!vendor) return { error: "Vendor not found." };
 
   const nextActive = !vendor.isActive;
 

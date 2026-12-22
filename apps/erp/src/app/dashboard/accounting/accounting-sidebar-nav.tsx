@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { cn } from "@nalara/ui/utils";
-import { useLanguage } from "@nalara/i18n";
 import { CanApproveProvider } from "./role-context";
 
 /**
@@ -60,23 +59,9 @@ export function AccountingSidebarNav({
   /** Bookkeeper role: false. Made available to leaf components via useCanApprove() (role-context.tsx) so they can hide their own void/approve/reconcile/etc. buttons — those need per-button granularity a fieldset can't give. */
   canApprove?: boolean;
 }) {
-  const { t } = useLanguage();
   const [activeKey, setActiveKey] = useState(defaultActiveKey);
   const initialOpenGroup = useMemo(() => findGroupKeyFor(entries, defaultActiveKey), [entries, defaultActiveKey]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(initialOpenGroup ? [initialOpenGroup] : []));
-
-  useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    if (!hash) return;
-    const exists = entries.some((entry) =>
-      isGroup(entry) ? entry.children.some((child) => child.key === hash) : entry.key === hash,
-    );
-    if (!exists) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActiveKey(hash);
-    const parent = findGroupKeyFor(entries, hash);
-    if (parent) setOpenGroups((prev) => new Set(prev).add(parent));
-  }, [entries]);
 
   const activeLeaf = useMemo(() => {
     for (const entry of entries) {
@@ -101,18 +86,14 @@ export function AccountingSidebarNav({
 
   function selectLeaf(key: string, parentGroupKey?: string) {
     setActiveKey(key);
-    window.history.replaceState(null, "", `#${key}`);
     if (parentGroupKey) {
       setOpenGroups((prev) => new Set(prev).add(parentGroupKey));
     }
   }
 
   return (
-    <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:gap-6">
-      <nav
-        aria-label={t("accounting.nav.sectionsAria")}
-        className="flex w-full shrink-0 flex-col gap-0.5 xl:sticky xl:top-4 xl:w-52 xl:self-start"
-      >
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
+      <nav aria-label="Accounting sections" className="flex w-full shrink-0 flex-col gap-0.5 sm:w-56">
         {entries.map((entry) => {
           if (!isGroup(entry)) {
             const Icon = entry.icon;
@@ -122,12 +103,9 @@ export function AccountingSidebarNav({
                 key={entry.key}
                 type="button"
                 onClick={() => selectLeaf(entry.key)}
-                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors duration-[120ms]",
-                  active
-                    ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/10"
-                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                  "flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                  active ? "bg-brand/10 text-brand" : "text-foreground hover:bg-accent",
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
@@ -147,8 +125,8 @@ export function AccountingSidebarNav({
                 onClick={() => toggleGroup(entry.key)}
                 aria-expanded={open}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors duration-[120ms]",
-                  groupHasActive ? "text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                  "flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-all duration-150 active:scale-[0.98]",
+                  groupHasActive ? "text-brand" : "text-foreground hover:bg-accent",
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
@@ -164,12 +142,9 @@ export function AccountingSidebarNav({
                         key={child.key}
                         type="button"
                         onClick={() => selectLeaf(child.key, entry.key)}
-                        aria-current={active ? "page" : undefined}
                         className={cn(
-                          "rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors duration-[120ms]",
-                          active
-                            ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/10"
-                            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                          "rounded-md px-2.5 py-1.5 text-left text-sm transition-all duration-150 active:scale-[0.98]",
+                          active ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-accent hover:text-foreground",
                         )}
                       >
                         {child.label}
@@ -183,10 +158,10 @@ export function AccountingSidebarNav({
         })}
       </nav>
 
-      <div className="min-w-0 flex-1 border-border xl:border-l xl:pl-6">
+      <div className="min-w-0 flex-1 border-border sm:border-l sm:pl-6">
         {!canWrite && (
           <p className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            {t("accounting.nav.viewerNotice")}
+            You have Viewer access — everything here is read-only.
           </p>
         )}
         <fieldset disabled={!canWrite} className="contents">

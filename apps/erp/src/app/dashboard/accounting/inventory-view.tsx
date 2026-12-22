@@ -27,13 +27,6 @@ export type WarehouseRow = { id: number; name: string; isActive: boolean; addres
 // print kiosk QR codes, it falls back to a local-dev guess otherwise.
 const POS_APP_URL = process.env.NEXT_PUBLIC_POS_APP_URL ?? "http://localhost:3001";
 
-function movementTypeLabel(type: string, t: (key: string) => string): string {
-  if (type === "Receipt") return t("pos.inventory.movementReceipt");
-  if (type === "Issue") return t("pos.inventory.movementIssue");
-  if (type === "Adjustment") return t("pos.inventory.movementAdjustment");
-  return type;
-}
-
 export type ItemRow = {
   id: number;
   sku: string;
@@ -77,7 +70,6 @@ export type MovementRow = {
  * a plain inventory-only warehouse never needs to open this.
  */
 function WarehouseDetailsRow({ warehouse }: { warehouse: WarehouseRow }) {
-  const { t } = useLanguage();
   const [detailsState, detailsAction, detailsPending] = useActionState<InventoryFormState, FormData>(updateWarehouseDetailsAction, undefined);
   const [kioskState, kioskAction, kioskPending] = useActionState<InventoryFormState, FormData>(regenerateKioskLinkAction, undefined);
   const kioskUrl = warehouse.kioskToken ? `${POS_APP_URL}/kiosk/${warehouse.kioskToken}` : null;
@@ -89,35 +81,35 @@ function WarehouseDetailsRow({ warehouse }: { warehouse: WarehouseRow }) {
         <form action={detailsAction} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <input type="hidden" name="warehouseId" value={warehouse.id} />
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`address-${warehouse.id}`}>{t("acctOps.inventory.address")}</Label>
-            <Input id={`address-${warehouse.id}`} name="address" defaultValue={warehouse.address ?? ""} placeholder={t("acctOps.inventory.addressPlaceholder")} />
+            <Label htmlFor={`address-${warehouse.id}`}>Address</Label>
+            <Input id={`address-${warehouse.id}`} name="address" defaultValue={warehouse.address ?? ""} placeholder="Street, city" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`phone-${warehouse.id}`}>{t("acctOps.inventory.phone")}</Label>
-            <Input id={`phone-${warehouse.id}`} name="phone" defaultValue={warehouse.phone ?? ""} placeholder={t("acctOps.inventory.phonePlaceholder")} />
+            <Label htmlFor={`phone-${warehouse.id}`}>Phone</Label>
+            <Input id={`phone-${warehouse.id}`} name="phone" defaultValue={warehouse.phone ?? ""} placeholder="e.g. 021-555-0100" />
           </div>
           <Button type="submit" size="sm" variant="outline" disabled={detailsPending} className="w-fit">
-            {detailsPending ? "…" : t("coa.save")}
+            {detailsPending ? "…" : "Save"}
           </Button>
         </form>
         {detailsState?.error && <p className="text-sm text-destructive">{detailsState.error}</p>}
-        {detailsState?.success && <p className="text-sm text-status-positive-fg">{detailsState.success}</p>}
+        {detailsState?.success && <p className="text-sm text-emerald-600">{detailsState.success}</p>}
 
         <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-          <Label>{t("acctOps.inventory.kioskLink")}</Label>
+          <Label>Self-order kiosk link</Label>
           {kioskUrl ? (
             <p className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">{kioskUrl}</p>
           ) : (
-            <p className="text-xs text-muted-foreground">{t("acctOps.inventory.kioskEmpty")}</p>
+            <p className="text-xs text-muted-foreground">No kiosk link yet — generate one to start taking self-order kiosk orders at this outlet.</p>
           )}
           <form action={kioskAction}>
             <input type="hidden" name="warehouseId" value={warehouse.id} />
             <Button type="submit" size="sm" variant="outline" disabled={kioskPending} className="w-fit">
-              {kioskPending ? "…" : kioskUrl ? t("acctOps.inventory.regenerateLink") : t("acctOps.inventory.generateLink")}
+              {kioskPending ? "…" : kioskUrl ? "Regenerate link" : "Generate kiosk link"}
             </Button>
           </form>
           {kioskState?.error && <p className="text-sm text-destructive">{kioskState.error}</p>}
-          {kioskState?.success && <p className="text-sm text-status-positive-fg">{kioskState.success}</p>}
+          {kioskState?.success && <p className="text-sm text-emerald-600">{kioskState.success}</p>}
         </div>
       </div>
     </details>
@@ -125,25 +117,24 @@ function WarehouseDetailsRow({ warehouse }: { warehouse: WarehouseRow }) {
 }
 
 function WarehousesPanel({ warehouses }: { warehouses: WarehouseRow[] }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InventoryFormState, FormData>(createWarehouseAction, undefined);
   return (
     <details className="rounded-lg border border-border p-4">
-      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">{t("acctOps.inventory.warehousesTitle")}</summary>
+      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">Warehouses</summary>
       <div className="mt-4 flex flex-col gap-3">
         <form action={formAction} className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="warehouseName">{t("acctOps.common.name")}</Label>
-            <Input id="warehouseName" name="name" placeholder={t("acctOps.inventory.warehouseNamePlaceholder")} required className="w-56" />
+            <Label htmlFor="warehouseName">Name</Label>
+            <Input id="warehouseName" name="name" placeholder="e.g. Main Warehouse" required className="w-56" />
           </div>
           <Button type="submit" size="sm" disabled={pending}>
-            {pending ? "…" : t("acctOps.common.add")}
+            {pending ? "…" : "Add"}
           </Button>
         </form>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
         {warehouses.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("acctOps.inventory.noWarehouses")}</p>
+          <p className="text-sm text-muted-foreground">No warehouses yet — add one above before receiving stock.</p>
         ) : (
           <div className="flex flex-col gap-2">
             {warehouses.map((w) => (
@@ -157,33 +148,33 @@ function WarehousesPanel({ warehouses }: { warehouses: WarehouseRow[] }) {
 }
 
 function ItemsPanel({ items, accounts }: { items: ItemRow[]; accounts: AccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<InventoryFormState, FormData>(createItemAction, undefined);
   const assetAccounts = accounts.filter((a) => a.accountType === "Asset");
   const expenseAccounts = accounts.filter((a) => a.accountType === "Expense");
 
   return (
     <details className="rounded-lg border border-border p-4" open>
-      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">{t("acctOps.inventory.itemsTitle")}</summary>
+      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">Items</summary>
       <div className="mt-4 flex flex-col gap-4">
         <form action={formAction} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_90px_minmax(0,1.4fr)_minmax(0,1.4fr)_auto] sm:items-end">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sku">{t("acctOps.inventory.sku")}</Label>
-            <Input id="sku" name="sku" placeholder={t("acctOps.inventory.skuPlaceholder")} required />
+            <Label htmlFor="sku">SKU</Label>
+            <Input id="sku" name="sku" placeholder="e.g. SKU-001" required />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="itemName">{t("acctOps.common.name")}</Label>
-            <Input id="itemName" name="name" placeholder={t("acctOps.inventory.itemNamePlaceholder")} required />
+            <Label htmlFor="itemName">Name</Label>
+            <Input id="itemName" name="name" placeholder="e.g. Widget" required />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="unit">{t("acctOps.common.unit")}</Label>
+            <Label htmlFor="unit">Unit</Label>
             <Input id="unit" name="unit" defaultValue="pcs" required />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="inventoryAccountId">{t("acctOps.inventory.inventoryAccount")}</Label>
+            <Label htmlFor="inventoryAccountId">Inventory account</Label>
             <Select id="inventoryAccountId" name="inventoryAccountId" required defaultValue="">
               <option value="" disabled>
-                {t("acctOps.common.choose")}
+                Choose…
               </option>
               {assetAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -193,10 +184,10 @@ function ItemsPanel({ items, accounts }: { items: ItemRow[]; accounts: AccountOp
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="cogsAccountId">{t("acctOps.inventory.cogsAccount")}</Label>
+            <Label htmlFor="cogsAccountId">COGS account</Label>
             <Select id="cogsAccountId" name="cogsAccountId" required defaultValue="">
               <option value="" disabled>
-                {t("acctOps.common.choose")}
+                Choose…
               </option>
               {expenseAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -206,14 +197,14 @@ function ItemsPanel({ items, accounts }: { items: ItemRow[]; accounts: AccountOp
             </Select>
           </div>
           <Button type="submit" size="sm" disabled={pending} className="w-fit">
-            {pending ? "…" : t("acctOps.common.add")}
+            {pending ? "…" : "Add"}
           </Button>
         </form>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
         {items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("acctOps.inventory.noItems")}</p>
+          <p className="text-sm text-muted-foreground">No items yet — add one above.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {items.map((item) => (
@@ -227,23 +218,22 @@ function ItemsPanel({ items, accounts }: { items: ItemRow[]; accounts: AccountOp
 }
 
 function ItemRowItem({ item }: { item: ItemRow }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InventoryFormState, FormData>(toggleItemActiveAction, undefined);
   return (
     <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2 text-sm ${item.isActive ? "" : "opacity-60"}`}>
       <div>
         <span className="font-medium">{item.sku}</span> — {item.name}
         <span className="ml-2 text-xs text-muted-foreground">
-          {item.unit} · {t("acctOps.inventory.invShort")}: {item.inventoryAccountCode} · {t("acctOps.inventory.cogsShort")}: {item.cogsAccountCode}
+          {item.unit} · Inv: {item.inventoryAccountCode} · COGS: {item.cogsAccountCode}
         </span>
         {!item.isActive && (
-          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">{t("coa.inactive")}</span>
+          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">Inactive</span>
         )}
       </div>
       <form action={formAction}>
         <input type="hidden" name="itemId" value={item.id} />
         <Button type="submit" variant="ghost" size="sm" disabled={pending}>
-          {pending ? "…" : item.isActive ? t("coa.deactivate") : t("coa.reactivate")}
+          {pending ? "…" : item.isActive ? "Deactivate" : "Reactivate"}
         </Button>
       </form>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
@@ -252,9 +242,8 @@ function ItemRowItem({ item }: { item: ItemRow }) {
 }
 
 function StockTable({ stock }: { stock: StockRow[] }) {
-  const { t } = useLanguage();
   if (stock.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctOps.inventory.noStock")}</p>;
+    return <p className="text-sm text-muted-foreground">No stock on hand yet.</p>;
   }
   const totalValue = stock.reduce((sum, s) => sum + s.quantityOnHand * s.averageCostCents, 0);
   return (
@@ -263,11 +252,11 @@ function StockTable({ stock }: { stock: StockRow[] }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-              <th className="py-1 pr-2">{t("acctOps.common.item")}</th>
-              <th className="py-1 pr-2">{t("acctOps.common.warehouse")}</th>
-              <th className="py-1 pr-2 text-right">{t("acctOps.inventory.onHand")}</th>
-              <th className="py-1 pr-2 text-right">{t("acctOps.inventory.avgCost")}</th>
-              <th className="py-1 text-right">{t("acctOps.inventory.value")}</th>
+              <th className="py-1 pr-2">Item</th>
+              <th className="py-1 pr-2">Warehouse</th>
+              <th className="py-1 pr-2 text-right">On hand</th>
+              <th className="py-1 pr-2 text-right">Avg cost</th>
+              <th className="py-1 text-right">Value</th>
             </tr>
           </thead>
           <tbody>
@@ -287,31 +276,31 @@ function StockTable({ stock }: { stock: StockRow[] }) {
           </tbody>
         </table>
       </div>
-      <p className="text-right text-sm font-medium">{t("acctOps.inventory.totalValue", { amount: formatCents(totalValue) })}</p>
+      <p className="text-right text-sm font-medium">Total inventory value: {formatCents(totalValue)}</p>
     </div>
   );
 }
 
 function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]; warehouses: WarehouseRow[]; accounts: AccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<InventoryFormState, FormData>(adjustStockAction, undefined);
   const [direction, setDirection] = useState<"increase" | "decrease">("increase");
   const activeItems = items.filter((i) => i.isActive);
   const activeWarehouses = warehouses.filter((w) => w.isActive);
 
   if (activeItems.length === 0 || activeWarehouses.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctOps.inventory.needItemWarehouse")}</p>;
+    return <p className="text-sm text-muted-foreground">Add at least one item and warehouse before adjusting stock.</p>;
   }
 
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctOps.inventory.adjustTitle")}</h3>
+      <h3 className="font-heading font-semibold">Adjust stock</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="adjItemId">{t("acctOps.common.item")}</Label>
+          <Label htmlFor="adjItemId">Item</Label>
           <Select id="adjItemId" name="itemId" required defaultValue="">
             <option value="" disabled>
-              {t("acctOps.common.choose")}
+              Choose…
             </option>
             {activeItems.map((i) => (
               <option key={i.id} value={i.id}>
@@ -321,10 +310,10 @@ function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="adjWarehouseId">{t("acctOps.common.warehouse")}</Label>
+          <Label htmlFor="adjWarehouseId">Warehouse</Label>
           <Select id="adjWarehouseId" name="warehouseId" required defaultValue="">
             <option value="" disabled>
-              {t("acctOps.common.choose")}
+              Choose…
             </option>
             {activeWarehouses.map((w) => (
               <option key={w.id} value={w.id}>
@@ -334,36 +323,36 @@ function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="adjustmentDate">{t("je.date")}</Label>
+          <Label htmlFor="adjustmentDate">Date</Label>
           <Input id="adjustmentDate" name="adjustmentDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="direction">{t("acctOps.inventory.direction")}</Label>
+          <Label htmlFor="direction">Direction</Label>
           <Select id="direction" name="direction" value={direction} onChange={(e) => setDirection(e.target.value as "increase" | "decrease")}>
-            <option value="increase">{t("acctOps.inventory.increase")}</option>
-            <option value="decrease">{t("acctOps.inventory.decrease")}</option>
+            <option value="increase">Increase (receive stock)</option>
+            <option value="decrease">Decrease (write off / correct)</option>
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="quantity">{t("acctOps.common.quantity")}</Label>
+          <Label htmlFor="quantity">Quantity</Label>
           <Input id="quantity" name="quantity" placeholder="0" required />
         </div>
         {direction === "increase" && (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="unitCost">{t("acctOps.inventory.unitCost")}</Label>
+            <Label htmlFor="unitCost">Unit cost</Label>
             <Input id="unitCost" name="unitCost" placeholder="0" required />
           </div>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="offsetAccountId">{direction === "increase" ? t("acctOps.inventory.offsetIncrease") : t("acctOps.inventory.offsetDecrease")}</Label>
+        <Label htmlFor="offsetAccountId">{direction === "increase" ? "Paid from / offset account" : "Write off to"}</Label>
         <Select id="offsetAccountId" name="offsetAccountId" required defaultValue="">
           <option value="" disabled>
-            {t("acctOps.common.choose")}
+            Choose…
           </option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
@@ -374,8 +363,8 @@ function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="adjMemo">{t("je.lineMemo")}</Label>
-        <Input id="adjMemo" name="memo" placeholder={t("acctOps.inventory.memoPlaceholder")} />
+        <Label htmlFor="adjMemo">Memo (optional)</Label>
+        <Input id="adjMemo" name="memo" placeholder="e.g. Initial stock count" />
       </div>
 
       {state?.error && (
@@ -383,25 +372,24 @@ function StockAdjustmentForm({ items, warehouses, accounts }: { items: ItemRow[]
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "…" : t("acctOps.inventory.postAdjustment")}
+        {pending ? "…" : "Post adjustment"}
       </Button>
     </form>
   );
 }
 
 function MovementsLog({ movements }: { movements: MovementRow[] }) {
-  const { t } = useLanguage();
   if (movements.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctOps.inventory.noMovements")}</p>;
+    return <p className="text-sm text-muted-foreground">No stock movements yet.</p>;
   }
   return (
     <div className="flex flex-col gap-1">
       {movements.map((m) => (
         <p key={m.id} className="text-xs text-muted-foreground">
-          {m.createdAt} · {m.itemSku} {t("acctOps.inventory.at")} {m.warehouseName} · {movementTypeLabel(m.movementType, t)} {m.quantity > 0 ? "+" : ""}
+          {m.createdAt} · {m.itemSku} at {m.warehouseName} · {m.movementType} {m.quantity > 0 ? "+" : ""}
           {m.quantity} @ {formatCents(m.unitCostCents)} = {formatCents(m.totalCostCents)}
           {m.referenceType && ` (${m.referenceType})`}
           {m.memo && ` — ${m.memo}`}
@@ -424,18 +412,17 @@ export function InventoryView({
   movements: MovementRow[];
   accounts: AccountOption[];
 }) {
-  const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-6">
       <WarehousesPanel warehouses={warehouses} />
       <ItemsPanel items={items} accounts={accounts} />
       <StockAdjustmentForm items={items} warehouses={warehouses} accounts={accounts} />
       <div className="rounded-lg border border-border p-4">
-        <h3 className="mb-2 font-heading font-semibold">{t("acctOps.inventory.stockOnHand")}</h3>
+        <h3 className="mb-2 font-heading font-semibold">Stock on hand</h3>
         <StockTable stock={stock} />
       </div>
       <div className="rounded-lg border border-border p-4">
-        <h3 className="mb-2 font-heading font-semibold">{t("acctOps.inventory.recentMovements")}</h3>
+        <h3 className="mb-2 font-heading font-semibold">Recent movements</h3>
         <MovementsLog movements={movements} />
       </div>
     </div>

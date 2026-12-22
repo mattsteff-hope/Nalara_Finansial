@@ -24,9 +24,6 @@ export type EfakturPayloadInput = {
   lines: { description: string; quantity: number; unitPriceCents: number; amountCents: number }[];
 };
 
-/** Placeholder written into a generated payload when the seller has no NPWP on file. */
-export const SELLER_NPWP_FALLBACK = "(not set — add your company NPWP in Tax Settings)";
-
 /** Builds the Coretax-shaped JSON payload (invoice → e-Faktur field mapping per PMK 81/2024), as a plain object ready for JSON.stringify. */
 export function buildEfakturPayload(input: EfakturPayloadInput) {
   return {
@@ -38,7 +35,7 @@ export function buildEfakturPayload(input: EfakturPayloadInput) {
       tanggalFaktur: input.issueDate,
     },
     penjual: {
-      npwp: input.sellerNpwp ?? SELLER_NPWP_FALLBACK,
+      npwp: input.sellerNpwp ?? "(not set — add your company NPWP in Tax Settings)",
       nama: input.sellerName,
     },
     pembeli: {

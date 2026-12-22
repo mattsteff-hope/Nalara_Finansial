@@ -2,12 +2,10 @@ import { sql } from "drizzle-orm";
 import {
   pgTable,
   serial,
-  bigserial,
   text,
   integer,
   real,
   bigint,
-  jsonb,
   boolean,
   timestamp,
   date,
@@ -101,10 +99,6 @@ export const users = pgTable("users", {
   // Kitchen Display and advance a ticket's status. See
   // packages/auth/src/pos-access.ts for their capability predicates.
   role: text("role").notNull().default("Client Admin"),
-  // Additional, scoped permission for the manual billing review queue
-  // (Workstream B3, migration 0036). Independent of the user's primary role;
-  // the first reviewer is granted explicitly after migration.
-  billingReviewer: boolean("billing_reviewer").notNull().default(false),
   // Home outlet for a POS-scoped teammate (Phase 26). Nullable and
   // meaningful for every role, not just Waiter/Kitchen, a Client
   // Admin/Accountant/Bookkeeper managing one physical location can be
@@ -150,198 +144,6 @@ export const invites = pgTable("invites", {
 }, (table) => ({
   companyIdx: index("idx_invites_company").on(table.companyId),
   roleCheck: check("invites_role_check", sql`${table.role} IN ('Client Admin','Accountant','Bookkeeper','Viewer','Waiter','Kitchen')`),
-}));
-
-// ---------- commercial subscriptions and entitlements (Workstream B2) ----------
-// One subscription per company. The plan catalogue itself lives in code
-// (apps/erp/src/lib/billing/plans.ts) so a changed plan definition is a
-// reviewed deploy rather than an out-of-band database edit. `legacy` is the
-// grandfathered plan assigned by migration 0032 to companies that existed
-// before paid plans were introduced.
-export const companySubscriptions = pgTable("company_subscriptions", {
-  id: serial("id").primaryKey(),
-  companyId: integer("company_id")
-    .notNull()
-    .references(() => companies.id, { onDelete: "cascade" }),
-  planCode: text("plan_code").notNull(),
-    status: text("status").notNull(),
-    trialStartedAt: timestamp("trial_started_at", { withTimezone: true }),
-    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
-    // One-time trial-ending reminder marker used by the provider-neutral
-    // billing reminder job (migration 0034). NULL until claimed for delivery.
-    trialReminderSentAt: timestamp("trial_reminder_sent_at", { withTimezone: true }),
-    currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
-  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
-  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
-  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-  // Billing-provider linkage (Workstream B3). These identifiers are populated
-  // only after a provider-hosted checkout/payment has been verified; legacy
-  // and trial subscriptions have no provider subscription yet.
-  billingProvider: text("billing_provider"),
-  billingProviderSubscriptionId: text("billing_provider_subscription_id"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  companyUnique: uniqueIndex("uq_company_subscriptions_company").on(table.companyId),
-  billingProviderSubscriptionUnique: uniqueIndex("uq_company_subscriptions_billing_provider_subscription").on(
-    table.billingProvider,
-    table.billingProviderSubscriptionId,
-  ),
-  planIdx: index("idx_company_subscriptions_plan").on(table.planCode),
-  statusIdx: index("idx_company_subscriptions_status").on(table.status),
-  planCheck: check(
-    "company_subscriptions_plan_code_check",
-    sql`${table.planCode} IN ('starter','growth','legacy')`,
-  ),
-  statusCheck: check(
-    "company_subscriptions_status_check",
-    sql`${table.status} IN ('trialing','active','past_due','cancelled')`,
-  ),
-}));
-
-// Explicit per-company feature overrides for support/commercial exceptions.
-// Every insert/update/delete is also captured by the database audit triggers
-// installed in migration 0032; admin actions must add an app audit row so the
-// actor resolves through audit_log.txid.
-export const companyEntitlementOverrides = pgTable("company_entitlement_overrides", {
-  id: serial("id").primaryKey(),
-  companyId: integer("company_id")
-    .notNull()
-    .references(() => companies.id, { onDelete: "cascade" }),
-  featureKey: text("feature_key").notNull(),
-  enabled: boolean("enabled").notNull(),
-  reason: text("reason").notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }),
-  createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  companyFeatureUnique: uniqueIndex("uq_company_entitlement_overrides_company_feature").on(
-    table.companyId,
-    table.featureKey,
-  ),
-  companyIdx: index("idx_company_entitlement_overrides_company").on(table.companyId),
-  featureCheck: check(
-    "company_entitlement_overrides_feature_key_check",
-    sql`${table.featureKey} IN ('payroll','budgets','projects','integrations','ai')`,
-  ),
-}));
-
-// ---------- billing provider webhook ledger (Workstream B3) ----------
-// Provider-agnostic idempotency ledger. A provider-specific adapter must verify
-// the webhook signature and map the raw provider payload to canonical event
-// fields before calling the ingestion service. Only canonical fields and a
-// SHA-256 of the raw body are stored here — never the raw provider payload.
-// The event row is inserted in the same transaction as the subscription
-// change, so duplicate deliveries are acknowledged without re-applying them.
-export const billingWebhookEvents = pgTable("billing_webhook_events", {
-  id: serial("id").primaryKey(),
-  companyId: integer("company_id")
-    .notNull()
-    .references(() => companies.id, { onDelete: "cascade" }),
-  provider: text("provider").notNull(),
-  providerEventId: text("provider_event_id").notNull(),
-  eventType: text("event_type").notNull(),
-  providerSubscriptionId: text("provider_subscription_id"),
-  providerCheckoutSessionId: text("provider_checkout_session_id"),
-  planCode: text("plan_code"),
-  periodStart: timestamp("period_start", { withTimezone: true }),
-  periodEnd: timestamp("period_end", { withTimezone: true }),
-  payloadHash: text("payload_hash").notNull(),
-  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
-  processedAt: timestamp("processed_at", { withTimezone: true }).notNull(),
-}, (table) => ({
-  providerEventUnique: uniqueIndex("uq_billing_webhook_events_provider_event").on(
-    table.provider,
-    table.providerEventId,
-  ),
-  companyIdx: index("idx_billing_webhook_events_company").on(table.companyId),
-  receivedIdx: index("idx_billing_webhook_events_received").on(table.receivedAt),
-  planCheck: check(
-    "billing_webhook_events_plan_code_check",
-    sql`${table.planCode} IS NULL OR ${table.planCode} IN ('starter','growth','legacy')`,
-  ),
-}));
-
-// Durable hosted-checkout attempts (Workstream B3/B4). Provider-neutral:
-// adapters receive a pending row through the checkout service, create a
-// provider session and return its ID/URL; the row then becomes open until a
-// verified webhook event resolves the subscription. Amounts use the app's
-// rupiah-cents convention. Only public plans can be purchased.
-export const billingCheckoutSessions = pgTable("billing_checkout_sessions", {
-  id: serial("id").primaryKey(),
-  companyId: integer("company_id")
-    .notNull()
-    .references(() => companies.id, { onDelete: "cascade" }),
-  planCode: text("plan_code").notNull(),
-  provider: text("provider").notNull(),
-  reference: text("reference").notNull(),
-  providerSessionId: text("provider_session_id"),
-  checkoutUrl: text("checkout_url"),
-  status: text("status").notNull().default("pending"),
-  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
-  currency: text("currency").notNull().default("IDR"),
-  createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  expiresAt: timestamp("expires_at", { withTimezone: true }),
-  completedAt: timestamp("completed_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  referenceUnique: uniqueIndex("uq_billing_checkout_sessions_reference").on(table.reference),
-  providerSessionUnique: uniqueIndex("uq_billing_checkout_sessions_provider_session").on(
-    table.provider,
-    table.providerSessionId,
-  ),
-  companyStatusIdx: index("idx_billing_checkout_sessions_company_status").on(table.companyId, table.status),
-  planCheck: check(
-    "billing_checkout_sessions_plan_code_check",
-    sql`${table.planCode} IN ('starter','growth')`,
-  ),
-  statusCheck: check(
-    "billing_checkout_sessions_status_check",
-    sql`${table.status} IN ('pending','open','completed','cancelled','expired','failed')`,
-  ),
-  amountCheck: check("billing_checkout_sessions_amount_check", sql`${table.amountCents} > 0`),
-  currencyCheck: check("billing_checkout_sessions_currency_check", sql`${table.currency} = 'IDR'`),
-}));
-
-// Manual plan-request queue (Workstream B3, migration 0036). Before an
-// automated provider is enabled, a Client Admin submits a request for a
-// public plan and an explicitly flagged billing reviewer verifies payment and
-// approves/rejects it. Approval is the only path that changes the plan and
-// starts a one-month active period; every decision is audited.
-export const billingManualRequests = pgTable("billing_manual_requests", {
-  id: serial("id").primaryKey(),
-  companyId: integer("company_id")
-    .notNull()
-    .references(() => companies.id, { onDelete: "cascade" }),
-  planCode: text("plan_code").notNull(),
-  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
-  currency: text("currency").notNull().default("IDR"),
-  status: text("status").notNull().default("pending"),
-  requestedByUserId: text("requested_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  paymentReference: text("payment_reference"),
-  decisionNote: text("decision_note"),
-  decidedByUserId: text("decided_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  decidedAt: timestamp("decided_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  companyStatusIdx: index("idx_billing_manual_requests_company_status").on(table.companyId, table.status),
-  statusCreatedIdx: index("idx_billing_manual_requests_status_created").on(table.status, table.createdAt),
-  onePendingPerCompany: uniqueIndex("uq_billing_manual_requests_company_pending")
-    .on(table.companyId)
-    .where(sql`${table.status} = 'pending'`),
-  planCheck: check(
-    "billing_manual_requests_plan_code_check",
-    sql`${table.planCode} IN ('starter','growth')`,
-  ),
-  statusCheck: check(
-    "billing_manual_requests_status_check",
-    sql`${table.status} IN ('pending','approved','rejected','withdrawn')`,
-  ),
-  amountCheck: check("billing_manual_requests_amount_check", sql`${table.amountCents} > 0`),
-  currencyCheck: check("billing_manual_requests_currency_check", sql`${table.currency} = 'IDR'`),
 }));
 
 // ---------- NextAuth.js (Auth.js) adapter tables ----------
@@ -474,38 +276,10 @@ export const auditLog = pgTable("audit_log", {
   action: text("action").notNull(),
   detail: text("detail"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  txid: bigint("txid", { mode: "number" }).default(sql`txid_current()`),
 }, (table) => ({
   companyIdx: index("idx_audit_company").on(table.companyId),
   projectIdx: index("idx_audit_project").on(table.projectId),
   createdIdx: index("idx_audit_created").on(table.createdAt),
-  txidIdx: index("idx_audit_log_txid").on(table.txid),
-}));
-
-// ---------- database-level audit trail (Workstream A2) ----------
-// Written by the database triggers installed in the audit-capture migration;
-// this definition keeps the Drizzle schema/snapshot in sync with the physical
-// table. There is deliberately no FK to companies: audit history must outlive
-// the tenant row it describes.
-export const auditEvents = pgTable("audit_events", {
-  id: bigserial("id", { mode: "number" }).primaryKey(),
-  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
-  txid: bigint("txid", { mode: "number" }).notNull().default(sql`txid_current()`),
-  tableName: text("table_name").notNull(),
-  operation: text("operation").notNull(),
-  rowId: text("row_id").notNull(),
-  companyId: integer("company_id"),
-  oldRow: jsonb("old_row"),
-  newRow: jsonb("new_row"),
-  dbRole: text("db_role").notNull(),
-}, (table) => ({
-  companyOccurredIdx: index("idx_audit_events_company_occurred").on(table.companyId, table.occurredAt),
-  tableRowIdx: index("idx_audit_events_table_row").on(table.tableName, table.rowId, table.occurredAt),
-  txidIdx: index("idx_audit_events_txid").on(table.txid),
-  operationCheck: check(
-    "audit_events_operation_check",
-    sql`${table.operation} IN ('INSERT','UPDATE','DELETE')`,
-  ),
 }));
 
 // ---------- company_wide_summary ----------
@@ -1005,7 +779,6 @@ export const inventoryStock = pgTable("inventory_stock", {
   averageCostCents: bigint("average_cost_cents", { mode: "number" }).notNull().default(0),
 }, (table) => ({
   itemWarehouseUnique: uniqueIndex("uq_inventory_stock_item_warehouse").on(table.itemId, table.warehouseId),
-  warehouseIdx: index("idx_inventory_stock_warehouse").on(table.warehouseId),
 }));
 
 export const inventoryMovements = pgTable("inventory_movements", {
@@ -1032,8 +805,6 @@ export const inventoryMovements = pgTable("inventory_movements", {
 }, (table) => ({
   companyIdx: index("idx_inventory_movements_company").on(table.companyId),
   itemIdx: index("idx_inventory_movements_item").on(table.itemId),
-  cogsIdx: index("idx_inventory_movements_cogs").on(table.companyId, table.warehouseId, table.movementType, table.referenceType, table.createdAt),
-  listIdx: index("idx_inventory_movements_list").on(table.companyId, table.warehouseId, table.id),
   movementTypeCheck: check("inventory_movements_type_check", sql`${table.movementType} IN ('Receipt','Issue','Adjustment')`),
 }));
 
@@ -2090,8 +1861,6 @@ export const posShifts = pgTable("pos_shifts", {
 }, (table) => ({
   companyIdx: index("idx_pos_shifts_company").on(table.companyId),
   warehouseIdx: index("idx_pos_shifts_warehouse").on(table.warehouseId),
-  openIdx: index("idx_pos_shifts_open").on(table.companyId, table.warehouseId).where(sql`${table.status} = 'Open'`),
-  historyIdx: index("idx_pos_shifts_history").on(table.companyId, table.warehouseId, table.closedAt).where(sql`${table.status} = 'Closed'`),
   statusCheck: check("pos_shifts_status_check", sql`${table.status} IN ('Open','Closed')`),
 }));
 
@@ -2182,12 +1951,6 @@ export const posOrders = pgTable("pos_orders", {
   companyIdx: index("idx_pos_orders_company").on(table.companyId),
   warehouseIdx: index("idx_pos_orders_warehouse").on(table.warehouseId),
   reportIdx: index("idx_pos_orders_report").on(table.companyId, table.warehouseId, table.closedAt),
-  nativeReportIdx: index("idx_pos_orders_native_report")
-    .on(table.companyId, table.warehouseId, table.closedAt)
-    .where(sql`${table.status} = 'Completed' AND ${table.isImported} = false`),
-  importedReportIdx: index("idx_pos_orders_imported_report").on(table.companyId, table.warehouseId, table.closedAt).where(sql`${table.isImported} = true`),
-  openIdx: index("idx_pos_orders_open").on(table.companyId, table.warehouseId).where(sql`${table.status} = 'Open'`),
-  historyIdx: index("idx_pos_orders_history").on(table.companyId, table.warehouseId, table.createdAt),
   tableIdx: index("idx_pos_orders_table").on(table.tableId),
   customerIdx: index("idx_pos_orders_customer").on(table.customerId),
   numberUnique: uniqueIndex("uq_pos_orders_company_number").on(table.companyId, table.orderNumber),
@@ -2305,7 +2068,6 @@ export const posStockReceipts = pgTable("pos_stock_receipts", {
 }, (table) => ({
   companyIdx: index("idx_pos_stock_receipts_company").on(table.companyId),
   warehouseIdx: index("idx_pos_stock_receipts_warehouse").on(table.warehouseId),
-  listIdx: index("idx_pos_stock_receipts_list").on(table.companyId, table.warehouseId, table.id),
 }));
 
 export const posStockReceiptLines = pgTable("pos_stock_receipt_lines", {
@@ -2337,8 +2099,6 @@ export const posStockTakes = pgTable("pos_stock_takes", {
 }, (table) => ({
   companyIdx: index("idx_pos_stock_takes_company").on(table.companyId),
   warehouseIdx: index("idx_pos_stock_takes_warehouse").on(table.warehouseId),
-  reportIdx: index("idx_pos_stock_takes_report").on(table.companyId, table.warehouseId, table.createdAt),
-  listIdx: index("idx_pos_stock_takes_list").on(table.companyId, table.warehouseId, table.id),
 }));
 
 export const posStockTakeLines = pgTable("pos_stock_take_lines", {
@@ -2390,6 +2150,6 @@ export const posDayCloses = pgTable("pos_day_closes", {
 }, (table) => ({
   companyIdx: index("idx_pos_day_closes_company").on(table.companyId),
   warehouseIdx: index("idx_pos_day_closes_warehouse").on(table.warehouseId),
-  reportIdx: index("idx_pos_day_closes_report").on(table.companyId, table.warehouseId, table.businessDate),
   oneClosePerDay: uniqueIndex("uq_pos_day_closes_warehouse_date").on(table.warehouseId, table.businessDate),
 }));
+

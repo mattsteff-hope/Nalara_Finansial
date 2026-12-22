@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { useLanguage } from "@nalara/i18n";
 
@@ -72,8 +72,13 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
 
   if (allDone) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md border border-status-positive-fg/25 bg-status-positive-bg px-4 py-2.5 text-sm">
-        <span className="text-status-positive-fg">{t("setup.complete")}</span>
+      <motion.div
+        initial={{ opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="flex items-center justify-between gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm"
+      >
+        <span className="text-emerald-700 dark:text-emerald-400">{t("setup.complete")}</span>
         <button
           type="button"
           onClick={dismiss}
@@ -81,23 +86,17 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
         >
           {t("setup.hide")}
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div>
-      <Card className="desk-card">
+    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+      <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle>{t("setup.title")}</CardTitle>
             <p className="text-sm text-muted-foreground">{t("setup.progress", { done: doneCount, total: steps.length })}</p>
-            <div className="mt-3 h-1.5 w-44 max-w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out"
-                style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
-              />
-            </div>
           </div>
           <button
             type="button"
@@ -112,22 +111,18 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
             {steps.map((step) => (
               <li
                 key={step.key}
-                className={`flex items-start gap-3 rounded-xl border p-2.5 transition-colors ${
-                  step.complete ? "border-border/40 bg-muted/15" : "border-border/60 bg-background/35 hover:border-primary/30"
-                }`}
+                className="flex items-start gap-3 rounded-md border border-border/60 p-2.5 transition-colors hover:border-border"
               >
                 <span
                   className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs transition-colors ${
-                    step.complete
-                      ? "bg-status-positive-bg text-status-positive-fg"
-                      : "border border-border text-muted-foreground"
+                    step.complete ? "bg-emerald-500/15 text-emerald-600" : "border border-border text-muted-foreground"
                   }`}
                   aria-hidden
                 >
-                  {step.complete ? <Check className="size-3" aria-hidden /> : ""}
+                  {step.complete ? "✓" : ""}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`text-sm font-medium ${step.complete ? "text-muted-foreground" : ""}`}>
+                  <p className={`text-sm font-medium ${step.complete ? "text-muted-foreground line-through" : ""}`}>
                     {t(`setup.step.${step.key}.label`) !== `setup.step.${step.key}.label` ? t(`setup.step.${step.key}.label`) : step.label}
                   </p>
                   <p className="text-xs text-muted-foreground">
@@ -137,7 +132,7 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
                 {!step.complete && (
                   <Link
                     href={step.href}
-                    className="shrink-0 self-center text-xs font-medium text-primary transition-colors hover:underline"
+                    className="shrink-0 self-center text-xs font-medium text-brand transition-colors hover:underline"
                   >
                     {t("setup.go")}
                   </Link>
@@ -147,6 +142,6 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
           </ul>
         </CardContent>
       </Card>
-    </div>
+    </motion.div>
   );
 }

@@ -9,7 +9,6 @@ import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Fixed Assets & Depreciation (Phase 13) — commercial (book) straight-line
@@ -27,13 +26,6 @@ export type FixedAssetFormState = { error?: string; success?: string } | undefin
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
-}
-
-function authErrorMessage(error: unknown, t: (key: string) => string): string {
-  const message = error instanceof Error ? error.message : "";
-  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
-  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
-  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -57,12 +49,11 @@ function monthlyDepreciationCents(acquisitionCostCents: number, salvageValueCent
 // ---------- Register asset ----------
 
 export async function registerAssetAction(_prevState: FixedAssetFormState, formData: FormData): Promise<FixedAssetFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const name = String(formData.get("name") ?? "").trim();
@@ -73,21 +64,21 @@ export async function registerAssetAction(_prevState: FixedAssetFormState, formD
   const acquisitionDate = String(formData.get("acquisitionDate") ?? "");
   const usefulLifeMonths = Number(formData.get("usefulLifeMonths"));
 
-  if (!name) return { error: t("acctOps.fixedAssets.error.nameRequired") };
-  if (!Number.isInteger(assetAccountId)) return { error: t("acctOps.fixedAssets.error.chooseAssetAccount") };
-  if (!Number.isInteger(accumulatedDepreciationAccountId)) return { error: t("acctOps.fixedAssets.error.chooseAccumAccount") };
-  if (!Number.isInteger(depreciationExpenseAccountId)) return { error: t("acctOps.fixedAssets.error.chooseExpenseAccount") };
-  if (!Number.isInteger(offsetAccountId)) return { error: t("acctOps.fixedAssets.error.chooseOffsetAccount") };
-  if (!acquisitionDate) return { error: t("acctOps.fixedAssets.error.acquisitionDateRequired") };
-  if (!Number.isInteger(usefulLifeMonths) || usefulLifeMonths <= 0) return { error: t("acctOps.fixedAssets.error.invalidUsefulLife") };
+  if (!name) return { error: "Asset name is required." };
+  if (!Number.isInteger(assetAccountId)) return { error: "Choose the asset (Fixed Asset) account." };
+  if (!Number.isInteger(accumulatedDepreciationAccountId)) return { error: "Choose the accumulated depreciation account." };
+  if (!Number.isInteger(depreciationExpenseAccountId)) return { error: "Choose the depreciation expense account." };
+  if (!Number.isInteger(offsetAccountId)) return { error: "Choose which account this was paid from / payable to." };
+  if (!acquisitionDate) return { error: "Acquisition date is required." };
+  if (!Number.isInteger(usefulLifeMonths) || usefulLifeMonths <= 0) return { error: "Enter a valid useful life in months." };
 
   const acquisitionCostCents = parseAmountToCents(String(formData.get("acquisitionCost") ?? ""));
-  if (acquisitionCostCents === null || acquisitionCostCents <= 0) return { error: t("acctOps.fixedAssets.error.invalidAcquisitionCost") };
+  if (acquisitionCostCents === null || acquisitionCostCents <= 0) return { error: "Enter a valid acquisition cost." };
 
   const salvageRaw = String(formData.get("salvageValue") ?? "").trim();
   const salvageValueCents = salvageRaw ? parseAmountToCents(salvageRaw) : 0;
-  if (salvageValueCents === null || salvageValueCents < 0) return { error: t("acctOps.fixedAssets.error.invalidSalvage") };
-  if (salvageValueCents >= acquisitionCostCents) return { error: t("acctOps.fixedAssets.error.salvageTooHigh") };
+  if (salvageValueCents === null || salvageValueCents < 0) return { error: "Enter a valid salvage value (0 or more)." };
+  if (salvageValueCents >= acquisitionCostCents) return { error: "Salvage value must be less than the acquisition cost." };
 
   const accountIds = [assetAccountId, accumulatedDepreciationAccountId, depreciationExpenseAccountId, offsetAccountId];
   const accounts = await db
@@ -95,7 +86,7 @@ export async function registerAssetAction(_prevState: FixedAssetFormState, formD
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.companyId, companyId), inArray(chartOfAccounts.id, accountIds)));
   const accountById = new Map(accounts.map((a) => [a.id, a]));
-  if (accountById.size !== new Set(accountIds).size) return { error: t("acctOps.error.accountsNotFound") };
+  if (accountById.size !== new Set(accountIds).size) return { error: "One or more chosen accounts weren't found." };
 
   try {
     await db.transaction(async (tx) => {
@@ -134,40 +125,39 @@ export async function registerAssetAction(_prevState: FixedAssetFormState, formD
         detail: `${name}, ${formatCents(acquisitionCostCents)}, ${usefulLifeMonths}mo useful life.`,
       });
     });
-  } catch {
-    return { error: t("acctOps.fixedAssets.error.register") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not register this asset." };
   }
 
   revalidateAccounting();
-  return { success: t("acctOps.fixedAssets.success.registered") };
+  return { success: "Asset registered." };
 }
 
 // ---------- Run depreciation (bulk, one period at a time) ----------
 
 export async function runDepreciationAction(_prevState: FixedAssetFormState, formData: FormData): Promise<FixedAssetFormState> {
-  const { t, tCount, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctOps.fixedAssets.error.forbiddenDepreciate", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: running depreciation requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const periodDate = String(formData.get("periodDate") ?? "");
-  if (!periodDate) return { error: t("acctOps.fixedAssets.error.periodDateRequired") };
+  if (!periodDate) return { error: "Choose a period date." };
 
   const activeAssets = await db
     .select()
     .from(fixedAssets)
     .where(and(eq(fixedAssets.companyId, companyId), eq(fixedAssets.status, "Active")));
-  if (activeAssets.length === 0) return { error: t("acctOps.fixedAssets.error.noActiveAssets") };
+  if (activeAssets.length === 0) return { error: "No active assets to depreciate." };
 
   const eligible = activeAssets.filter((a) => a.acquisitionDate <= periodDate);
-  if (eligible.length === 0) return { error: t("acctOps.fixedAssets.error.noneEligible") };
+  if (eligible.length === 0) return { error: "No active assets were acquired on or before that period." };
 
   // Assets already run for this exact period — skip them rather than error,
   // so clicking "Run" again for a period already done is a safe no-op.
@@ -177,7 +167,7 @@ export async function runDepreciationAction(_prevState: FixedAssetFormState, for
     .where(and(inArray(depreciationEntries.assetId, eligible.map((a) => a.id)), eq(depreciationEntries.periodDate, periodDate)));
   const alreadyRunIds = new Set(alreadyRun.map((r) => r.assetId));
   const toRun = eligible.filter((a) => !alreadyRunIds.has(a.id));
-  if (toRun.length === 0) return { error: t("acctOps.fixedAssets.error.alreadyRun") };
+  if (toRun.length === 0) return { error: "Depreciation for that period was already run for every eligible asset." };
 
   const accumulatedSoFar = await db
     .select({ assetId: depreciationEntries.assetId, total: sql<string>`COALESCE(SUM(${depreciationEntries.amountCents}), 0)` })
@@ -235,36 +225,35 @@ export async function runDepreciationAction(_prevState: FixedAssetFormState, for
         detail: `Period ${periodDate}: ${postedCount} asset(s) depreciated${fullyDepreciatedCount > 0 ? `, ${fullyDepreciatedCount} now fully depreciated` : ""}.`,
       });
     });
-  } catch {
-    return { error: t("acctOps.fixedAssets.error.depreciate") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not run depreciation." };
   }
 
   revalidateAccounting();
-  if (postedCount === 0) return { error: t("acctOps.fixedAssets.error.allFullyDepreciated") };
-  return { success: tCount("acctOps.fixedAssets.success.depreciation", postedCount) };
+  if (postedCount === 0) return { error: "Every eligible asset for that period was already fully depreciated." };
+  return { success: `Depreciation posted for ${postedCount} asset(s).` };
 }
 
 // ---------- Dispose (manual status flip, no disposal-entry workflow yet) ----------
 
 export async function disposeAssetAction(_prevState: FixedAssetFormState, formData: FormData): Promise<FixedAssetFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctOps.fixedAssets.error.forbiddenDispose", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: disposing an asset requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const assetId = Number(formData.get("assetId"));
-  if (!Number.isInteger(assetId)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(assetId)) return { error: "Invalid request." };
 
   const [asset] = await db.select().from(fixedAssets).where(and(eq(fixedAssets.id, assetId), eq(fixedAssets.companyId, companyId))).limit(1);
-  if (!asset) return { error: t("acctOps.fixedAssets.error.notFound") };
-  if (asset.status === "Disposed") return { error: t("acctOps.fixedAssets.error.alreadyDisposed") };
+  if (!asset) return { error: "Asset not found." };
+  if (asset.status === "Disposed") return { error: "This asset is already marked disposed." };
 
   await db.transaction(async (tx) => {
     await tx.update(fixedAssets).set({ status: "Disposed" }).where(eq(fixedAssets.id, assetId));
@@ -277,5 +266,5 @@ export async function disposeAssetAction(_prevState: FixedAssetFormState, formDa
   });
 
   revalidateAccounting();
-  return { success: t("acctOps.fixedAssets.success.disposed") };
+  return { success: "Asset marked disposed." };
 }

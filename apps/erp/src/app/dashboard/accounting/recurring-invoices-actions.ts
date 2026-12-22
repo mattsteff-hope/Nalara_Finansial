@@ -10,7 +10,6 @@ import { logAudit } from "@nalara/accounting-core";
 import { DEFAULT_PPN_RATE, postJournalEntry } from "@nalara/accounting-core";
 import { parseAmountToCents } from "@nalara/accounting-core";
 import { addDays, addInterval, RECURRING_DUE_DAYS } from "@/lib/recurring";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Recurring Invoices (Phase 17). A saved template + schedule — creating
@@ -28,13 +27,6 @@ export type RecurringInvoiceFormState = { error?: string; success?: string } | u
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
-}
-
-function authErrorMessage(error: unknown, t: (key: string) => string): string {
-  const message = error instanceof Error ? error.message : "";
-  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
-  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
-  return t("acctOps.error.notAuthorized");
 }
 
 async function requireCompanyId() {
@@ -62,12 +54,11 @@ export async function createRecurringInvoiceAction(
   _prevState: RecurringInvoiceFormState,
   formData: FormData,
 ): Promise<RecurringInvoiceFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const customerId = Number(formData.get("customerId"));
@@ -76,13 +67,13 @@ export async function createRecurringInvoiceAction(
   const startDate = String(formData.get("startDate") ?? "");
   const endDateRaw = String(formData.get("endDate") ?? "").trim();
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(customerId)) return { error: t("acctOps.error.chooseCustomer") };
-  if (!templateName) return { error: t("acctOps.recurring.error.templateName") };
-  if (!["Weekly", "Monthly", "Quarterly", "Yearly"].includes(frequency)) return { error: t("acctOps.error.chooseFrequency") };
-  if (!startDate) return { error: t("acctOps.recurring.error.startDate") };
+  if (!Number.isInteger(customerId)) return { error: "Choose a customer." };
+  if (!templateName) return { error: "Give this template a name." };
+  if (!["Weekly", "Monthly", "Quarterly", "Yearly"].includes(frequency)) return { error: "Choose a frequency." };
+  if (!startDate) return { error: "Start date is required." };
 
   const [customer] = await db.select().from(customers).where(and(eq(customers.id, customerId), eq(customers.companyId, companyId))).limit(1);
-  if (!customer) return { error: t("acctOps.error.customerNotFound") };
+  if (!customer) return { error: "Customer not found." };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -94,16 +85,16 @@ export async function createRecurringInvoiceAction(
     const description = descriptions[i]?.trim();
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
-    if (!description) return { error: t("acctOps.recurring.error.lineDescription", { line: i + 1 }) };
+    if (!description) return { error: `Line ${i + 1}: enter a description.` };
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: t("acctOps.recurring.error.lineQuantity", { line: i + 1 }) };
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) return { error: t("acctOps.recurring.error.lineUnitPrice", { line: i + 1 }) };
+    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
     const revenueAccountId = Number(revenueAccountIds[i]);
-    if (!Number.isInteger(revenueAccountId)) return { error: t("acctOps.recurring.error.lineRevenueAccount", { line: i + 1 }) };
+    if (!Number.isInteger(revenueAccountId)) return { error: `Line ${i + 1}: choose a revenue account.` };
     lines.push({ description, quantity, unitPriceCents, revenueAccountId });
   }
-  if (lines.length === 0) return { error: t("acctOps.recurring.error.noLines") };
+  if (lines.length === 0) return { error: "Add at least one line item." };
 
   const includePpn = formData.get("includePpn") === "on";
   let ppnRatePercent: number | null = null;
@@ -150,65 +141,59 @@ export async function createRecurringInvoiceAction(
         detail: `${templateName} — ${customer.name}, ${frequency}, starting ${startDate}.`,
       });
     });
-  } catch {
-    return { error: t("acctOps.recurring.error.createTemplate") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not create this template." };
   }
 
   revalidateAccounting();
-  return { success: t("acctOps.recurring.success.invoiceSaved") };
+  return { success: "Recurring invoice template saved." };
 }
 
 async function setRecurringInvoiceStatus(companyId: number, session: Awaited<ReturnType<typeof requireSession>>, recurringInvoiceId: number, allowedFrom: string[], newStatus: string) {
-  const { t } = await getServerI18n();
   const [template] = await db.select().from(recurringInvoices).where(and(eq(recurringInvoices.id, recurringInvoiceId), eq(recurringInvoices.companyId, companyId))).limit(1);
-  if (!template) return { error: t("acctOps.error.templateNotFound") };
-  if (!allowedFrom.includes(template.status)) {
-    return { error: t("acctOps.recurring.error.alreadyStatus", { status: t(`acctOps.status.${template.status}`).toLowerCase() }) };
-  }
+  if (!template) return { error: "Template not found." };
+  if (!allowedFrom.includes(template.status)) return { error: `This template is already ${template.status.toLowerCase()}.` };
   await db.transaction(async (tx) => {
     await tx.update(recurringInvoices).set({ status: newStatus }).where(eq(recurringInvoices.id, recurringInvoiceId));
     await logAudit(tx, { companyId, userName: actorName(session), action: `Recurring invoice ${newStatus.toLowerCase()}`, detail: template.templateName });
   });
   revalidateAccounting();
-  return { success: t("acctOps.recurring.success.status", { status: t(`acctOps.status.${newStatus}`).toLowerCase() }) };
+  return { success: `Template ${newStatus.toLowerCase()}.` };
 }
 
 export async function pauseRecurringInvoiceAction(_prevState: RecurringInvoiceFormState, formData: FormData): Promise<RecurringInvoiceFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const id = Number(formData.get("recurringInvoiceId"));
-  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(id)) return { error: "Invalid request." };
   return setRecurringInvoiceStatus(companyId, session, id, ["Active"], "Paused");
 }
 
 export async function resumeRecurringInvoiceAction(_prevState: RecurringInvoiceFormState, formData: FormData): Promise<RecurringInvoiceFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const id = Number(formData.get("recurringInvoiceId"));
-  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(id)) return { error: "Invalid request." };
   return setRecurringInvoiceStatus(companyId, session, id, ["Paused"], "Active");
 }
 
 export async function endRecurringInvoiceAction(_prevState: RecurringInvoiceFormState, formData: FormData): Promise<RecurringInvoiceFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const id = Number(formData.get("recurringInvoiceId"));
-  if (!Number.isInteger(id)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(id)) return { error: "Invalid request." };
   return setRecurringInvoiceStatus(companyId, session, id, ["Active", "Paused"], "Ended");
 }
 
@@ -216,16 +201,15 @@ export async function generateDueRecurringInvoicesAction(
   _prevState: RecurringInvoiceFormState,
   formData: FormData,
 ): Promise<RecurringInvoiceFormState> {
-  const { t, tCount, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctOps.recurring.error.forbiddenGenerateInvoices", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: generating recurring invoices requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const asOfDate = String(formData.get("asOfDate") ?? "").trim() || new Date().toISOString().slice(0, 10);
@@ -234,13 +218,13 @@ export async function generateDueRecurringInvoicesAction(
     .select()
     .from(recurringInvoices)
     .where(and(eq(recurringInvoices.companyId, companyId), eq(recurringInvoices.status, "Active"), lte(recurringInvoices.nextRunDate, asOfDate)));
-  if (due.length === 0) return { error: t("acctOps.recurring.error.nothingDue") };
+  if (due.length === 0) return { error: "Nothing is due as of that date." };
 
   const arAccount = await findAccountByCode(companyId, "1103");
-  if (!arAccount) return { error: t("acctOps.recurring.error.noArAccount") };
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found on your Chart of Accounts (code 1103).' };
   const ppnAccount = due.some((t) => t.includePpn) ? await findAccountByCode(companyId, "2103") : null;
   if (due.some((t) => t.includePpn) && !ppnAccount) {
-    return { error: t("acctOps.recurring.error.noVatOutAccount") };
+    return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
   }
 
   let postedCount = 0;
@@ -328,11 +312,11 @@ export async function generateDueRecurringInvoicesAction(
         });
       }
     });
-  } catch {
-    return { error: t("acctOps.recurring.error.generateInvoices") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not generate due invoices." };
   }
 
   revalidateAccounting();
-  if (postedCount === 0) return { error: t("acctOps.recurring.error.nothingGeneratedInvoices") };
-  return { success: tCount("acctOps.recurring.generatedInvoices", postedCount) };
+  if (postedCount === 0) return { error: "Nothing to generate — every due template had no lines or an inactive customer." };
+  return { success: `${postedCount} invoice(s) generated.` };
 }

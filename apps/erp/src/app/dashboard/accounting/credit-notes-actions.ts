@@ -10,8 +10,6 @@ import { logAudit } from "@nalara/accounting-core";
 import { DEFAULT_PPN_RATE, postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { invoicePaidCents } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
-import { salesAuthErrorKey } from "./auth-error-key";
 
 /**
  * Credit Notes (Phase 17) — see the schema comment on `creditNotes` in
@@ -27,20 +25,6 @@ import { salesAuthErrorKey } from "./auth-error-key";
  */
 
 export type CreditNoteFormState = { error?: string; success?: string } | undefined;
-
-const CREDIT_NOTE_STATUS_KEYS: Record<string, string> = {
-  Open: "acctSales.creditNote.status.Open",
-  Closed: "acctSales.creditNote.status.Closed",
-  Voided: "acctSales.creditNote.status.Voided",
-};
-
-const INVOICE_STATUS_KEYS: Record<string, string> = {
-  Unpaid: "acctSales.invoice.status.Unpaid",
-  PartiallyPaid: "acctSales.invoice.status.PartiallyPaid",
-  Paid: "acctSales.invoice.status.Paid",
-  Voided: "acctSales.invoice.status.Voided",
-  Overdue: "acctSales.invoice.status.Overdue",
-};
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -80,12 +64,11 @@ async function creditNoteRemainingCents(creditNoteId: number, totalCents: number
 }
 
 export async function createCreditNoteAction(_prevState: CreditNoteFormState, formData: FormData): Promise<CreditNoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const customerId = Number(formData.get("customerId"));
@@ -93,16 +76,16 @@ export async function createCreditNoteAction(_prevState: CreditNoteFormState, fo
   const memo = String(formData.get("memo") ?? "").trim();
   const relatedInvoiceRaw = String(formData.get("relatedInvoiceId") ?? "").trim();
   const relatedInvoiceId = relatedInvoiceRaw ? Number(relatedInvoiceRaw) : null;
-  if (!Number.isInteger(customerId)) return { error: t("acctSales.error.chooseCustomer") };
-  if (!issueDate) return { error: t("acctSales.error.issueDateRequired") };
+  if (!Number.isInteger(customerId)) return { error: "Choose a customer." };
+  if (!issueDate) return { error: "Issue date is required." };
 
   const [customer] = await db.select().from(customers).where(and(eq(customers.id, customerId), eq(customers.companyId, companyId))).limit(1);
-  if (!customer) return { error: t("acctSales.error.customerNotFound") };
+  if (!customer) return { error: "Customer not found." };
 
   if (relatedInvoiceId !== null) {
-    if (!Number.isInteger(relatedInvoiceId)) return { error: t("acctSales.creditNote.error.invalidRelatedInvoice") };
+    if (!Number.isInteger(relatedInvoiceId)) return { error: "Invalid related invoice." };
     const [inv] = await db.select().from(invoices).where(and(eq(invoices.id, relatedInvoiceId), eq(invoices.companyId, companyId), eq(invoices.customerId, customerId))).limit(1);
-    if (!inv) return { error: t("acctSales.creditNote.error.invoiceOtherCustomer") };
+    if (!inv) return { error: "That invoice doesn't belong to this customer." };
   }
 
   const descriptions = formData.getAll("lineDescription").map(String);
@@ -115,22 +98,16 @@ export async function createCreditNoteAction(_prevState: CreditNoteFormState, fo
     const description = descriptions[i]?.trim();
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
-    if (!description) return { error: t("acctSales.line.description", { line: i + 1 }) };
+    if (!description) return { error: `Line ${i + 1}: enter a description.` };
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      return { error: t("acctSales.line.quantity", { line: i + 1 }) };
-    }
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) {
-      return { error: t("acctSales.line.unitPrice", { line: i + 1 }) };
-    }
+    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
     const revenueAccountId = Number(revenueAccountIds[i]);
-    if (!Number.isInteger(revenueAccountId)) {
-      return { error: t("acctSales.line.revenueAccount", { line: i + 1 }) };
-    }
+    if (!Number.isInteger(revenueAccountId)) return { error: `Line ${i + 1}: choose a revenue account.` };
     lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, revenueAccountId });
   }
-  if (lines.length === 0) return { error: t("acctSales.error.noLines") };
+  if (lines.length === 0) return { error: "Add at least one line item." };
 
   const subtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
   const includePpn = formData.get("includePpn") === "on";
@@ -138,7 +115,7 @@ export async function createCreditNoteAction(_prevState: CreditNoteFormState, fo
   let ppnAccount: Awaited<ReturnType<typeof findAccountByCode>> = null;
   if (includePpn) {
     ppnAccount = await findAccountByCode(companyId, "2103");
-    if (!ppnAccount) return { error: t("acctSales.error.noVatOutputAccount") };
+    if (!ppnAccount) return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
     const ratePercent = Number(String(formData.get("ppnRatePercent") ?? ""));
     const rate = Number.isFinite(ratePercent) && ratePercent > 0 ? ratePercent / 100 : DEFAULT_PPN_RATE;
     ppnCents = Math.round(subtotalCents * rate);
@@ -146,7 +123,7 @@ export async function createCreditNoteAction(_prevState: CreditNoteFormState, fo
   const totalCents = subtotalCents + ppnCents;
 
   const arAccount = await findAccountByCode(companyId, "1103");
-  if (!arAccount) return { error: t("acctSales.error.noArAccount") };
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found on your Chart of Accounts (code 1103).' };
 
   const journalLines = [
     ...lines.map((l) => ({ coaAccountId: l.revenueAccountId, direction: "debit" as const, amountCents: l.amountCents, memo: l.description })),
@@ -208,70 +185,45 @@ export async function createCreditNoteAction(_prevState: CreditNoteFormState, fo
         detail: `${creditNoteNumber} to ${customer.name}, ${formatCents(totalCents)}.`,
       });
     });
-  } catch {
-    return { error: t("acctSales.creditNote.error.create") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not create this credit note." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.creditNote.success.created") };
+  return { success: "Credit note issued." };
 }
 
 export async function allocateCreditNoteAction(_prevState: CreditNoteFormState, formData: FormData): Promise<CreditNoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const creditNoteId = Number(formData.get("creditNoteId"));
   const invoiceId = Number(formData.get("invoiceId"));
   const appliedDate = String(formData.get("appliedDate") ?? "");
-  if (!Number.isInteger(creditNoteId) || !Number.isInteger(invoiceId)) return { error: t("acctSales.error.invalidRequest") };
-  if (!appliedDate) return { error: t("acctSales.error.dateRequired") };
+  if (!Number.isInteger(creditNoteId) || !Number.isInteger(invoiceId)) return { error: "Invalid request." };
+  if (!appliedDate) return { error: "Date is required." };
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: t("acctSales.error.invalidAmount") };
+  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
 
   const [creditNote] = await db.select().from(creditNotes).where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.companyId, companyId))).limit(1);
-  if (!creditNote) return { error: t("acctSales.error.creditNoteNotFound") };
-  if (creditNote.status !== "Open") {
-    const statusKey = CREDIT_NOTE_STATUS_KEYS[creditNote.status];
-    return {
-      error: t("acctSales.creditNote.error.status", {
-        status: statusKey ? t(statusKey) : creditNote.status,
-      }),
-    };
-  }
+  if (!creditNote) return { error: "Credit note not found." };
+  if (creditNote.status !== "Open") return { error: `This credit note is ${creditNote.status.toLowerCase()}.` };
 
   const [invoice] = await db.select().from(invoices).where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId))).limit(1);
-  if (!invoice) return { error: t("acctSales.error.invoiceNotFound") };
-  if (invoice.customerId !== creditNote.customerId) {
-    return { error: t("acctSales.creditNote.error.invoiceBelongsToOther") };
-  }
-  if (invoice.status === "Voided" || invoice.status === "Paid") {
-    const statusKey = INVOICE_STATUS_KEYS[invoice.status];
-    return {
-      error: t("acctSales.creditNote.error.invoiceStatus", {
-        status: statusKey ? t(statusKey) : invoice.status,
-      }),
-    };
-  }
+  if (!invoice) return { error: "Invoice not found." };
+  if (invoice.customerId !== creditNote.customerId) return { error: "This invoice belongs to a different customer." };
+  if (invoice.status === "Voided" || invoice.status === "Paid") return { error: `This invoice is already ${invoice.status.toLowerCase()}.` };
 
   const creditRemaining = await creditNoteRemainingCents(creditNoteId, creditNote.totalCents);
-  if (amountCents > creditRemaining) {
-    return {
-      error: t("acctSales.creditNote.error.creditRemaining", { amount: formatCents(creditRemaining) }),
-    };
-  }
+  if (amountCents > creditRemaining) return { error: `That's more than the credit note's remaining balance of ${formatCents(creditRemaining)}.` };
 
   const invoicePaidSoFar = await invoicePaidCents(db, invoiceId);
   const invoiceRemaining = invoice.totalCents - invoicePaidSoFar;
-  if (amountCents > invoiceRemaining) {
-    return {
-      error: t("acctSales.creditNote.error.invoiceRemaining", { amount: formatCents(invoiceRemaining) }),
-    };
-  }
+  if (amountCents > invoiceRemaining) return { error: `That's more than the invoice's remaining balance of ${formatCents(invoiceRemaining)}.` };
 
   try {
     await db.transaction(async (tx) => {
@@ -299,63 +251,47 @@ export async function allocateCreditNoteAction(_prevState: CreditNoteFormState, 
         detail: `${creditNote.creditNoteNumber} -> ${invoice.invoiceNumber}, ${formatCents(amountCents)}.`,
       });
     });
-  } catch {
-    return { error: t("acctSales.creditNote.error.allocate") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not allocate this credit note." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.creditNote.success.allocated") };
+  return { success: "Credit note allocated." };
 }
 
 export async function refundCreditNoteAction(_prevState: CreditNoteFormState, formData: FormData): Promise<CreditNoteFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return {
-      error: t("acctSales.creditNote.error.forbiddenRefund", { role: roleLabel(session.user.role) }),
-    };
+    return { error: `Forbidden: refunding a credit note requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const creditNoteId = Number(formData.get("creditNoteId"));
   const refundDate = String(formData.get("refundDate") ?? "");
   const paidFromAccountId = Number(formData.get("paidFromAccountId"));
-  if (!Number.isInteger(creditNoteId)) return { error: t("acctSales.error.invalidRequest") };
-  if (!refundDate) return { error: t("acctSales.error.dateRequired") };
-  if (!Number.isInteger(paidFromAccountId)) {
-    return { error: t("acctSales.creditNote.error.chooseRefundAccount") };
-  }
+  if (!Number.isInteger(creditNoteId)) return { error: "Invalid request." };
+  if (!refundDate) return { error: "Date is required." };
+  if (!Number.isInteger(paidFromAccountId)) return { error: "Choose which account this was refunded from." };
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: t("acctSales.error.invalidAmount") };
+  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
 
   const [creditNote] = await db.select().from(creditNotes).where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.companyId, companyId))).limit(1);
-  if (!creditNote) return { error: t("acctSales.error.creditNoteNotFound") };
-  if (creditNote.status !== "Open") {
-    const statusKey = CREDIT_NOTE_STATUS_KEYS[creditNote.status];
-    return {
-      error: t("acctSales.creditNote.error.status", {
-        status: statusKey ? t(statusKey) : creditNote.status,
-      }),
-    };
-  }
+  if (!creditNote) return { error: "Credit note not found." };
+  if (creditNote.status !== "Open") return { error: `This credit note is ${creditNote.status.toLowerCase()}.` };
 
   const remaining = await creditNoteRemainingCents(creditNoteId, creditNote.totalCents);
-  if (amountCents > remaining) {
-    return {
-      error: t("acctSales.creditNote.error.creditRemaining", { amount: formatCents(remaining) }),
-    };
-  }
+  if (amountCents > remaining) return { error: `That's more than the credit note's remaining balance of ${formatCents(remaining)}.` };
 
   const [paidFromAccount] = await db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.id, paidFromAccountId), eq(chartOfAccounts.companyId, companyId))).limit(1);
-  if (!paidFromAccount) return { error: t("acctSales.error.accountNotFound") };
+  if (!paidFromAccount) return { error: "Account not found." };
 
   const arAccount = await findAccountByCode(companyId, "1103");
-  if (!arAccount) return { error: t("acctSales.error.noArAccountShort") };
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found (code 1103).' };
 
   try {
     await db.transaction(async (tx) => {
@@ -393,39 +329,36 @@ export async function refundCreditNoteAction(_prevState: CreditNoteFormState, fo
         detail: `${creditNote.creditNoteNumber}: ${formatCents(amountCents)} refunded.`,
       });
     });
-  } catch {
-    return { error: t("acctSales.creditNote.error.refund") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not refund this credit note." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.creditNote.success.refunded") };
+  return { success: "Refund recorded." };
 }
 
 export async function voidCreditNoteAction(_prevState: CreditNoteFormState, formData: FormData): Promise<CreditNoteFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return {
-      error: t("acctSales.creditNote.error.forbiddenVoid", { role: roleLabel(session.user.role) }),
-    };
+    return { error: `Forbidden: voiding a credit note requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const creditNoteId = Number(formData.get("creditNoteId"));
-  if (!Number.isInteger(creditNoteId)) return { error: t("acctSales.error.invalidRequest") };
+  if (!Number.isInteger(creditNoteId)) return { error: "Invalid request." };
 
   const [creditNote] = await db.select().from(creditNotes).where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.companyId, companyId))).limit(1);
-  if (!creditNote) return { error: t("acctSales.error.creditNoteNotFound") };
-  if (creditNote.status === "Voided") return { error: t("acctSales.creditNote.error.alreadyVoided") };
+  if (!creditNote) return { error: "Credit note not found." };
+  if (creditNote.status === "Voided") return { error: "This credit note is already voided." };
 
   const remaining = await creditNoteRemainingCents(creditNoteId, creditNote.totalCents);
   if (remaining < creditNote.totalCents) {
-    return { error: t("acctSales.creditNote.error.partiallyUsed") };
+    return { error: "This credit note has been partially or fully allocated/refunded — unallocate that first." };
   }
 
   try {
@@ -434,10 +367,10 @@ export async function voidCreditNoteAction(_prevState: CreditNoteFormState, form
       await tx.update(creditNotes).set({ status: "Voided" }).where(eq(creditNotes.id, creditNoteId));
       await logAudit(tx, { companyId, userName: actorName(session), action: "Credit note voided", detail: creditNote.creditNoteNumber });
     });
-  } catch {
-    return { error: t("acctSales.creditNote.error.void") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not void this credit note." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.creditNote.success.voided") };
+  return { success: "Credit note voided." };
 }

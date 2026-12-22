@@ -43,7 +43,7 @@ export type MarketplaceSettlementRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Pending: "bg-muted text-muted-foreground",
-  Posted: "bg-status-positive-bg text-status-positive-fg",
+  Posted: "bg-emerald-500/15 text-emerald-600",
   Ignored: "bg-destructive/10 text-destructive",
 };
 
@@ -62,31 +62,32 @@ function ConnectorSettingsForm({
   expenseAccounts: AccountOption[];
   bankAccounts: AccountOption[];
 }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const canApprove = useCanApprove();
   const [state, formAction, pending] = useActionState<MarketplaceFormState, FormData>(saveMarketplaceConnectorConfigAction, undefined);
 
   return (
     <details className="rounded-md border border-border/60 p-3" open={!config}>
-      <summary className="cursor-pointer text-sm font-medium transition-opacity hover:opacity-70">{t("acctOps.common.connectorSettings")}</summary>
+      <summary className="cursor-pointer text-sm font-medium transition-opacity hover:opacity-70">Connector settings</summary>
       <fieldset disabled={!canApprove} className="mt-3">
         <form action={formAction} className="flex flex-col gap-3">
           <input type="hidden" name="marketplace" value={marketplace} />
           <p className="text-xs text-muted-foreground">
-            {t("acctOps.common.connectorNote", { platform: MARKETPLACE_LABELS[marketplace] })}
+            Provider-agnostic by design — only the sandbox &quot;Mock&quot; connector is wired up today, generating realistic simulated settlements so
+            the pull → review → post flow works end-to-end without live {MARKETPLACE_LABELS[marketplace]} API credentials.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`storeName-${marketplace}`}>{t("acctOps.common.storeName")}</Label>
-              <Input id={`storeName-${marketplace}`} name="storeName" defaultValue={config?.storeName ?? ""} placeholder={t("acctOps.common.storeNamePlaceholder")} />
+              <Label htmlFor={`storeName-${marketplace}`}>Store name (optional)</Label>
+              <Input id={`storeName-${marketplace}`} name="storeName" defaultValue={config?.storeName ?? ""} placeholder="e.g. Toko Hopemity" />
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`revenueAccountId-${marketplace}`}>{t("acctOps.common.revenueAccount")}</Label>
+              <Label htmlFor={`revenueAccountId-${marketplace}`}>Revenue account</Label>
               <Select id={`revenueAccountId-${marketplace}`} name="revenueAccountId" defaultValue={config?.revenueAccountId ?? ""} required>
                 <option value="" disabled>
-                  {t("acctOps.common.choose")}
+                  Choose…
                 </option>
                 {revenueAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -96,10 +97,10 @@ function ConnectorSettingsForm({
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`feeExpenseAccountId-${marketplace}`}>{t("acctOps.common.feeExpenseAccount")}</Label>
+              <Label htmlFor={`feeExpenseAccountId-${marketplace}`}>Platform-fee expense account</Label>
               <Select id={`feeExpenseAccountId-${marketplace}`} name="feeExpenseAccountId" defaultValue={config?.feeExpenseAccountId ?? ""} required>
                 <option value="" disabled>
-                  {t("acctOps.common.choose")}
+                  Choose…
                 </option>
                 {expenseAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -109,10 +110,10 @@ function ConnectorSettingsForm({
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`depositAccountId-${marketplace}`}>{t("acctOps.common.depositAccount")}</Label>
+              <Label htmlFor={`depositAccountId-${marketplace}`}>Deposit account</Label>
               <Select id={`depositAccountId-${marketplace}`} name="depositAccountId" defaultValue={config?.depositAccountId ?? ""} required>
                 <option value="" disabled>
-                  {t("acctOps.common.choose")}
+                  Choose…
                 </option>
                 {bankAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -124,13 +125,13 @@ function ConnectorSettingsForm({
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="isActive" defaultChecked={config?.isActive ?? true} />
-            {t("acctOps.common.connectorActive")}
+            Connector active
           </label>
           <Button type="submit" size="sm" disabled={pending} className="w-fit">
-            {pending ? "…" : t("acctOps.common.saveConnectorSettings")}
+            {pending ? "…" : "Save connector settings"}
           </Button>
           {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
         </form>
       </fieldset>
     </details>
@@ -138,7 +139,6 @@ function ConnectorSettingsForm({
 }
 
 function PullSettlementsButton({ marketplace, lastSyncedAt }: { marketplace: MarketplaceName; lastSyncedAt: string | null }) {
-  const { lang, t } = useLanguage();
   const [state, formAction, pending] = useActionState<MarketplaceFormState, FormData>(pullMarketplaceSettlementsAction, undefined);
   return (
     <div className="flex flex-col gap-1">
@@ -146,31 +146,24 @@ function PullSettlementsButton({ marketplace, lastSyncedAt }: { marketplace: Mar
         <form action={formAction}>
           <input type="hidden" name="marketplace" value={marketplace} />
           <Button type="submit" variant="outline" size="sm" disabled={pending}>
-            {pending ? "…" : t("acctOps.common.pullSettlements")}
+            {pending ? "…" : "Pull settlements"}
           </Button>
         </form>
-        <p className="text-xs text-muted-foreground">
-          {lastSyncedAt
-                ? t("acctOps.common.lastSynced", {
-                    date: new Date(lastSyncedAt).toLocaleString(lang === "id" ? "id-ID" : "en-US"),
-                  })
-            : t("acctOps.common.neverSynced")}
-        </p>
+        <p className="text-xs text-muted-foreground">{lastSyncedAt ? `Last synced ${new Date(lastSyncedAt).toLocaleString("id-ID")}` : "Never synced yet."}</p>
       </div>
       {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
     </div>
   );
 }
 
 function PostButton({ settlementId }: { settlementId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<MarketplaceFormState, FormData>(postMarketplaceSettlementAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="settlementId" value={settlementId} />
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : t("acctOps.common.post")}
+        {pending ? "…" : "Post"}
       </Button>
       {state?.error && <p className="max-w-[200px] text-right text-xs text-destructive">{state.error}</p>}
     </form>
@@ -178,13 +171,12 @@ function PostButton({ settlementId }: { settlementId: number }) {
 }
 
 function IgnoreButton({ settlementId }: { settlementId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<MarketplaceFormState, FormData>(ignoreMarketplaceSettlementAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="settlementId" value={settlementId} />
       <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
-        {pending ? "…" : t("acctOps.common.ignore")}
+        {pending ? "…" : "Ignore"}
       </Button>
       {state?.error && <p className="max-w-[200px] text-right text-xs text-destructive">{state.error}</p>}
     </form>
@@ -192,16 +184,15 @@ function IgnoreButton({ settlementId }: { settlementId: number }) {
 }
 
 function SettlementRow({ settlement, canApprove }: { settlement: MarketplaceSettlementRow; canApprove: boolean }) {
-  const { t } = useLanguage();
   return (
     <div className="grid grid-cols-1 gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] sm:items-center">
       <div className="text-sm">
         <span className="font-medium">{settlement.orderReference}</span>
-        <Badge className={`ml-2 ${STATUS_STYLE[settlement.status] ?? ""}`}>{t(`acctOps.status.${settlement.status}`)}</Badge>
+        <Badge className={`ml-2 ${STATUS_STYLE[settlement.status] ?? ""}`}>{settlement.status}</Badge>
         <p className="text-xs text-muted-foreground">{settlement.settlementDate}</p>
       </div>
       <p className="text-xs text-muted-foreground">
-        {t("acctOps.common.gross")} {formatCents(settlement.grossSalesCents)} · {t("acctOps.common.fees")} {formatCents(settlement.commissionFeeCents + settlement.otherFeeCents)} · {t("acctOps.common.net")}{" "}
+        Gross {formatCents(settlement.grossSalesCents)} · Fees {formatCents(settlement.commissionFeeCents + settlement.otherFeeCents)} · Net{" "}
         {formatCents(settlement.netPayoutCents)}
       </p>
       {settlement.status === "Pending" && canApprove ? (
@@ -233,7 +224,6 @@ export function MarketplaceView({
   configs: MarketplaceConnectorConfigRow[];
   settlementsByMarketplace: Record<string, MarketplaceSettlementRow[]>;
 }) {
-  const { t } = useLanguage();
   const canApprove = useCanApprove();
   const revenueAccounts = accounts.filter((a) => a.accountType === "Revenue");
   const expenseAccounts = accounts.filter((a) => a.accountType === "Expense");
@@ -252,7 +242,7 @@ export function MarketplaceView({
               <>
                 <PullSettlementsButton marketplace={marketplace} lastSyncedAt={config.lastSyncedAt} />
                 {settlements.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("acctOps.common.noSettlements")}</p>
+                  <p className="text-sm text-muted-foreground">No settlements yet.</p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     {settlements.map((s) => (

@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
-import { Bookmark, BookmarkCheck, ReceiptText, Search, X } from "lucide-react";
+import { useActionState, useState } from "react";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
@@ -71,18 +70,10 @@ export type InvoiceRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
-  Paid: "bg-status-positive-bg text-status-positive-fg",
+  PartiallyPaid: "bg-amber-500/15 text-amber-600",
+  Paid: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
   Overdue: "bg-destructive/15 text-destructive",
-};
-
-const STATUS_KEYS: Record<string, string> = {
-  Unpaid: "acctSales.invoice.status.Unpaid",
-  PartiallyPaid: "acctSales.invoice.status.PartiallyPaid",
-  Paid: "acctSales.invoice.status.Paid",
-  Voided: "acctSales.invoice.status.Voided",
-  Overdue: "acctSales.invoice.status.Overdue",
 };
 
 function displayStatus(invoice: InvoiceRow): string {
@@ -93,265 +84,33 @@ function displayStatus(invoice: InvoiceRow): string {
   return invoice.status;
 }
 
-type InvoiceStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
-type InvoiceSavedView = { id: string; name: string; query: string; status: InvoiceStatusFilter };
-const INVOICE_VIEWS_KEY = "nalara.invoice-list.views.v1";
-
 /** Newest-first invoice list — status badges, expandable line items and
  * payment history, a record-payment form for anything not Paid/Voided,
  * and a void action for anything with no payments recorded. */
 export function InvoicesTable({ invoices, depositAccounts }: { invoices: InvoiceRow[]; depositAccounts: RevenueAccountOption[] }) {
-  const { t } = useLanguage();
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>("all");
-  const [savedViews, setSavedViews] = useState<InvoiceSavedView[]>([]);
-  const [showSaveForm, setShowSaveForm] = useState(false);
-  const [viewName, setViewName] = useState("");
-  const [viewsLoaded, setViewsLoaded] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(INVOICE_VIEWS_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        const valid = parsed.filter((view): view is InvoiceSavedView => {
-          if (!view || typeof view !== "object") return false;
-          const candidate = view as Partial<InvoiceSavedView>;
-          return (
-            typeof candidate.id === "string" &&
-            typeof candidate.name === "string" &&
-            typeof candidate.query === "string" &&
-            ["all", "open", "overdue", "paid", "voided"].includes(candidate.status ?? "")
-          );
-        });
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSavedViews(valid.slice(-8));
-      }
-    } catch {
-      // Storage disabled or malformed: saved views are optional.
-    }
-    setViewsLoaded(true);
-  }, []);
-
-  function persistViews(next: InvoiceSavedView[]) {
-    setSavedViews(next);
-    try {
-      window.localStorage.setItem(INVOICE_VIEWS_KEY, JSON.stringify(next));
-    } catch {
-      // Views still work for this session without storage.
-    }
-  }
-
-  function saveCurrentView() {
-    const name = viewName.trim();
-    if (!name) return;
-    const view: InvoiceSavedView = {
-      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`,
-      name: name.slice(0, 40),
-      query: query.trim(),
-      status: statusFilter,
-    };
-    persistViews([...savedViews, view].slice(-8));
-    setViewName("");
-    setShowSaveForm(false);
-  }
-
-  function resetFilters() {
-    setQuery("");
-    setStatusFilter("all");
-  }
-
-  const filteredInvoices = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return invoices.filter((invoice) => {
-      const status = displayStatus(invoice);
-      if (statusFilter === "open" && !["Unpaid", "PartiallyPaid", "Overdue"].includes(status)) return false;
-      if (statusFilter === "overdue" && status !== "Overdue") return false;
-      if (statusFilter === "paid" && status !== "Paid") return false;
-      if (statusFilter === "voided" && status !== "Voided") return false;
-      if (!needle) return true;
-      const haystack = [
-        invoice.invoiceNumber,
-        invoice.customerName,
-        invoice.memo ?? "",
-        invoice.status,
-        invoice.status in STATUS_KEYS ? t(STATUS_KEYS[invoice.status]!) : invoice.status,
-        ...invoice.lines.flatMap((line) => [line.description, line.accountCode, line.accountName]),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [invoices, query, statusFilter, t]);
-
   if (invoices.length === 0) {
     return (
-      <div className="flex flex-col items-center rounded-[1.25rem] border border-dashed border-border/80 bg-muted/15 px-6 py-10 text-center">
-        <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <ReceiptText className="size-5" aria-hidden />
-        </span>
-        <p className="mt-3 max-w-sm text-sm text-muted-foreground">{t("acctSales.invoice.empty")}</p>
-      </div>
+      <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
+        No invoices yet — issue the first one above.
+      </p>
     );
   }
 
-  const hasFilters = query.trim().length > 0 || statusFilter !== "all";
-  const activeSavedView = savedViews.find((view) => view.query === query.trim() && view.status === statusFilter);
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[210px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("invoiceList.searchPlaceholder")}
-            aria-label={t("invoiceList.searchPlaceholder")}
-            className="h-10 w-full rounded-xl border border-border/80 bg-background/50 pl-9 pr-3 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
-        <div className="inline-flex h-10 items-center rounded-xl border border-border/70 bg-muted/40 p-0.5" role="group" aria-label={t("invoiceList.filterLabel")}>
-          {(
-            [
-              ["all", "invoiceList.filter.all"],
-              ["open", "invoiceList.filter.open"],
-              ["overdue", "invoiceList.filter.overdue"],
-              ["paid", "invoiceList.filter.paid"],
-              ["voided", "invoiceList.filter.voided"],
-            ] as const
-          ).map(([value, labelKey]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={statusFilter === value}
-              onClick={() => setStatusFilter(value)}
-              className={`h-8 rounded-[0.65rem] px-2.5 text-xs font-medium transition-colors ${
-                statusFilter === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t(labelKey)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {(savedViews.length > 0 || showSaveForm) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {savedViews.map((view) => {
-            const active = activeSavedView?.id === view.id;
-            return (
-              <span
-                key={view.id}
-                className={`inline-flex h-8 items-center gap-1 rounded-full border px-1 text-xs transition-colors ${
-                  active ? "border-primary/40 bg-primary/10 text-primary" : "border-border/70 bg-background/35 text-muted-foreground"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery(view.query);
-                    setStatusFilter(view.status);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full py-1 pl-2 pr-1 hover:text-foreground"
-                >
-                  {active ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
-                  {view.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => persistViews(savedViews.filter((saved) => saved.id !== view.id))}
-                  aria-label={t("invoiceList.removeView", { name: view.name })}
-                  className="inline-flex size-6 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
-              </span>
-            );
-          })}
-          {showSaveForm && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveCurrentView();
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-background/35 pl-2 pr-1"
-            >
-              <input
-                value={viewName}
-                onChange={(event) => setViewName(event.target.value)}
-                maxLength={40}
-                placeholder={t("invoiceList.viewNamePlaceholder")}
-                aria-label={t("invoiceList.viewNamePlaceholder")}
-                className="h-6 w-36 bg-transparent px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
-              />
-              <button type="submit" className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
-                {t("invoiceList.save")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSaveForm(false);
-                  setViewName("");
-                }}
-                className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
-                aria-label={t("invoiceList.cancel")}
-              >
-                <X className="size-3" aria-hidden />
-              </button>
-            </form>
-          )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{t("invoiceList.count", { shown: filteredInvoices.length, total: invoices.length })}</span>
-        <div className="flex items-center gap-3">
-          {!showSaveForm && (
-            <button
-              type="button"
-              onClick={() => setShowSaveForm(true)}
-              disabled={!viewsLoaded}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline disabled:opacity-50"
-            >
-              <Bookmark className="size-3.5" aria-hidden />
-              {t("invoiceList.saveView")}
-            </button>
-          )}
-          {hasFilters && (
-            <button type="button" onClick={resetFilters} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
-              {t("invoiceList.reset")}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {filteredInvoices.length === 0 ? (
-        <div className="flex flex-col items-center rounded-[1.25rem] border border-dashed border-border/80 bg-muted/15 px-6 py-9 text-center">
-          <p className="text-sm text-muted-foreground">{t("invoiceList.emptyFilter")}</p>
-          <button type="button" onClick={resetFilters} className="mt-2 text-xs font-medium text-primary hover:underline">
-            {t("invoiceList.reset")}
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {filteredInvoices.map((invoice) => (
-            <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
-          ))}
-        </div>
-      )}
+    <div className="flex flex-col gap-3">
+      {invoices.map((invoice) => (
+        <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
+      ))}
     </div>
   );
 }
 
 function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; depositAccounts: RevenueAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const paidCents = invoice.payments.reduce((sum, p) => sum + p.amountCents, 0) + invoice.creditedCents;
   const remainingCents = invoice.totalCents - paidCents;
   const status = displayStatus(invoice);
-  const statusLabel = STATUS_KEYS[status] ? t(STATUS_KEYS[status]) : status;
   const canApprove = useCanApprove();
   const canPay = invoice.status !== "Voided" && invoice.status !== "Paid";
   const canVoid = canApprove && invoice.status !== "Voided" && invoice.payments.length === 0;
@@ -374,16 +133,13 @@ function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; deposi
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{invoice.invoiceNumber}</span>
             <span className="text-sm text-muted-foreground">{invoice.customerName}</span>
-            <Badge className={STATUS_STYLE[status] ?? ""}>{statusLabel}</Badge>
+            <Badge className={STATUS_STYLE[status] ?? ""}>{status}</Badge>
             <StampDutyBadge totalCents={invoice.totalCents} stamped={invoice.stampDutyStamped} />
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("acctSales.invoice.issuedOn", { date: invoice.issueDate })} · {t("acctSales.invoice.dueOn", { date: invoice.dueDate })} ·{" "}
-            {formatCents(invoice.totalCents)}
+            Issued {invoice.issueDate} · Due {invoice.dueDate} · {formatCents(invoice.totalCents)}
             {invoice.currency !== "IDR" && invoice.foreignTotalCents !== null && ` (${formatCents(invoice.foreignTotalCents, invoice.currency)})`}
-            {paidCents > 0 &&
-              invoice.status !== "Voided" &&
-              ` · ${t("acctSales.invoice.remaining", { amount: formatCents(remainingCents) })}`}
+            {paidCents > 0 && invoice.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         {canVoid && <VoidButton invoiceId={invoice.id} />}
@@ -417,14 +173,10 @@ function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; deposi
 
           {invoice.payments.length > 0 && (
             <div className="rounded-md border border-border/60 p-2">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">{t("acctSales.invoice.paymentsReceived")}</p>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Payments received</p>
               {invoice.payments.map((p) => (
                 <p key={p.id} className="text-xs text-muted-foreground">
-                  {t("acctSales.invoice.paymentLine", {
-                    date: p.paymentDate,
-                    amount: formatCents(p.amountCents),
-                    account: `${p.accountCode} ${p.accountName}`,
-                  })}
+                  {p.paymentDate} · {formatCents(p.amountCents)} to {p.accountCode} {p.accountName}
                 </p>
               ))}
             </div>
@@ -467,14 +219,13 @@ function PaymentForm({
   depositAccounts: RevenueAccountOption[];
   lang: Lang;
 }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(recordInvoicePaymentAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-date-${invoiceId}`} className="text-xs">
-          {t("je.date")}
+          Date
         </Label>
         <Input
           id={`pay-date-${invoiceId}`}
@@ -487,13 +238,13 @@ function PaymentForm({
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-amount-${invoiceId}`} className="text-xs">
-          {t("acctSales.field.amountUpTo", { amount: formatCents(remainingCents) })}
+          Amount (up to {formatCents(remainingCents)})
         </Label>
         <Input id={`pay-amount-${invoiceId}`} name="amount" placeholder="0" required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-account-${invoiceId}`} className="text-xs">
-          {t("acctSales.field.depositTo")}
+          Deposit to
         </Label>
         <Select id={`pay-account-${invoiceId}`} name="depositToAccountId" required className="h-8 w-48">
           {depositAccounts.map((a) => (
@@ -504,22 +255,21 @@ function PaymentForm({
         </Select>
       </div>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : t("acctSales.invoice.pay")}
+        {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function VoidButton({ invoiceId }: { invoiceId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(voidInvoiceAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
-        {pending ? "…" : t("acctSales.invoice.void")}
+        {pending ? "…" : "Void"}
       </Button>
       {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
     </form>

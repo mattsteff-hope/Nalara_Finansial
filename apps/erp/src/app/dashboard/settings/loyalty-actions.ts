@@ -6,7 +6,6 @@ import { db } from "@nalara/db";
 import { auditLog, companies } from "@nalara/db/schema";
 import { requireClientAdmin } from "@nalara/auth";
 import { parseAmountToCents } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
 
 export type LoyaltySettingsActionState = { error?: string; success?: string } | undefined;
 
@@ -27,9 +26,8 @@ export async function updateLoyaltySettingsAction(
 ): Promise<LoyaltySettingsActionState> {
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  const { t } = await getServerI18n();
   if (!companyId) {
-    return { error: t("settingsAuth.error.notLinked") };
+    return { error: "Your account isn't linked to a company." };
   }
 
   const enabled = formData.get("loyaltyEnabled") === "on";
@@ -39,11 +37,11 @@ export async function updateLoyaltySettingsAction(
   const earnRateCents = earnRateInput ? parseAmountToCents(earnRateInput) : 0;
   const redeemValueCents = redeemValueInput ? parseAmountToCents(redeemValueInput) : 0;
 
-  if (earnRateCents === null) return { error: t("settingsAuth.error.invalidEarnRate") };
-  if (redeemValueCents === null) return { error: t("settingsAuth.error.invalidRedeemValue") };
-  if (earnRateCents < 0 || redeemValueCents < 0) return { error: t("settingsAuth.error.negativeAmount") };
+  if (earnRateCents === null) return { error: "Enter a valid spend amount for the earn rate." };
+  if (redeemValueCents === null) return { error: "Enter a valid Rupiah value for each point." };
+  if (earnRateCents < 0 || redeemValueCents < 0) return { error: "Amounts can't be negative." };
   if (enabled && (earnRateCents === 0 || redeemValueCents === 0)) {
-    return { error: t("settingsAuth.error.ratesRequired") };
+    return { error: "Set both an earn rate and a redeem value before turning the loyalty program on." };
   }
 
   await db
@@ -62,5 +60,5 @@ export async function updateLoyaltySettingsAction(
   // load (see apps/pos/src/app/page.tsx and floor/[orderId]/page.tsx).
   revalidatePath("/dashboard", "layout");
 
-  return { success: t("settingsAuth.success.loyaltySaved") };
+  return { success: "Loyalty program settings saved." };
 }

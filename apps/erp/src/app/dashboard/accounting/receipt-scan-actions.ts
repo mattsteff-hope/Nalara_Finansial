@@ -2,7 +2,6 @@
 
 import { requireAccountingWrite } from "@nalara/auth";
 import { runReceiptOcr } from "@/lib/receipt-ocr";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Receipt OCR capture (Tier 3) — see src/lib/receipt-ocr.ts for the
@@ -21,24 +20,23 @@ export type ReceiptScanFormState =
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB source photo cap
 
 export async function scanReceiptAction(_prevState: ReceiptScanFormState, formData: FormData): Promise<ReceiptScanFormState> {
-  const { t } = await getServerI18n();
   try {
     await requireAccountingWrite();
-  } catch {
-    return { ok: false, error: t("acctSales.error.notAuthorized") };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const dataUrl = String(formData.get("imageDataUrl") ?? "");
-  if (!dataUrl.startsWith("data:image/")) return { ok: false, error: t("acctSales.receipt.error.choosePhoto") };
+  if (!dataUrl.startsWith("data:image/")) return { ok: false, error: "Choose a receipt photo first." };
 
   // Rough byte-size check on the base64 payload (base64 is ~4/3 the raw size).
   const approxBytes = (dataUrl.length * 3) / 4;
-  if (approxBytes > MAX_IMAGE_BYTES) return { ok: false, error: t("acctSales.receipt.error.tooLarge") };
+  if (approxBytes > MAX_IMAGE_BYTES) return { ok: false, error: "That photo is too large — try a smaller image (under 8 MB)." };
 
   try {
     const result = await runReceiptOcr(dataUrl);
     return { ok: true, vendorName: result.vendorName, date: result.date, totalCents: result.totalCents, rawText: result.rawText };
-  } catch {
-    return { ok: false, error: t("acctSales.receipt.error.read") };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? `Could not read this receipt: ${error.message}` : "Could not read this receipt." };
   }
 }

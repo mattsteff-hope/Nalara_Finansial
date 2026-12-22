@@ -4,7 +4,6 @@ import { useActionState, useState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
-import { useLanguage } from "@nalara/i18n";
 import { updateLoyaltySettingsAction, type LoyaltySettingsActionState } from "./loyalty-actions";
 
 /**
@@ -26,7 +25,6 @@ export function LoyaltySettingsForm({
   defaultEarnRateCents: number;
   defaultRedeemValueCents: number;
 }) {
-  const { t } = useLanguage();
   const initialState: LoyaltySettingsActionState = undefined;
   const [state, formAction, pending] = useActionState(updateLoyaltySettingsAction, initialState);
   const [enabled, setEnabled] = useState(defaultEnabled);
@@ -41,11 +39,11 @@ export function LoyaltySettingsForm({
           onChange={(e) => setEnabled(e.target.checked)}
           className="size-4"
         />
-        {t("settingsAuth.loyaltyForm.enable")}
+        Enable the loyalty program
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="loyalty-earn-rate">{t("settingsAuth.loyaltyForm.earnLabel")}</Label>
+          <Label htmlFor="loyalty-earn-rate">Customer earns 1 point per Rp spent</Label>
           <Input
             id="loyalty-earn-rate"
             name="earnRate"
@@ -55,7 +53,7 @@ export function LoyaltySettingsForm({
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="loyalty-redeem-value">{t("settingsAuth.loyaltyForm.redeemLabel")}</Label>
+          <Label htmlFor="loyalty-redeem-value">Each point is worth Rp off when redeemed</Label>
           <Input
             id="loyalty-redeem-value"
             name="redeemValue"
@@ -65,10 +63,13 @@ export function LoyaltySettingsForm({
           />
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">{t("settingsAuth.loyaltyForm.hint")}</p>
+      <p className="text-xs text-muted-foreground">
+        Customers are looked up by phone or name at checkout from your existing customer records, and redeemed
+        points apply as a flat discount on the sale, no separate rewards catalog.
+      </p>
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? t("settingsAuth.saving") : t("settingsAuth.loyaltyForm.save")}
+          {pending ? "Saving…" : "Save loyalty settings"}
         </Button>
         {state?.error && (
           <p role="alert" className="text-sm text-destructive">

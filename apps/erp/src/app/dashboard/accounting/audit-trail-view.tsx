@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { Input } from "@nalara/ui/components/ui/input";
-import { useLanguage } from "@nalara/i18n";
 
 export type AuditLogRow = {
   id: number;
@@ -22,7 +21,6 @@ export type AuditLogRow = {
  * does client-side text filtering over that window.
  */
 export function AuditTrailView({ rows }: { rows: AuditLogRow[] }) {
-  const { lang, t } = useLanguage();
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
@@ -40,44 +38,39 @@ export function AuditTrailView({ rows }: { rows: AuditLogRow[] }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-heading font-semibold">{t("accounting.nav.auditTrail")}</h3>
-          <p className="text-xs text-muted-foreground">{t("acctCore.audit.description")}</p>
+          <h3 className="font-heading font-semibold">Audit trail</h3>
+          <p className="text-xs text-muted-foreground">
+            Every change made in Accounting — who, what, and when. Read-only; nothing here can be edited or deleted.
+          </p>
         </div>
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("acctCore.audit.searchPlaceholder")}
+          placeholder="Search by person, action, or detail…"
           className="h-8 w-full sm:w-72"
         />
       </div>
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-          {t("acctCore.audit.empty")}
-        </p>
+        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No activity recorded yet.</p>
       ) : filtered.length === 0 ? (
-        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-          {t("acctCore.audit.noMatches", { query })}
-        </p>
+        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No activity matches &ldquo;{query}&rdquo;.</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2">{t("acctCore.audit.when")}</th>
-                <th className="px-3 py-2">{t("acctCore.audit.who")}</th>
-                <th className="px-3 py-2">{t("acctCore.audit.action")}</th>
-                <th className="px-3 py-2">{t("acctCore.audit.detail")}</th>
+                <th className="px-3 py-2">When</th>
+                <th className="px-3 py-2">Who</th>
+                <th className="px-3 py-2">Action</th>
+                <th className="px-3 py-2">Detail</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((row) => (
                 <tr key={row.id} className="border-b border-border align-top last:border-none">
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
-                    {new Date(row.createdAt).toLocaleString(lang === "id" ? "id-ID" : "en-US", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
+                    {new Date(row.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 font-medium">{row.userName}</td>
                   <td className="whitespace-nowrap px-3 py-2">{row.action}</td>
@@ -90,7 +83,7 @@ export function AuditTrailView({ rows }: { rows: AuditLogRow[] }) {
       )}
 
       {rows.length >= 500 && (
-        <p className="text-xs text-muted-foreground">{t("acctCore.audit.showingRecent")}</p>
+        <p className="text-xs text-muted-foreground">Showing the 500 most recent entries.</p>
       )}
     </div>
   );

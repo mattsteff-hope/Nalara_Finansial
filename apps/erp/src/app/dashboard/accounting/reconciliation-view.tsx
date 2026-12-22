@@ -65,7 +65,7 @@ export function ReconciliationView({
   bankFeedConfigs: BankFeedConfigRow[];
   bankFeedTransactionsByAccount: Record<number, BankFeedTransactionRow[]>;
 }) {
-  const { lang, t, tCount } = useLanguage();
+  const { lang } = useLanguage();
   const canApprove = useCanApprove();
   const [accountId, setAccountId] = useState<string>(bankAccounts[0] ? String(bankAccounts[0].id) : "");
   const [statementDate, setStatementDate] = useState(new Date().toISOString().slice(0, 10));
@@ -129,7 +129,7 @@ export function ReconciliationView({
       parsed.push({
         key: rowKeySeq,
         date,
-        description: rawDescription || t("acctOps.recon.defaultDescription"),
+        description: rawDescription || "Bank statement transaction",
         amountCents,
         action: best ? "match" : "none",
         matchedLineId: best ? String(best.id) : "",
@@ -173,17 +173,17 @@ export function ReconciliationView({
       />
 
       <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
-        <h3 className="font-heading font-semibold">{t("acctOps.recon.heading")}</h3>
+        <h3 className="font-heading font-semibold">Reconcile a bank/cash account (paste a statement CSV)</h3>
 
         {bankAccounts.length === 0 ? (
           <p className="text-sm text-destructive">
-            {t("acctOps.recon.noBankAccounts")}
+            No Asset (bank/cash) account found on your Chart of Accounts — add one before reconciling.
           </p>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="reconAccount">{t("coa.account")}</Label>
+                <Label htmlFor="reconAccount">Account</Label>
                 <Select
                   id="reconAccount"
                   value={accountId}
@@ -200,7 +200,7 @@ export function ReconciliationView({
                 </Select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="statementDate">{t("acctOps.recon.statementDate")}</Label>
+                <Label htmlFor="statementDate">Statement date</Label>
                 <Input
                   id="statementDate"
                   type="date"
@@ -210,7 +210,7 @@ export function ReconciliationView({
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="statementEndingBalance">{t("acctOps.recon.statementEndingBalance")}</Label>
+                <Label htmlFor="statementEndingBalance">Statement ending balance</Label>
                 <Input
                   id="statementEndingBalance"
                   placeholder="0"
@@ -222,23 +222,23 @@ export function ReconciliationView({
             </div>
 
             <p className="text-xs text-muted-foreground">
-              {tCount("acctOps.recon.uncleared", unclearedLines.length)}
+              {unclearedLines.length} uncleared transaction{unclearedLines.length === 1 ? "" : "s"} on this account so far.
             </p>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="csvText">{t("acctOps.recon.csvLabel")}</Label>
+              <Label htmlFor="csvText">Bank statement CSV — one line per transaction: date,description,amount</Label>
               <Textarea
                 id="csvText"
                 rows={6}
-                placeholder={t("acctOps.recon.csvPlaceholder")}
+                placeholder={"2026-08-01,Office rent,-4500000\n2026-08-03,Client payment,12000000"}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                {t("acctOps.recon.csvHint")}
+                Positive amounts are money in (debit to this account); negative amounts are money out (credit).
               </p>
               <Button type="button" variant="outline" size="sm" className="w-fit" onClick={parseCsv} disabled={!csvText.trim()}>
-                {t("acctOps.recon.propose")}
+                Propose matches
               </Button>
             </div>
           </>
@@ -255,7 +255,7 @@ export function ReconciliationView({
             <input key={id} type="hidden" name="matchedLineId" value={id} />
           ))}
 
-          <h3 className="font-heading font-semibold">{t("acctOps.recon.reviewHeading")}</h3>
+          <h3 className="font-heading font-semibold">Review statement rows</h3>
           <div className="flex flex-col gap-2">
             {rows.map((row) => (
               <div key={row.key} className="grid grid-cols-1 gap-2 rounded-md border border-border/60 p-2 sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1.6fr)] sm:items-center">
@@ -269,9 +269,9 @@ export function ReconciliationView({
                     onChange={(e) => updateRow(row.key, { action: e.target.value as StatementRow["action"] })}
                     className="w-auto"
                   >
-                    <option value="none">{t("acctOps.common.actionSkip")}</option>
-                    <option value="match">{t("acctOps.common.actionMatchExisting")}</option>
-                    <option value="new">{t("acctOps.common.actionCreateNew")}</option>
+                    <option value="none">Skip</option>
+                    <option value="match">Match existing entry</option>
+                    <option value="new">Create new entry</option>
                   </Select>
                   {row.action === "match" && (
                     <Select
@@ -280,7 +280,7 @@ export function ReconciliationView({
                       className="w-auto"
                     >
                       <option value="" disabled>
-                        {t("acctOps.common.chooseTransaction")}
+                        Choose transaction…
                       </option>
                       {unclearedLines
                         .filter((l) => l.amountCents === row.amountCents)
@@ -298,7 +298,7 @@ export function ReconciliationView({
                       className="w-auto"
                     >
                       <option value="" disabled>
-                        {t("acctOps.common.offsetAccount")}
+                        Offset account…
                       </option>
                       {offsetAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -314,21 +314,21 @@ export function ReconciliationView({
 
           <div className="flex flex-wrap items-center gap-4 rounded-md border border-border/60 bg-muted/20 px-3 py-2 text-sm">
             <span>
-              {t("acctOps.recon.clearedSession")}: <strong>{formatCents(clearedCents)}</strong>
+              Cleared this session: <strong>{formatCents(clearedCents)}</strong>
             </span>
             {statementEndingBalance && (
               <span>
-                {t("acctOps.recon.statementEndingBalance")}: <strong>{formatCents(parseAmountToCents(statementEndingBalance) ?? 0)}</strong>
+                Statement ending balance: <strong>{formatCents(parseAmountToCents(statementEndingBalance) ?? 0)}</strong>
               </span>
             )}
           </div>
 
           {canApprove ? (
             <Button type="submit" disabled={pending} className="w-fit">
-              {pending ? "…" : t("acctOps.recon.confirm")}
+              {pending ? "…" : "Confirm reconciliation"}
             </Button>
           ) : (
-            <p className="text-xs text-muted-foreground">{t("acctOps.recon.confirmRequires")}</p>
+            <p className="text-xs text-muted-foreground">Confirming a reconciliation requires Accountant or Client Admin access.</p>
           )}
         </form>
       )}
@@ -342,21 +342,16 @@ export function ReconciliationView({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
       {history.length > 0 && (
         <div className="rounded-lg border border-border p-4">
-          <h3 className="mb-2 font-heading font-semibold">{t("acctOps.recon.history")}</h3>
+          <h3 className="mb-2 font-heading font-semibold">Reconciliation history</h3>
           <div className="flex flex-col gap-1">
             {history.map((h) => (
               <p key={h.id} className="text-xs text-muted-foreground">
-                {t("acctOps.recon.historyLine", {
-                  date: h.statementDate,
-                  code: h.accountCode,
-                  name: h.accountName,
-                  amount: formatCents(h.statementEndingBalanceCents),
-                  cleared: h.clearedCount,
-                })}
+                {h.statementDate} · {h.accountCode} {h.accountName} · ending balance {formatCents(h.statementEndingBalanceCents)} ·{" "}
+                {h.clearedCount} cleared
               </p>
             ))}
           </div>

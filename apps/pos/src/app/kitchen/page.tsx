@@ -1,8 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
-import { posCategories, posMenuItems, posOrderLines, posOrders, posTables } from "@nalara/db/schema";
+import { posCategories, posMenuItems, posOrderLines, posOrders, posTables, warehouses } from "@nalara/db/schema";
 import { requireSession, canViewKitchenDisplay, isOutletScopedRole } from "@nalara/auth";
-import { getActiveOutlets } from "@/lib/outlets";
 import { KitchenBoard } from "./kitchen-board";
 
 /**
@@ -32,7 +31,11 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
     );
   }
 
-  const allOutlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
+  const allOutlets = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.name);
 
   const outletScoped = isOutletScopedRole(session.user.role);
   const params = await searchParams;
@@ -57,45 +60,33 @@ export default async function KitchenPage({ searchParams }: PageProps<"/kitchen"
     );
   }
 
-  const [rows, outletTables] = await Promise.all([
-    db
-      .select({
-        lineId: posOrderLines.id,
-        description: posOrderLines.description,
-        quantity: posOrderLines.quantity,
-        kitchenStatus: posOrderLines.kitchenStatus,
-        sentAt: posOrderLines.sentAt,
-        orderId: posOrders.id,
-        orderNumber: posOrders.orderNumber,
-        orderLabel: posOrders.orderLabel,
-        tableId: posOrders.tableId,
-        covers: posOrders.covers,
-        openedAt: posOrders.createdAt,
-        station: sql<string>`coalesce(${posCategories.station}, 'Kitchen')`,
-        course: sql<string>`coalesce(${posOrderLines.course}, 'Main')`,
-      })
-      .from(posOrderLines)
-      .innerJoin(posOrders, eq(posOrderLines.orderId, posOrders.id))
-      .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
-      .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
-      .where(
-        and(
-          eq(posOrders.companyId, companyId),
-          eq(posOrders.warehouseId, warehouseId),
-          eq(posOrders.status, "Open"),
-          inArray(posOrderLines.kitchenStatus, ["Sent", "Preparing", "Ready"]),
-        ),
-      )
-      .orderBy(asc(posOrderLines.sentAt)),
-    // Small outlet-scoped table list: load it alongside the ticket rows instead
-    // of paying a second sequential Supabase round trip for table names.
-    db
-      .select({ id: posTables.id, name: posTables.name })
-      .from(posTables)
-      .where(and(eq(posTables.companyId, companyId), eq(posTables.warehouseId, warehouseId))),
-  ]);
+  const rows = await db
+    .select({
+      lineId: posOrderLines.id,
+      description: posOrderLines.description,
+      quantity: posOrderLines.quantity,
+      kitchenStatus: posOrderLines.kitchenStatus,
+      sentAt: posOrderLines.sentAt,
+      orderId: posOrders.id,
+      orderNumber: posOrders.orderNumber,
+      orderLabel: posOrders.orderLabel,
+      tableId: posOrders.tableId,
+      covers: posOrders.covers,
+      openedAt: posOrders.createdAt,
+      station: sql<string>`coalesce(${posCategories.station}, 'Kitchen')`,
+      course: sql<string>`coalesce(${posOrderLines.course}, 'Main')`,
+    })
+    .from(posOrderLines)
+    .innerJoin(posOrders, eq(posOrderLines.orderId, posOrders.id))
+    .leftJoin(posMenuItems, eq(posMenuItems.id, posOrderLines.menuItemId))
+    .leftJoin(posCategories, eq(posCategories.id, posMenuItems.categoryId))
+    .where(and(eq(posOrders.warehouseId, warehouseId), eq(posOrders.status, "Open"), inArray(posOrderLines.kitchenStatus, ["Sent", "Preparing", "Ready"])))
+    .orderBy(asc(posOrderLines.sentAt));
 
-  const tableNameById = new Map(outletTables.map((table) => [table.id, table.name]));
+  const tableIds = [...new Set(rows.filter((r) => r.tableId !== null).map((r) => r.tableId as number))];
+  const tableNameById = new Map(
+    tableIds.length ? (await db.select({ id: posTables.id, name: posTables.name }).from(posTables).where(inArray(posTables.id, tableIds))).map((t) => [t.id, t.name]) : [],
+  );
 
   const ticketsByOrderId = new Map<
     number,

@@ -9,16 +9,8 @@ import { hashPassword } from "@nalara/auth";
 import { seedDefaultChartOfAccounts } from "@nalara/accounting-core";
 import { COA_TEMPLATE_OPTIONS, type CoaTemplateKey } from "@nalara/accounting-core";
 import { signupSchema } from "@nalara/auth";
-import { getServerI18n } from "@/lib/lang-server";
 
 export type SignupState = { error?: string } | undefined;
-
-const FIELD_ERROR_KEYS: Record<string, string> = {
-  companyName: "authFlow.error.companyNameTooShort",
-  name: "authFlow.error.nameRequired",
-  email: "authFlow.error.emailInvalid",
-  password: "authFlow.error.passwordTooShort",
-};
 
 /**
  * Creates a new company plus its first user, the Client Admin, then
@@ -35,7 +27,6 @@ const FIELD_ERROR_KEYS: Record<string, string> = {
  * right away.
  */
 export async function signupAction(_prevState: SignupState, formData: FormData): Promise<SignupState> {
-  const { t } = await getServerI18n();
   const parsed = signupSchema.safeParse({
     companyName: formData.get("companyName"),
     name: formData.get("name"),
@@ -45,9 +36,7 @@ export async function signupAction(_prevState: SignupState, formData: FormData):
   });
 
   if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0];
-    const key = typeof field === "string" ? FIELD_ERROR_KEYS[field] : undefined;
-    return { error: t(key ?? "authFlow.error.invalidInput") };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
 
   const { companyName, name, email, password, coaTemplate } = parsed.data;
@@ -63,7 +52,7 @@ export async function signupAction(_prevState: SignupState, formData: FormData):
     .limit(1);
 
   if (existing) {
-    return { error: t("authFlow.signup.emailExists") };
+    return { error: "An account with that email already exists." };
   }
 
   const passwordHash = await hashPassword(password);
@@ -101,7 +90,7 @@ export async function signupAction(_prevState: SignupState, formData: FormData):
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return { error: t("authFlow.error.autoSignInFailed") };
+      return { error: "Account created, but automatic sign-in failed. Please sign in manually." };
     }
     throw error;
   }

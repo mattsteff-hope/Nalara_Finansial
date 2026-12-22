@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState, useActionState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Select } from "@nalara/ui/components/ui/select";
-import { useLanguage } from "@nalara/i18n";
 import { IMPORT_CSV_TEMPLATE, parseCsv } from "@/lib/csv";
 import { bestMatch, FUZZY_MATCH_THRESHOLD } from "@/lib/fuzzy-match";
 import { importActualsAction } from "./actions";
@@ -37,7 +36,6 @@ function downloadTemplate() {
 }
 
 export function ImportPanel({ projectId, existingLines }: { projectId: number; existingLines: ExistingLine[] }) {
-  const { t, tCount } = useLanguage();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ReviewRow[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,13 +114,13 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-heading font-semibold">{t("coa.importData")}</h3>
+        <h3 className="font-heading font-semibold">Import Data</h3>
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
-            {t("projectAdmin.import.downloadTemplate")}
+            Download CSV template
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen((v) => !v)}>
-            {open ? t("projectAdmin.import.close") : t("projectAdmin.import.importCsv")}
+          <Button type="button" variant="secondary" size="sm" onClick={() => setOpen((v) => !v)}>
+            {open ? "Close" : "Import CSV"}
           </Button>
         </div>
       </div>
@@ -133,7 +131,6 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
             ref={fileInputRef}
             type="file"
             accept=".csv,text/csv"
-            aria-label={t("projectAdmin.import.chooseFile")}
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) handleFile(file);
@@ -147,18 +144,18 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
               <input type="hidden" name="payload" value={payload} />
 
               <p className="text-xs text-muted-foreground">
-                {t("projectAdmin.import.reviewHint")}
+                Review the proposed mapping below before posting, nothing is saved until you confirm.
               </p>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="py-2 pr-2">{t("projectAdmin.import.description")}</th>
-                      <th className="py-2 pr-2">{t("je.amount")}</th>
-                      <th className="py-2 pr-2">{t("je.date")}</th>
-                      <th className="py-2 pr-2">{t("projectAdmin.import.targetLine")}</th>
-                      <th className="py-2 pr-2">{t("coa.category")}</th>
+                      <th className="py-2 pr-2">Description</th>
+                      <th className="py-2 pr-2">Amount</th>
+                      <th className="py-2 pr-2">Date</th>
+                      <th className="py-2 pr-2">Target line</th>
+                      <th className="py-2 pr-2">Category</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -178,7 +175,7 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
                               }}
                               className="h-8 min-w-[180px] text-xs"
                             >
-                              <option value="new">{t("projectAdmin.import.createNewLine")}</option>
+                              <option value="new">+ Create new line item</option>
                               {existingLines
                                 .filter((l) => l.category !== "Contingency")
                                 .map((l) => (
@@ -190,19 +187,15 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
                           </td>
                           <td className="py-2 pr-2">
                             {matchedLine ? (
-                              <span className="text-xs text-muted-foreground">
-                                {t("projectAdmin.import.categoryLocked", {
-                                  category: t(`projectAdmin.category.${matchedLine.category}`),
-                                })}
-                              </span>
+                              <span className="text-xs text-muted-foreground">{matchedLine.category} (locked)</span>
                             ) : (
                               <Select
                                 value={row.newCategory}
                                 onChange={(e) => updateRow(i, { newCategory: e.target.value as "Direct" | "Indirect" })}
                                 className="h-8 min-w-[120px] text-xs"
                               >
-                                <option value="Direct">{t("projectAdmin.category.Direct")}</option>
-                                <option value="Indirect">{t("projectAdmin.category.Indirect")}</option>
+                                <option value="Direct">Direct</option>
+                                <option value="Indirect">Indirect</option>
                               </Select>
                             )}
                           </td>
@@ -225,7 +218,7 @@ export function ImportPanel({ projectId, existingLines }: { projectId: number; e
               )}
 
               <Button type="submit" disabled={pending} className="w-fit">
-                {pending ? t("projectAdmin.import.posting") : tCount("projectAdmin.import.post", rows.length)}
+                {pending ? "Posting…" : `Post ${rows.length} transaction(s)`}
               </Button>
             </form>
           )}

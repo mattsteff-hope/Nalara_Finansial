@@ -70,15 +70,3 @@ export async function cachedRows<T>(key: string, ttlSeconds: number, loader: () 
   }
   return value;
 }
-
-/** Drop one key from this isolate's memory layer and the shared edge cache. */
-export async function invalidateCachedRows(key: string): Promise<void> {
-  memory.delete(key);
-  const cache = defaultCache();
-  if (!cache) return;
-  try {
-    await cache.delete(cacheRequest(key));
-  } catch {
-    // cache is best-effort
-  }
-}

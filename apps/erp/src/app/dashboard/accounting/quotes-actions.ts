@@ -11,8 +11,6 @@ import { DEFAULT_PPN_RATE, postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { convertForeignCentsToIdrCents, getEffectiveExchangeRate, isForeignCurrency } from "@/lib/exchange-rates";
 import { applyStockMovement } from "./inventory-actions";
-import { getServerI18n } from "@/lib/lang-server";
-import { salesAuthErrorKey } from "./auth-error-key";
 
 /**
  * Quotes (Phase 17, sales automation) — a pre-accounting document, the
@@ -28,15 +26,6 @@ import { salesAuthErrorKey } from "./auth-error-key";
  */
 
 export type QuoteFormState = { error?: string; success?: string } | undefined;
-
-const QUOTE_STATUS_KEYS: Record<string, string> = {
-  Draft: "acctSales.quote.status.Draft",
-  Sent: "acctSales.quote.status.Sent",
-  Accepted: "acctSales.quote.status.Accepted",
-  Declined: "acctSales.quote.status.Declined",
-  ConvertedToInvoice: "acctSales.quote.status.ConvertedToInvoice",
-  Voided: "acctSales.quote.status.Voided",
-};
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -64,27 +53,26 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 }
 
 export async function createQuoteAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const customerId = Number(formData.get("customerId"));
   const issueDate = String(formData.get("issueDate") ?? "");
   const expiryDate = String(formData.get("expiryDate") ?? "").trim() || null;
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(customerId)) return { error: t("acctSales.error.chooseCustomer") };
-  if (!issueDate) return { error: t("acctSales.error.issueDateRequired") };
+  if (!Number.isInteger(customerId)) return { error: "Choose a customer." };
+  if (!issueDate) return { error: "Issue date is required." };
 
   const [customer] = await db
     .select()
     .from(customers)
     .where(and(eq(customers.id, customerId), eq(customers.companyId, companyId)))
     .limit(1);
-  if (!customer) return { error: t("acctSales.error.customerNotFound") };
+  if (!customer) return { error: "Customer not found." };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const quantities = formData.getAll("lineQuantity").map(String);
@@ -107,50 +95,40 @@ export async function createQuoteAction(_prevState: QuoteFormState, formData: Fo
     const rawUnitPrice = unitPrices[i];
     if (!description && (!rawUnitPrice || !rawUnitPrice.trim())) continue;
 
-    if (!description) return { error: t("acctSales.line.description", { line: i + 1 }) };
+    if (!description) return { error: `Line ${i + 1}: enter a description.` };
 
     const quantity = Number(quantities[i] ?? "1");
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      return { error: t("acctSales.line.quantity", { line: i + 1 }) };
-    }
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Line ${i + 1}: enter a valid quantity.` };
 
     const unitPriceCents = parseAmountToCents(rawUnitPrice ?? "");
-    if (unitPriceCents === null || unitPriceCents <= 0) {
-      return { error: t("acctSales.line.unitPrice", { line: i + 1 }) };
-    }
+    if (unitPriceCents === null || unitPriceCents <= 0) return { error: `Line ${i + 1}: enter a valid unit price.` };
 
     const revenueAccountId = Number(revenueAccountIds[i]);
-    if (!Number.isInteger(revenueAccountId)) {
-      return { error: t("acctSales.line.revenueAccount", { line: i + 1 }) };
-    }
+    if (!Number.isInteger(revenueAccountId)) return { error: `Line ${i + 1}: choose a revenue account.` };
 
     let itemId: number | null = null;
     let warehouseId: number | null = null;
     const rawItemId = itemIdsRaw[i];
     if (rawItemId && rawItemId.trim()) {
       itemId = Number(rawItemId);
-      if (!Number.isInteger(itemId)) return { error: t("acctSales.line.invalidItem", { line: i + 1 }) };
+      if (!Number.isInteger(itemId)) return { error: `Line ${i + 1}: invalid inventory item.` };
       warehouseId = Number(warehouseIdsRaw[i]);
-      if (!Number.isInteger(warehouseId)) {
-        return { error: t("acctSales.line.chooseWarehouse", { line: i + 1 }) };
-      }
+      if (!Number.isInteger(warehouseId)) return { error: `Line ${i + 1}: choose a warehouse to sell this item from.` };
     }
 
     lines.push({ description, quantity, unitPriceCents, amountCents: quantity * unitPriceCents, revenueAccountId, itemId, warehouseId });
   }
-  if (lines.length === 0) return { error: t("acctSales.error.noLines") };
+  if (lines.length === 0) return { error: "Add at least one line item." };
 
   const currency = String(formData.get("currency") ?? "IDR").trim() || "IDR";
   let exchangeRateMicros = 1_000_000;
   let foreignSubtotalCents: number | null = null;
   if (currency !== "IDR") {
-    if (!isForeignCurrency(currency)) return { error: t("acctSales.error.unsupportedCurrency") };
+    if (!isForeignCurrency(currency)) return { error: "Unsupported currency." };
     const rateDateInput = String(formData.get("rateDate") ?? "").trim() || issueDate;
     const rate = await getEffectiveExchangeRate(db, { companyId, currency, onOrBeforeDate: rateDateInput });
     if (!rate) {
-      return {
-        error: t("acctSales.error.exchangeRateMissing", { currency, date: rateDateInput }),
-      };
+      return { error: `No exchange rate on file for ${currency} on or before ${rateDateInput} — add one on the Exchange Rates tab first.` };
     }
     exchangeRateMicros = rate.rateToIdrMicros;
     foreignSubtotalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
@@ -223,12 +201,12 @@ export async function createQuoteAction(_prevState: QuoteFormState, formData: Fo
         detail: `${quoteNumber} to ${customer.name}, ${formatCents(totalCents)}.`,
       });
     });
-  } catch {
-    return { error: t("acctSales.quote.error.create") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not create this quote." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.quote.success.created") };
+  return { success: "Quote created." };
 }
 
 async function setQuoteStatus(params: {
@@ -237,163 +215,114 @@ async function setQuoteStatus(params: {
   session: Awaited<ReturnType<typeof requireSession>>;
   allowedFrom: string[];
   newStatus: string;
-  auditAction: string;
-  transitionKey: string;
-  successKey: string;
+  actionLabel: string;
 }): Promise<QuoteFormState> {
-  const { t } = await getServerI18n();
-  const { quoteId, companyId, session, allowedFrom, newStatus, auditAction, transitionKey, successKey } = params;
+  const { quoteId, companyId, session, allowedFrom, newStatus, actionLabel } = params;
   const [quote] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.companyId, companyId))).limit(1);
-  if (!quote) return { error: t("acctSales.error.quoteNotFound") };
-  if (!allowedFrom.includes(quote.status)) {
-    const statusKey = QUOTE_STATUS_KEYS[quote.status];
-    return {
-      error: t("acctSales.quote.error.transition", {
-        status: statusKey ? t(statusKey) : quote.status,
-        action: t(transitionKey),
-      }),
-    };
-  }
+  if (!quote) return { error: "Quote not found." };
+  if (!allowedFrom.includes(quote.status)) return { error: `This quote is ${quote.status.toLowerCase()} — can't ${actionLabel.toLowerCase()} it.` };
 
   await db.transaction(async (tx) => {
     await tx.update(quotes).set({ status: newStatus }).where(eq(quotes.id, quoteId));
-    await logAudit(tx, { companyId, userName: actorName(session), action: auditAction, detail: quote.quoteNumber });
+    await logAudit(tx, { companyId, userName: actorName(session), action: actionLabel, detail: quote.quoteNumber });
   });
 
   revalidateAccounting();
-  return { success: t(successKey) };
+  return { success: `Quote ${newStatus.toLowerCase()}.` };
 }
 
 export async function sendQuoteAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const quoteId = Number(formData.get("quoteId"));
-  if (!Number.isInteger(quoteId)) return { error: t("acctSales.error.invalidRequest") };
-  return setQuoteStatus({
-    quoteId,
-    companyId,
-    session,
-    allowedFrom: ["Draft"],
-    newStatus: "Sent",
-    auditAction: "Quote sent",
-    transitionKey: "acctSales.quote.action.sent",
-    successKey: "acctSales.quote.success.sent",
-  });
+  if (!Number.isInteger(quoteId)) return { error: "Invalid request." };
+  return setQuoteStatus({ quoteId, companyId, session, allowedFrom: ["Draft"], newStatus: "Sent", actionLabel: "Quote sent" });
 }
 
 export async function acceptQuoteAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const quoteId = Number(formData.get("quoteId"));
-  if (!Number.isInteger(quoteId)) return { error: t("acctSales.error.invalidRequest") };
-  return setQuoteStatus({
-    quoteId,
-    companyId,
-    session,
-    allowedFrom: ["Draft", "Sent"],
-    newStatus: "Accepted",
-    auditAction: "Quote accepted",
-    transitionKey: "acctSales.quote.action.accepted",
-    successKey: "acctSales.quote.success.accepted",
-  });
+  if (!Number.isInteger(quoteId)) return { error: "Invalid request." };
+  return setQuoteStatus({ quoteId, companyId, session, allowedFrom: ["Draft", "Sent"], newStatus: "Accepted", actionLabel: "Quote accepted" });
 }
 
 export async function declineQuoteAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   const quoteId = Number(formData.get("quoteId"));
-  if (!Number.isInteger(quoteId)) return { error: t("acctSales.error.invalidRequest") };
-  return setQuoteStatus({
-    quoteId,
-    companyId,
-    session,
-    allowedFrom: ["Draft", "Sent"],
-    newStatus: "Declined",
-    auditAction: "Quote declined",
-    transitionKey: "acctSales.quote.action.declined",
-    successKey: "acctSales.quote.success.declined",
-  });
+  if (!Number.isInteger(quoteId)) return { error: "Invalid request." };
+  return setQuoteStatus({ quoteId, companyId, session, allowedFrom: ["Draft", "Sent"], newStatus: "Declined", actionLabel: "Quote declined" });
 }
 
 export async function voidQuoteAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   if (!canApproveAccounting(session.user.role)) {
-    return {
-      error: t("acctSales.quote.error.forbiddenVoid", { role: roleLabel(session.user.role) }),
-    };
+    return { error: `Forbidden: voiding a quote requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
   const quoteId = Number(formData.get("quoteId"));
-  if (!Number.isInteger(quoteId)) return { error: t("acctSales.error.invalidRequest") };
+  if (!Number.isInteger(quoteId)) return { error: "Invalid request." };
   return setQuoteStatus({
     quoteId,
     companyId,
     session,
     allowedFrom: ["Draft", "Sent", "Accepted", "Declined"],
     newStatus: "Voided",
-    auditAction: "Quote voided",
-    transitionKey: "acctSales.quote.action.voided",
-    successKey: "acctSales.quote.success.voided",
+    actionLabel: "Quote voided",
   });
 }
 
 export async function convertQuoteToInvoiceAction(_prevState: QuoteFormState, formData: FormData): Promise<QuoteFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(salesAuthErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
   if (!canApproveAccounting(session.user.role)) {
-    return {
-      error: t("acctSales.quote.error.forbiddenConvert", { role: roleLabel(session.user.role) }),
-    };
+    return { error: `Forbidden: converting a quote to an invoice requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const quoteId = Number(formData.get("quoteId"));
   const issueDate = String(formData.get("issueDate") ?? "");
   const dueDate = String(formData.get("dueDate") ?? "");
-  if (!Number.isInteger(quoteId)) return { error: t("acctSales.error.invalidRequest") };
-  if (!issueDate) return { error: t("acctSales.error.issueDateRequired") };
-  if (!dueDate) return { error: t("acctSales.error.dueDateRequired") };
+  if (!Number.isInteger(quoteId)) return { error: "Invalid request." };
+  if (!issueDate) return { error: "Issue date is required." };
+  if (!dueDate) return { error: "Due date is required." };
 
   const [quote] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.companyId, companyId))).limit(1);
-  if (!quote) return { error: t("acctSales.error.quoteNotFound") };
-  if (quote.status !== "Accepted") return { error: t("acctSales.quote.error.onlyAccepted") };
+  if (!quote) return { error: "Quote not found." };
+  if (quote.status !== "Accepted") return { error: "Only an Accepted quote can be converted to an invoice." };
 
   const [customer] = await db.select().from(customers).where(eq(customers.id, quote.customerId)).limit(1);
-  if (!customer) return { error: t("acctSales.error.customerNotFound") };
+  if (!customer) return { error: "Customer not found." };
 
   const lines = await db.select().from(quoteLines).where(eq(quoteLines.quoteId, quoteId)).orderBy(quoteLines.sortOrder);
-  if (lines.length === 0) return { error: t("acctSales.quote.error.noLines") };
+  if (lines.length === 0) return { error: "This quote has no line items." };
 
   const arAccount = await findAccountByCode(companyId, "1103");
-  if (!arAccount) return { error: t("acctSales.error.noArAccount") };
+  if (!arAccount) return { error: 'No "Accounts Receivable" account found on your Chart of Accounts (code 1103).' };
   let ppnAccount: Awaited<ReturnType<typeof findAccountByCode>> = null;
   if (quote.ppnCents > 0) {
     ppnAccount = await findAccountByCode(companyId, "2103");
-    if (!ppnAccount) return { error: t("acctSales.error.noVatOutputAccount") };
+    if (!ppnAccount) return { error: 'No "VAT Output (PPN Keluaran)" account found on your Chart of Accounts (code 2103).' };
   }
 
   const journalLines = [
@@ -409,7 +338,6 @@ export async function convertQuoteToInvoiceAction(_prevState: QuoteFormState, fo
     journalLines.push({ coaAccountId: ppnAccount.id, direction: "credit" as const, amountCents: quote.ppnCents, memo: "PPN Keluaran" });
   }
 
-  let userError: string | null = null;
   try {
     await db.transaction(async (tx) => {
       const entryId = await postJournalEntry(tx, {
@@ -474,10 +402,7 @@ export async function convertQuoteToInvoiceAction(_prevState: QuoteFormState, fo
         const reserved = new Map<string, number>();
         for (const l of itemLines) {
           const item = itemById.get(l.itemId);
-          if (!item) {
-            userError = t("acctSales.error.inventoryItemNotFound");
-            throw new Error(userError);
-          }
+          if (!item) throw new Error("Inventory item not found.");
           const key = `${l.itemId}:${l.warehouseId}`;
           const [stock] = await tx
             .select()
@@ -486,12 +411,7 @@ export async function convertQuoteToInvoiceAction(_prevState: QuoteFormState, fo
             .limit(1);
           const onHand = (stock?.quantityOnHand ?? 0) - (reserved.get(key) ?? 0);
           if (l.quantity > onHand) {
-            userError = t("acctSales.error.insufficientStock", {
-              sku: item.sku,
-              onHand,
-              requested: l.quantity,
-            });
-            throw new Error(userError);
+            throw new Error(`Not enough stock for ${item.sku} (${onHand} on hand, ${l.quantity} requested).`);
           }
           reserved.set(key, (reserved.get(key) ?? 0) + l.quantity);
           costLines.push({ itemId: l.itemId, warehouseId: l.warehouseId, quantity: l.quantity, item, totalCost: (stock?.averageCostCents ?? 0) * l.quantity });
@@ -538,10 +458,10 @@ export async function convertQuoteToInvoiceAction(_prevState: QuoteFormState, fo
         detail: `${quote.quoteNumber} -> ${invoiceNumber}, ${formatCents(quote.totalCents)}.`,
       });
     });
-  } catch {
-    return { error: userError ?? t("acctSales.quote.error.convert") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not convert this quote." };
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.quote.success.converted") };
+  return { success: "Quote converted to invoice." };
 }

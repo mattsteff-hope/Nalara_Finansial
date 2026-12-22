@@ -129,7 +129,7 @@ function CoaAccountRow({
         <td className="px-3 py-2 text-muted-foreground">{account.category}</td>
         <td className="px-3 py-2">
           <Badge
-            className={account.isActive ? "bg-status-positive-bg text-status-positive-fg" : "bg-muted text-muted-foreground"}
+            className={account.isActive ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}
           >
             {account.isActive ? t("coa.active") : t("coa.inactive")}
           </Badge>
@@ -272,11 +272,11 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-nameEn">{t("coa.nameEnLabel")}</Label>
-          <Input id="new-nameEn" name="nameEn" placeholder={t("budgetOps.coa.nameEnPlaceholder")} required />
+          <Input id="new-nameEn" name="nameEn" placeholder="IT Subscriptions Expense" required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-nameId">{t("coa.nameIdLabel")}</Label>
-          <Input id="new-nameId" name="nameId" placeholder={t("budgetOps.coa.nameIdPlaceholder")} required />
+          <Input id="new-nameId" name="nameId" placeholder="Beban Langganan TI" required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-accountType">{t("coa.accountType")}</Label>
@@ -290,13 +290,7 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-category">{t("coa.category")}</Label>
-          <Input
-            id="new-category"
-            name="category"
-            placeholder={t("budgetOps.coa.categoryPlaceholder")}
-            list="coa-categories"
-            required
-          />
+          <Input id="new-category" name="category" placeholder="Operating Expense" list="coa-categories" required />
         </div>
       </div>
       <datalist id="coa-categories">

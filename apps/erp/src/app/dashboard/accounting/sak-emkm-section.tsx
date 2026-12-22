@@ -3,7 +3,6 @@
 import { useActionState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Textarea } from "@nalara/ui/components/ui/textarea";
-import { useLanguage } from "@nalara/i18n";
 import { saveSakEmkmNotesAction } from "./sak-emkm-actions";
 
 /**
@@ -17,35 +16,37 @@ import { saveSakEmkmNotesAction } from "./sak-emkm-actions";
  * button (task #128), since a Server Action can't stream a binary file.
  */
 export function SakEmkmSection({ fiscalYear, initialNotesText }: { fiscalYear: string; initialNotesText: string }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState(saveSakEmkmNotesAction, undefined);
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
-        <h3 className="font-heading font-semibold">{t("acctCore.sakEmkm.title", { year: fiscalYear })}</h3>
-        <p className="text-xs text-muted-foreground">{t("acctCore.sakEmkm.description")}</p>
+        <h3 className="font-heading font-semibold">SAK EMKM Statements — FY{fiscalYear}</h3>
+        <p className="text-xs text-muted-foreground">
+          Laporan Posisi Keuangan, Laporan Laba Rugi, and Catatan atas Laporan Keuangan — the three statements SAK EMKM (Standar Akuntansi
+          Keuangan Entitas Mikro, Kecil, dan Menengah) requires, built from the same Balance Sheet and Profit &amp; Loss figures above.
+        </p>
       </div>
 
       <form action={formAction} className="flex flex-col gap-2">
         <input type="hidden" name="fiscalYear" value={fiscalYear} />
         <label htmlFor="notesText" className="text-xs font-medium text-muted-foreground">
-          {t("acctCore.sakEmkm.notesLabel")}
+          Catatan atas Laporan Keuangan — rincian dan penjelasan tambahan (opsional)
         </label>
         <Textarea
           id="notesText"
           name="notesText"
           rows={5}
           defaultValue={initialNotesText}
-          placeholder={t("acctCore.sakEmkm.notesPlaceholder")}
+          placeholder="Contoh: Rincian aset tetap, perubahan modal pemilik, kontinjensi, atau peristiwa setelah tanggal pelaporan yang relevan untuk periode ini…"
         />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending} variant="outline">
-            {pending ? t("acctCore.sakEmkm.saving") : t("acctCore.sakEmkm.save")}
+            {pending ? "Saving…" : "Save notes"}
           </Button>
           <Button asChild>
             <a href={`/api/reports/sak-emkm/${fiscalYear}/pdf`} target="_blank" rel="noopener noreferrer">
-              {t("acctCore.sakEmkm.downloadPdf")}
+              Download SAK EMKM PDF
             </a>
           </Button>
           {state?.error && (
@@ -53,10 +54,12 @@ export function SakEmkmSection({ fiscalYear, initialNotesText }: { fiscalYear: s
               {state.error}
             </p>
           )}
-          {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+          {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
         </div>
-        <p className="text-xs text-muted-foreground">{t("acctCore.sakEmkm.hint")}</p>
-        <p className="text-xs text-muted-foreground">{t("acctCore.sakEmkm.statutoryLanguage")}</p>
+        <p className="text-xs text-muted-foreground">
+          The general statement of SAK EMKM compliance and the accounting-policy summary are included automatically — only period-specific
+          detail needs to be typed here.
+        </p>
       </form>
     </section>
   );

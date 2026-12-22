@@ -4,8 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/i18n.tsx",
-    "./messages": "./src/messages.ts"
+    ".": "./src/i18n.tsx"
   },
   "peerDependencies": {
     "react": "^19.2.8"

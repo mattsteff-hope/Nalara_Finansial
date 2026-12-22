@@ -53,15 +53,9 @@ export type CreditNoteRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Open: "bg-muted text-muted-foreground",
-  Closed: "bg-status-positive-bg text-status-positive-fg",
+  Open: "bg-sky-500/15 text-sky-600",
+  Closed: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
-};
-
-const STATUS_KEYS: Record<string, string> = {
-  Open: "acctSales.creditNote.status.Open",
-  Closed: "acctSales.creditNote.status.Closed",
-  Voided: "acctSales.creditNote.status.Voided",
 };
 
 export function CreditNotesView({
@@ -96,7 +90,7 @@ function CreditNoteForm({
   revenueAccounts: RevenueAccountOption[];
   customerInvoices: Record<number, { id: number; invoiceNumber: string }[]>;
 }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<CreditNoteFormState, FormData>(createCreditNoteAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [includePpn, setIncludePpn] = useState(false);
@@ -113,47 +107,43 @@ function CreditNoteForm({
     }
   }, [state]);
 
-  if (activeCustomers.length === 0) return <p className="text-sm text-muted-foreground">{t("acctSales.creditNote.noCustomer")}</p>;
-  if (revenueAccounts.length === 0) return <p className="text-sm text-destructive">{t("acctSales.creditNote.noRevenueAccount")}</p>;
+  if (activeCustomers.length === 0) return <p className="text-sm text-muted-foreground">Add a customer on the Invoices tab first.</p>;
+  if (revenueAccounts.length === 0) return <p className="text-sm text-destructive">No Revenue account found on your Chart of Accounts.</p>;
 
   const relatedOptions = customerId ? customerInvoices[Number(customerId)] ?? [] : [];
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctSales.creditNote.title")}</h3>
+      <h3 className="font-heading font-semibold">New credit note</h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cnCustomerId">{t("acctSales.field.customer")}</Label>
+          <Label htmlFor="cnCustomerId">Customer</Label>
           <Select id="cnCustomerId" name="customerId" required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-            <option value="" disabled>{t("acctSales.placeholder.chooseCustomer")}</option>
+            <option value="" disabled>Choose customer…</option>
             {activeCustomers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cnIssueDate">{t("acctSales.field.issueDate")}</Label>
+          <Label htmlFor="cnIssueDate">Issue date</Label>
           <Input id="cnIssueDate" name="issueDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="cnRelatedInvoiceId">{t("acctSales.field.relatedInvoice")}</Label>
+          <Label htmlFor="cnRelatedInvoiceId">Related invoice (optional)</Label>
           <Select id="cnRelatedInvoiceId" name="relatedInvoiceId" defaultValue="">
-            <option value="">{t("acctSales.creditNote.none")}</option>
+            <option value="">None</option>
             {relatedOptions.map((inv) => <option key={inv.id} value={inv.id}>{inv.invoiceNumber}</option>)}
           </Select>
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="cnMemo">{t("acctSales.field.memoOptional")}</Label>
-        <Input id="cnMemo" name="memo" placeholder={t("acctSales.placeholder.creditNoteMemo")} />
+        <Label htmlFor="cnMemo">Memo (optional)</Label>
+        <Input id="cnMemo" name="memo" placeholder="e.g. Returned goods" />
       </div>
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>{t("acctSales.field.description")}</span>
-          <span>{t("acctSales.field.qty")}</span>
-          <span>{t("acctSales.field.unitPrice")}</span>
-          <span>{t("acctSales.field.revenueAccount")}</span>
-          <span />
+          <span>Description</span><span>Qty</span><span>Unit price</span><span>Revenue account</span><span />
         </div>
         {rows.map((row) => (
           <div key={row.key} className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2">
@@ -161,29 +151,29 @@ function CreditNoteForm({
             <Input name="lineQuantity" value={row.quantity} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, quantity: e.target.value } : r)))} />
             <Input name="lineUnitPrice" placeholder="0" value={row.unitPrice} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, unitPrice: e.target.value } : r)))} />
             <Select name="lineRevenueAccountId" required value={row.revenueAccountId} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, revenueAccountId: e.target.value } : r)))}>
-              <option value="" disabled>{t("je.chooseAccount")}</option>
+              <option value="" disabled>Choose account…</option>
               {revenueAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
             </Select>
-            <Button type="button" variant="ghost" size="icon" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label={t("je.removeLine")}>×</Button>
+            <Button type="button" variant="ghost" size="icon" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label="Remove line">×</Button>
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>{t("je.addLine")}</Button>
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>+ Add line</Button>
       </div>
 
       <label className="flex w-fit items-center gap-2 text-sm">
         <input type="checkbox" name="includePpn" checked={includePpn} onChange={(e) => setIncludePpn(e.target.checked)} />
-        {t("acctSales.ppn.include")}
+        Include PPN (VAT Output)
       </label>
       {includePpn && (
         <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-          <Label htmlFor="cnPpnRatePercent">{t("acctSales.field.ppnRate")}</Label>
+          <Label htmlFor="cnPpnRatePercent">PPN rate (%)</Label>
           <Input id="cnPpnRatePercent" name="ppnRatePercent" defaultValue="11" />
         </div>
       )}
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
-      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : t("acctSales.creditNote.submit")}</Button>
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Issue credit note"}</Button>
     </form>
   );
 }
@@ -197,9 +187,8 @@ function CreditNotesTable({
   bankAccounts: RevenueAccountOption[];
   openInvoicesByCustomer: Record<number, OpenInvoiceOption[]>;
 }) {
-  const { t } = useLanguage();
   if (creditNotes.length === 0) {
-    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">{t("acctSales.creditNote.empty")}</p>;
+    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No credit notes yet.</p>;
   }
   return (
     <div className="flex flex-col gap-3">
@@ -219,7 +208,6 @@ function CreditNoteCard({
   bankAccounts: RevenueAccountOption[];
   openInvoices: OpenInvoiceOption[];
 }) {
-  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const appliedCents = creditNote.applications.reduce((sum, a) => sum + a.amountCents, 0);
   const refundedCents = creditNote.refunds.reduce((sum, r) => sum + r.amountCents, 0);
@@ -227,7 +215,6 @@ function CreditNoteCard({
   const canApprove = useCanApprove();
   const canAct = creditNote.status === "Open";
   const canVoid = canApprove && creditNote.status === "Open" && appliedCents === 0 && refundedCents === 0;
-  const statusLabel = STATUS_KEYS[creditNote.status] ? t(STATUS_KEYS[creditNote.status]) : creditNote.status;
 
   return (
     <div className={`rounded-lg border p-3 ${creditNote.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
@@ -247,14 +234,12 @@ function CreditNoteCard({
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{creditNote.creditNoteNumber}</span>
             <span className="text-sm text-muted-foreground">{creditNote.customerName}</span>
-            <Badge className={STATUS_STYLE[creditNote.status] ?? ""}>{statusLabel}</Badge>
+            <Badge className={STATUS_STYLE[creditNote.status] ?? ""}>{creditNote.status}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("acctSales.creditNote.issuedOn", { date: creditNote.issueDate })} · {formatCents(creditNote.totalCents)}
-            {creditNote.relatedInvoiceNumber &&
-              ` · ${t("acctSales.creditNote.re", { number: creditNote.relatedInvoiceNumber })}`}
-            {creditNote.status === "Open" &&
-              ` · ${t("acctSales.invoice.remaining", { amount: formatCents(remainingCents) })}`}
+            Issued {creditNote.issueDate} · {formatCents(creditNote.totalCents)}
+            {creditNote.relatedInvoiceNumber && ` · Re: ${creditNote.relatedInvoiceNumber}`}
+            {creditNote.status === "Open" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         {canVoid && <VoidButton creditNoteId={creditNote.id} />}
@@ -285,22 +270,10 @@ function CreditNoteCard({
           {(creditNote.applications.length > 0 || creditNote.refunds.length > 0) && (
             <div className="rounded-md border border-border/60 p-2">
               {creditNote.applications.map((a) => (
-                <p key={`app-${a.id}`} className="text-xs text-muted-foreground">
-                  {t("acctSales.creditNote.allocatedTo", {
-                    date: a.appliedDate,
-                    amount: formatCents(a.amountCents),
-                    invoice: a.invoiceNumber,
-                  })}
-                </p>
+                <p key={`app-${a.id}`} className="text-xs text-muted-foreground">{a.appliedDate} · {formatCents(a.amountCents)} allocated to {a.invoiceNumber}</p>
               ))}
               {creditNote.refunds.map((r) => (
-                <p key={`ref-${r.id}`} className="text-xs text-muted-foreground">
-                  {t("acctSales.creditNote.refundedFrom", {
-                    date: r.refundDate,
-                    amount: formatCents(r.amountCents),
-                    account: `${r.accountCode} ${r.accountName}`,
-                  })}
-                </p>
+                <p key={`ref-${r.id}`} className="text-xs text-muted-foreground">{r.refundDate} · {formatCents(r.amountCents)} refunded from {r.accountCode} {r.accountName}</p>
               ))}
             </div>
           )}
@@ -314,67 +287,65 @@ function CreditNoteCard({
 }
 
 function AllocateForm({ creditNoteId, remainingCents, openInvoices }: { creditNoteId: number; remainingCents: number; openInvoices: OpenInvoiceOption[] }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<CreditNoteFormState, FormData>(allocateCreditNoteAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="creditNoteId" value={creditNoteId} />
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctSales.field.applyToInvoice")}</Label>
+        <Label className="text-xs">Apply to invoice</Label>
         <Select name="invoiceId" required className="h-8 w-40">
-          <option value="" disabled>{t("acctSales.placeholder.choose")}</option>
+          <option value="" disabled>Choose…</option>
           {openInvoices.map((inv) => <option key={inv.id} value={inv.id}>{inv.invoiceNumber} ({formatCents(inv.remainingCents)})</option>)}
         </Select>
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("je.date")}</Label>
+        <Label className="text-xs">Date</Label>
         <Input name="appliedDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctSales.field.amountUpTo", { amount: formatCents(remainingCents) })}</Label>
+        <Label className="text-xs">Amount (up to {formatCents(remainingCents)})</Label>
         <Input name="amount" placeholder="0" required className="h-8 w-32" />
       </div>
-      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : t("acctSales.creditNote.allocate")}</Button>
+      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Allocate"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function RefundForm({ creditNoteId, remainingCents, bankAccounts }: { creditNoteId: number; remainingCents: number; bankAccounts: RevenueAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<CreditNoteFormState, FormData>(refundCreditNoteAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="creditNoteId" value={creditNoteId} />
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctSales.field.refundFrom")}</Label>
+        <Label className="text-xs">Refund from</Label>
         <Select name="paidFromAccountId" required className="h-8 w-48">
           {bankAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
         </Select>
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("je.date")}</Label>
+        <Label className="text-xs">Date</Label>
         <Input name="refundDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctSales.field.amountUpTo", { amount: formatCents(remainingCents) })}</Label>
+        <Label className="text-xs">Amount (up to {formatCents(remainingCents)})</Label>
         <Input name="amount" placeholder="0" required className="h-8 w-32" />
       </div>
-      <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? "…" : t("acctSales.creditNote.refundCash")}</Button>
+      <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? "…" : "Refund cash"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function VoidButton({ creditNoteId }: { creditNoteId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<CreditNoteFormState, FormData>(voidCreditNoteAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="creditNoteId" value={creditNoteId} />
-      <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">{pending ? "…" : t("acctSales.creditNote.void")}</Button>
+      <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">{pending ? "…" : "Void"}</Button>
       {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
     </form>
   );

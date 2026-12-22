@@ -6,8 +6,6 @@ import { db } from "@nalara/db";
 import { auditLog, bills, invoices } from "@nalara/db/schema";
 import { requireAccountingWrite } from "@nalara/auth";
 import { isBeaMeteraiRequired, BEA_METERAI_DUTY_CENTS } from "@/lib/bea-meterai";
-import { getServerI18n } from "@/lib/lang-server";
-import { salesAuthErrorKey } from "./auth-error-key";
 
 export type StampDutyActionState = { error?: string; success?: string } | undefined;
 
@@ -25,28 +23,19 @@ type StampDutyDocKind = "invoice" | "bill";
  * higher bar, but it's also not purely read-only.
  */
 export async function markStampDutyStampedAction(_prevState: StampDutyActionState, formData: FormData): Promise<StampDutyActionState> {
-  const { t } = await getServerI18n();
-  let session;
-  try {
-    session = await requireAccountingWrite();
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith("Forbidden:")) {
-      return { error: t(salesAuthErrorKey(error)) };
-    }
-    throw error;
-  }
+  const session = await requireAccountingWrite();
   const companyId = session.user.companyId;
   if (!companyId) {
-    return { error: t("acctSales.error.companyNotLinked") };
+    return { error: "Your account isn't linked to a company." };
   }
 
   const kind = formData.get("kind");
   if (kind !== "invoice" && kind !== "bill") {
-    return { error: t("acctSales.error.unknownDocumentType") };
+    return { error: "Unknown document type." };
   }
   const id = Number(formData.get("id"));
   if (!Number.isInteger(id) || id <= 0) {
-    return { error: t("acctSales.error.unknownDocument") };
+    return { error: "Unknown document." };
   }
   const documentKind = kind as StampDutyDocKind;
 
@@ -58,13 +47,13 @@ export async function markStampDutyStampedAction(_prevState: StampDutyActionStat
     .where(and(eq(table.id, id), eq(table.companyId, companyId)))
     .limit(1);
   if (!doc) {
-    return { error: t("acctSales.error.documentNotFound") };
+    return { error: "That document couldn't be found." };
   }
   if (!isBeaMeteraiRequired(doc.totalCents)) {
-    return { error: t("acctSales.stampDuty.error.belowThreshold") };
+    return { error: "This document is below the Rp 5,000,000 Bea Meterai threshold — no stamp duty is required." };
   }
   if (doc.stampDutyStamped) {
-    return { success: t("acctSales.stampDuty.success.already") };
+    return { success: "Already marked as stamped." };
   }
 
   const stampedAt = new Date();
@@ -83,5 +72,5 @@ export async function markStampDutyStampedAction(_prevState: StampDutyActionStat
 
   revalidatePath("/dashboard/accounting");
 
-  return { success: t("acctSales.stampDuty.success.marked") };
+  return { success: "Marked as stamped." };
 }

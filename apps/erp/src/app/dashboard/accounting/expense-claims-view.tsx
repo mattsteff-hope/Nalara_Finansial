@@ -54,21 +54,12 @@ export type ExpenseClaimRow = {
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  Submitted: "bg-muted text-muted-foreground",
-  Approved: "bg-status-warning-bg text-status-warning-fg",
+  Submitted: "bg-sky-500/15 text-sky-600",
+  Approved: "bg-amber-500/15 text-amber-600",
   Rejected: "bg-destructive/10 text-destructive",
-  PartiallyReimbursed: "bg-status-warning-bg text-status-warning-fg",
-  Reimbursed: "bg-status-positive-bg text-status-positive-fg",
+  PartiallyReimbursed: "bg-amber-500/15 text-amber-600",
+  Reimbursed: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
-};
-
-const STATUS_KEYS: Record<string, string> = {
-  Submitted: "acctPurchases.claim.status.Submitted",
-  Approved: "acctPurchases.claim.status.Approved",
-  Rejected: "acctPurchases.claim.status.Rejected",
-  PartiallyReimbursed: "acctPurchases.claim.status.PartiallyReimbursed",
-  Reimbursed: "acctPurchases.claim.status.Reimbursed",
-  Voided: "acctPurchases.claim.status.Voided",
 };
 
 export function ExpenseClaimsView({
@@ -91,7 +82,7 @@ export function ExpenseClaimsView({
 }
 
 function ExpenseClaimForm({ employees, expenseAccounts }: { employees: EmployeeRow[]; expenseAccounts: ExpenseAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<ExpenseClaimFormState, FormData>(createExpenseClaimAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [claimDate, setClaimDate] = useState(new Date().toISOString().slice(0, 10));
@@ -112,78 +103,64 @@ function ExpenseClaimForm({ employees, expenseAccounts }: { employees: EmployeeR
     if (result.date) setClaimDate(result.date);
     setRows((prev) => {
       const [first, ...rest] = prev;
-      const description = result.vendorName
-        ? t("acctPurchases.scan.descriptionFromVendor", { vendor: result.vendorName })
-        : first.description || t("acctPurchases.scan.scannedDescription");
+      const description = result.vendorName ? `Receipt — ${result.vendorName}` : first.description || "Scanned receipt";
       return [{ ...first, description, amount: result.totalCents != null ? String(result.totalCents / 100) : first.amount }, ...rest];
     });
-    if (!memo) setMemo(t("acctPurchases.scan.scannedMemo"));
+    if (!memo) setMemo("Scanned from receipt photo");
   }
 
-  if (activeEmployees.length === 0) return <p className="text-sm text-muted-foreground">{t("acctPurchases.claim.noEmployee")}</p>;
-  if (expenseAccounts.length === 0) {
-    return <p className="text-sm text-destructive">{t("acctPurchases.common.noExpenseAccount")}</p>;
-  }
+  if (activeEmployees.length === 0) return <p className="text-sm text-muted-foreground">Add an employee on the Payroll tab before submitting a claim.</p>;
+  if (expenseAccounts.length === 0) return <p className="text-sm text-destructive">No Expense account found on your Chart of Accounts.</p>;
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctPurchases.claim.new")}</h3>
+      <h3 className="font-heading font-semibold">New expense claim</h3>
       <ReceiptScanner contacts={[]} onExtracted={handleReceiptExtracted} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ecEmployeeId">{t("acctPurchases.common.employee")}</Label>
+          <Label htmlFor="ecEmployeeId">Employee</Label>
           <Select id="ecEmployeeId" name="employeeId" required defaultValue="">
-            <option value="" disabled>{t("acctPurchases.common.chooseEmployee")}</option>
+            <option value="" disabled>Choose employee…</option>
             {activeEmployees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ecClaimDate">{t("acctPurchases.common.claimDate")}</Label>
+          <Label htmlFor="ecClaimDate">Claim date</Label>
           <Input id="ecClaimDate" name="claimDate" type="date" value={claimDate} onChange={(e) => setClaimDate(e.target.value)} required />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="ecMemo">{t("acctPurchases.common.memoOptional")}</Label>
-        <Input
-          id="ecMemo"
-          name="memo"
-          placeholder={t("acctPurchases.claim.memoPlaceholder")}
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
-        />
+        <Label htmlFor="ecMemo">Memo (optional)</Label>
+        <Input id="ecMemo" name="memo" placeholder="e.g. Client visit — Surabaya trip" value={memo} onChange={(e) => setMemo(e.target.value)} />
       </div>
 
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>{t("acctPurchases.claim.descriptionHeader")}</span>
-          <span>{t("je.amount")}</span>
-          <span>{t("acctPurchases.common.expenseAccount")}</span>
-          <span />
+          <span>Description (what the receipt was for)</span><span>Amount</span><span>Expense account</span><span />
         </div>
         {rows.map((row) => (
           <div key={row.key} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2">
-            <Input name="lineDescription" placeholder={t("acctPurchases.claim.descriptionPlaceholder")} value={row.description} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, description: e.target.value } : r)))} />
+            <Input name="lineDescription" placeholder="e.g. Taxi receipt" value={row.description} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, description: e.target.value } : r)))} />
             <Input name="lineAmount" placeholder="0" value={row.amount} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, amount: e.target.value } : r)))} />
             <Select name="lineExpenseAccountId" required value={row.expenseAccountId} onChange={(e) => setRows((p) => p.map((r) => (r.key === row.key ? { ...r, expenseAccountId: e.target.value } : r)))}>
-              <option value="" disabled>{t("je.chooseAccount")}</option>
+              <option value="" disabled>Choose account…</option>
               {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
             </Select>
-            <Button type="button" variant="ghost" size="icon" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label={t("je.removeLine")}>×</Button>
+            <Button type="button" variant="ghost" size="icon" disabled={rows.length <= 1} onClick={() => setRows((p) => (p.length <= 1 ? p : p.filter((r) => r.key !== row.key)))} aria-label="Remove line">×</Button>
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>{t("je.addLine")}</Button>
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRows((p) => [...p, newRow()])}>+ Add line</Button>
       </div>
 
       {state?.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
-      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : t("acctPurchases.claim.submit")}</Button>
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
+      <Button type="submit" disabled={pending} className="w-fit">{pending ? "…" : "Submit claim"}</Button>
     </form>
   );
 }
 
 function ExpenseClaimsTable({ claims, paidFromAccounts }: { claims: ExpenseClaimRow[]; paidFromAccounts: RevenueAccountOption[] }) {
-  const { t } = useLanguage();
-  if (claims.length === 0) return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">{t("acctPurchases.claim.empty")}</p>;
+  if (claims.length === 0) return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No expense claims yet.</p>;
   return (
     <div className="flex flex-col gap-3">
       {claims.map((c) => <ClaimCard key={c.id} claim={c} paidFromAccounts={paidFromAccounts} />)}
@@ -192,11 +169,10 @@ function ExpenseClaimsTable({ claims, paidFromAccounts }: { claims: ExpenseClaim
 }
 
 function ClaimCard({ claim, paidFromAccounts }: { claim: ExpenseClaimRow; paidFromAccounts: RevenueAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const reimbursedCents = claim.reimbursements.reduce((sum, r) => sum + r.amountCents, 0);
   const remainingCents = claim.totalCents - reimbursedCents;
-  const statusLabel = STATUS_KEYS[claim.status] ? t(STATUS_KEYS[claim.status]) : claim.status;
   const canApprove = useCanApprove();
   const canReimburse = canApprove && (claim.status === "Approved" || claim.status === "PartiallyReimbursed");
   const canVoid = canApprove && (claim.status === "Submitted" || claim.status === "Approved");
@@ -219,17 +195,17 @@ function ClaimCard({ claim, paidFromAccounts }: { claim: ExpenseClaimRow; paidFr
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{claim.claimNumber}</span>
             <span className="text-sm text-muted-foreground">{claim.employeeName}</span>
-            <Badge className={STATUS_STYLE[claim.status] ?? ""}>{statusLabel}</Badge>
+            <Badge className={STATUS_STYLE[claim.status] ?? ""}>{claim.status}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
             {claim.claimDate} · {formatCents(claim.totalCents)}
-            {reimbursedCents > 0 && claim.status !== "Voided" && ` · ${t("acctPurchases.common.remaining", { amount: formatCents(remainingCents) })}`}
+            {reimbursedCents > 0 && claim.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {canApprove && claim.status === "Submitted" && <StatusButton claimId={claim.id} action={approveExpenseClaimAction} label={t("acctPurchases.claim.approve")} />}
-          {canApprove && claim.status === "Submitted" && <StatusButton claimId={claim.id} action={rejectExpenseClaimAction} label={t("acctPurchases.claim.reject")} destructive />}
-          {canVoid && <StatusButton claimId={claim.id} action={voidExpenseClaimAction} label={t("acctPurchases.common.void")} destructive />}
+          {canApprove && claim.status === "Submitted" && <StatusButton claimId={claim.id} action={approveExpenseClaimAction} label="Approve" />}
+          {canApprove && claim.status === "Submitted" && <StatusButton claimId={claim.id} action={rejectExpenseClaimAction} label="Reject" destructive />}
+          {canVoid && <StatusButton claimId={claim.id} action={voidExpenseClaimAction} label="Void" destructive />}
         </div>
       </div>
 
@@ -251,13 +227,7 @@ function ClaimCard({ claim, paidFromAccounts }: { claim: ExpenseClaimRow; paidFr
           {claim.reimbursements.length > 0 && (
             <div className="rounded-md border border-border/60 p-2">
               {claim.reimbursements.map((r) => (
-                <p key={r.id} className="text-xs text-muted-foreground">
-                  {t("acctPurchases.common.paymentMeta", {
-                    date: r.paymentDate,
-                    amount: formatCents(r.amountCents),
-                    account: `${r.accountCode} ${r.accountName}`,
-                  })}
-                </p>
+                <p key={r.id} className="text-xs text-muted-foreground">{r.paymentDate} · {formatCents(r.amountCents)} from {r.accountCode} {r.accountName}</p>
               ))}
             </div>
           )}
@@ -274,28 +244,27 @@ function ClaimCard({ claim, paidFromAccounts }: { claim: ExpenseClaimRow; paidFr
 }
 
 function ReimburseForm({ claimId, remainingCents, paidFromAccounts, lang }: { claimId: number; remainingCents: number; paidFromAccounts: RevenueAccountOption[]; lang: Lang }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<ExpenseClaimFormState, FormData>(reimburseExpenseClaimAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="claimId" value={claimId} />
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("je.date")}</Label>
+        <Label className="text-xs">Date</Label>
         <Input name="paymentDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctPurchases.common.amountUpTo", { amount: formatCents(remainingCents) })}</Label>
+        <Label className="text-xs">Amount (up to {formatCents(remainingCents)})</Label>
         <Input name="amount" placeholder="0" required className="h-8 w-32" />
       </div>
       <div className="flex flex-col gap-1">
-        <Label className="text-xs">{t("acctPurchases.common.paidFrom")}</Label>
+        <Label className="text-xs">Paid from</Label>
         <Select name="paidFromAccountId" required className="h-8 w-48">
           {paidFromAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
         </Select>
       </div>
-      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : t("acctPurchases.claim.reimburse")}</Button>
+      <Button type="submit" size="sm" disabled={pending}>{pending ? "…" : "Reimburse"}</Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }

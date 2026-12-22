@@ -25,23 +25,6 @@ Notes:
   leave no open tabs behind when they complete.
 - They are intentionally not part of CI: they mutate real data in a test tenant.
 
-## `tools/db/*.mjs` — database guard verification
-
-Run against a migrated local/test database with `DATABASE_URL` set. These do not
-need the app running:
-
-| Script | What it proves |
-| --- | --- |
-| `verify-ledger-guards.mjs` | Journal-entry balance triggers exist; no existing entry has fewer than 2 lines or unequal debit/credit totals. `--self-test` additionally proves unbalanced headers, updates, deletions and cross-entry line moves are rejected. `--scan-only` scans existing rows without requiring the triggers, for use before applying the A1 migration. |
-| `verify-audit-trail.mjs` | Database audit capture, company context, `audit_log.txid` actor correlation, secret redaction, append-only enforcement and audit-table ACLs. Rolls its test transaction back. |
-| `verify-rls-hardening.mjs` | Every public table has RLS enabled, and `anon`/`authenticated` have no public table, column or sequence grants. Read-only. |
-| `verify-migration-state.mjs` | Read-only preflight comparing the Drizzle migration ledger with the live schema. Detects applied-but-missing A objects and the dangerous case where a newer entry (for example manually applied `0030`) would make Drizzle skip `0029`. Exit 0 means standard `migrate` is coherent. |
-| `verify-billing-entitlements.mjs` | Workstream B2 subscription/entitlement tables, RLS and privilege lockdown, audit triggers, existing-company coverage, automatic 14-day trial assignment and audited override writes. Runs in one transaction and rolls back. |
-| `verify-billing-webhook-core.mjs` | Workstream B3 provider-linkage columns, trial-reminder marker, webhook idempotency ledger, dormant checkout-attempt ledger, manual billing request/review table and reviewer flag, RLS/privilege lockdown, audit capture and duplicate provider-event rejection. Runs in transactions and rolls back. |
-
-The backup/restore procedure and the measured 18 Dec 2026 restore drill live in
-[`docs/runbooks/database-backup-restore.md`](../docs/runbooks/database-backup-restore.md).
-
 ## Root scripts (kept operational)
 
 | Script | Purpose |

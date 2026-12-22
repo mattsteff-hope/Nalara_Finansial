@@ -1,29 +1,28 @@
 import { eq } from "drizzle-orm";
-import Link from "next/link";
 import { db } from "@nalara/db";
 import { companies, users, warehouses } from "@nalara/db/schema";
 import { requireSession, ROLES } from "@nalara/auth";
+import { DEFAULT_ACCENT_COLOR } from "@/lib/color-utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
-import { ImagePlus } from "lucide-react";
 import { LogoUploader } from "@/components/branding/logo-uploader";
-import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { InviteTeammateForm } from "../invite-form";
 import { TeammateRoleForm } from "./teammate-role-form";
 import { CompanyProfileForm } from "./company-profile-form";
 import { LoyaltySettingsForm } from "./loyalty-settings-form";
 import { formatCents } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
- * Company settings: teammates, company profile, loyalty, logo, and
- * backup. The product palette is fixed (Option 24), so this page no
- * longer offers a brand-accent picker.
+ * "Teammates & Settings" (Phase 6 settings + Phase 9 teammates merged
+ * into one distinct page): logo upload, brand accent color, and the
+ * teammates list + invite form, previously split between this page and
+ * the bottom of the /dashboard hub. Alongside the inline click-to-upload
+ * logo already in the topbar (see ../topbar.tsx) — the user asked for
+ * both.
  */
 export default async function SettingsPage() {
   const session = await requireSession();
   const { companyId, role } = session.user;
   const isClientAdmin = role === ROLES.CLIENT_ADMIN;
-  const { t, roleLabel } = await getServerI18n();
 
   const company = companyId
     ? (await db.select().from(companies).where(eq(companies.id, companyId)).limit(1))[0]
@@ -44,38 +43,25 @@ export default async function SettingsPage() {
   if (!company) {
     return (
       <main className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground">{t("settingsAuth.error.notLinked")}</p>
+        <p className="text-sm text-muted-foreground">Your account isn&apos;t linked to a company.</p>
       </main>
     );
   }
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <DashboardPageHeader
-        titleKey="page.settings.title"
-        descriptionKey="page.settings.description"
-        values={{ company: company.name }}
-      />
+      <div>
+        <h1 className="font-heading text-xl font-bold">Teammates &amp; Settings</h1>
+        <p className="text-sm text-muted-foreground">
+          Manage who&apos;s on {company.name}&apos;s account and what they can do in Accounting, plus your logo and
+          brand accent color — only Client Admins can invite teammates, change roles, or update branding.
+        </p>
+      </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("billing.title")}</CardTitle>
-          <CardDescription>{t("billing.settings.description")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/dashboard/billing"
-            className="inline-flex h-9 items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            {t("billing.view")}
-          </Link>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("settingsAuth.teammates.title")}</CardTitle>
-          <CardDescription>{t("settingsAuth.teammates.description", { company: company.name })}</CardDescription>
+          <CardTitle>Teammates</CardTitle>
+          <CardDescription>Everyone on {company.name}&apos;s account.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ul className="flex flex-col gap-2 text-sm">
@@ -91,7 +77,7 @@ export default async function SettingsPage() {
                   />
                 ) : (
                   <span className="shrink-0 text-right text-muted-foreground">
-                    {roleLabel(teammate.role)}
+                    {teammate.role}
                     {teammate.warehouseId && outletName.get(teammate.warehouseId) && (
                       <span className="block text-xs">{outletName.get(teammate.warehouseId)}</span>
                     )}
@@ -106,8 +92,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("settingsAuth.profile.title")}</CardTitle>
-          <CardDescription>{t("settingsAuth.profile.description")}</CardDescription>
+          <CardTitle>Company profile</CardTitle>
+          <CardDescription>Address, phone, and contact email — shown on invoice &amp; bill PDFs.</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
@@ -118,12 +104,10 @@ export default async function SettingsPage() {
             />
           ) : (
             <div className="flex flex-col gap-1 text-sm">
-              <p className="whitespace-pre-line text-foreground">
-                {company.address || t("settingsAuth.profile.noAddress")}
-              </p>
+              <p className="whitespace-pre-line text-foreground">{company.address || "No address on file yet."}</p>
               {company.phone && <p className="text-muted-foreground">{company.phone}</p>}
               {company.contactEmail && <p className="text-muted-foreground">{company.contactEmail}</p>}
-              <p className="mt-2 text-xs text-muted-foreground">{t("settingsAuth.profile.readOnly")}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Only a Client Admin can update the company profile.</p>
             </div>
           )}
         </CardContent>
@@ -131,8 +115,8 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("settingsAuth.loyalty.title")}</CardTitle>
-          <CardDescription>{t("settingsAuth.loyalty.description")}</CardDescription>
+          <CardTitle>Loyalty program</CardTitle>
+          <CardDescription>Points earned per sale, and their value when redeemed as a discount.</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
@@ -146,16 +130,13 @@ export default async function SettingsPage() {
               {company.loyaltyEnabled ? (
                 <>
                   <p className="text-foreground">
-                    {t("settingsAuth.loyalty.summary", {
-                      earn: formatCents(company.loyaltyEarnRateCents),
-                      value: formatCents(company.loyaltyRedeemValueCents),
-                    })}
+                    1 point per {formatCents(company.loyaltyEarnRateCents)} spent, worth {formatCents(company.loyaltyRedeemValueCents)} per point redeemed.
                   </p>
                 </>
               ) : (
-                <p className="text-muted-foreground">{t("settingsAuth.loyalty.disabled")}</p>
+                <p className="text-muted-foreground">The loyalty program isn&apos;t enabled for this company.</p>
               )}
-              <p className="mt-2 text-xs text-muted-foreground">{t("settingsAuth.loyalty.readOnly")}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Only a Client Admin can change loyalty program settings.</p>
             </div>
           )}
         </CardContent>
@@ -163,14 +144,15 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("settings.brandingCard")}</CardTitle>
-          <CardDescription>{t("settingsAuth.logo.cardDescription", { company: company.name })}</CardDescription>
+          <CardTitle>Logo &amp; brand color</CardTitle>
+          <CardDescription>{company.name}</CardDescription>
         </CardHeader>
         <CardContent>
           {isClientAdmin ? (
             <LogoUploader
               variant="panel"
               currentLogoDataUrl={company.logoDataUrl}
+              currentAccentColor={company.accentColor ?? DEFAULT_ACCENT_COLOR}
               companyName={company.name}
             />
           ) : (
@@ -178,16 +160,28 @@ export default async function SettingsPage() {
               <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                 {company.logoDataUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={company.logoDataUrl}
-                    alt={t("settingsAuth.logo.alt", { company: company.name })}
-                    className="size-full object-contain p-2"
-                  />
+                  <img src={company.logoDataUrl} alt={`${company.name} logo`} className="size-full object-contain p-2" />
                 ) : (
-                  <ImagePlus className="size-5 text-muted-foreground" aria-hidden />
+                  <span className="text-2xl" aria-hidden>
+                    🏢
+                  </span>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">{t("settings.readOnlyNote")}</p>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="size-6 rounded-full border border-border"
+                    style={{ background: company.accentColor ?? DEFAULT_ACCENT_COLOR }}
+                    aria-hidden
+                  />
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {(company.accentColor ?? DEFAULT_ACCENT_COLOR).toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Only a Client Admin can change the company logo and brand color.
+                </p>
+              </div>
             </div>
           )}
         </CardContent>
@@ -195,9 +189,10 @@ export default async function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("settingsAuth.backup.title")}</CardTitle>
+          <CardTitle>Data backup</CardTitle>
           <CardDescription>
-            {t("settingsAuth.backup.description", { company: company.name })}
+            Download a full logical SQL backup of {company.name}: every company table plus its users, in
+            restore order. Run it into an empty database (psql/Supabase SQL editor) when you need it.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -207,10 +202,10 @@ export default async function SettingsPage() {
               download
               className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              {t("settingsAuth.backup.download")}
+              Download backup (.sql)
             </a>
             <p className="text-xs text-muted-foreground">
-              {t("settingsAuth.backup.hint")}
+              Generated on demand — keep the file somewhere safe (cloud drive or external disk).
             </p>
           </div>
         </CardContent>

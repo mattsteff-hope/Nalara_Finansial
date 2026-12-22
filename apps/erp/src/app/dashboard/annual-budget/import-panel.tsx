@@ -46,7 +46,7 @@ export function AnnualImportPanel({
   existingLines: ExistingLine[];
   availableAccounts: AvailableAccount[];
 }) {
-  const { t, tCount, lang } = useLanguage();
+  const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ReviewRow[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +55,7 @@ export function AnnualImportPanel({
   const lineById = useMemo(() => new Map(existingLines.map((l) => [l.id, l])), [existingLines]);
   // Any account not already budgeted this fiscal year is a valid pick for a "new" row.
   const accountCandidates = useMemo(
-    () => availableAccounts.map((a) => ({ ...a, searchText: `${a.code} ${a.nameEn} ${a.nameId}` })),
+    () => availableAccounts.map((a) => ({ ...a, searchText: `${a.code} ${a.nameEn}` })),
     [availableAccounts],
   );
 
@@ -94,7 +94,7 @@ export function AnnualImportPanel({
         }
 
         // 2. Fuzzy-match the description against already-budgeted lines.
-        const lineMatch = bestMatch(description, existingLines, (l) => `${l.code} ${l.nameEn} ${l.nameId}`);
+        const lineMatch = bestMatch(description, existingLines, (l) => `${l.code} ${l.nameEn}`);
         if (lineMatch && lineMatch.score >= FUZZY_MATCH_THRESHOLD) {
           return { description, amount, date, targetLineId: lineMatch.item.id, newAccountId: null };
         }
@@ -147,10 +147,10 @@ export function AnnualImportPanel({
         <h3 className="font-heading font-semibold">{t("coa.importData")}</h3>
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
-            {t("budgetOps.import.downloadTemplate")}
+            Download CSV template
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen((v) => !v)}>
-            {open ? t("budgetOps.close") : t("budgetOps.import.importCsv")}
+          <Button type="button" variant="secondary" size="sm" onClick={() => setOpen((v) => !v)}>
+            {open ? "Close" : "Import CSV"}
           </Button>
         </div>
       </div>
@@ -173,17 +173,18 @@ export function AnnualImportPanel({
               <input type="hidden" name="payload" value={payload} />
 
               <p className="text-xs text-muted-foreground">
-                {t("budgetOps.import.reviewHint")}
+                Review the proposed mapping below before posting, nothing is saved until you confirm. Rows
+                targeting a new account need one picked before they can post.
               </p>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="py-2 pr-2">{t("budgetOps.import.description")}</th>
-                      <th className="py-2 pr-2">{t("je.amount")}</th>
-                      <th className="py-2 pr-2">{t("je.date")}</th>
-                      <th className="py-2 pr-2">{t("budgetOps.import.targetAccount")}</th>
+                      <th className="py-2 pr-2">Description</th>
+                      <th className="py-2 pr-2">Amount</th>
+                      <th className="py-2 pr-2">Date</th>
+                      <th className="py-2 pr-2">Target account</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -208,14 +209,9 @@ export function AnnualImportPanel({
                               }}
                               className="h-8 min-w-[220px] text-xs"
                             >
-                              {matchedLine && (
-                                <option value={String(matchedLine.id)}>
-                                  {matchedLine.code} — {accountDisplayName(matchedLine, lang)}{" "}
-                                  {t("budgetOps.import.existingLine")}
-                                </option>
-                              )}
-                              <optgroup label={t("budgetOps.import.newLineGroup")}>
-                                <option value="new:">{t("budgetOps.import.selectAccount")}</option>
+                              {matchedLine && <option value={String(matchedLine.id)}>{matchedLine.code} — {accountDisplayName(matchedLine, lang)} (existing line)</option>}
+                              <optgroup label="Create a new line for account">
+                                <option value="new:">Select an account…</option>
                                 {accountCandidates.map((a) => (
                                   <option key={a.id} value={`new:${a.id}`}>
                                     {a.code} — {accountDisplayName(a, lang)}
@@ -250,7 +246,7 @@ export function AnnualImportPanel({
               )}
 
               <Button type="submit" disabled={pending || readyRows.length === 0} className="w-fit">
-                {pending ? t("budgetOps.import.posting") : tCount("budgetOps.import.post", readyRows.length)}
+                {pending ? "Posting…" : `Post ${readyRows.length} transaction(s)`}
               </Button>
             </form>
           )}

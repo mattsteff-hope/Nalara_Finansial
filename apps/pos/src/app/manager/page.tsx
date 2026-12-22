@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db } from "@nalara/db";
+import { warehouses } from "@nalara/db/schema";
 import { isKitchenOnlyRole, requireSession, canViewOwnerDashboard } from "@nalara/auth";
-import { getActiveOutlets } from "@/lib/outlets";
-import { getManagerOverview } from "@/lib/pos-reports";
+import { getManagerOverview, listRecentDayCloses } from "@/lib/pos-reports";
 import { ManagerWorkspace } from "./manager-workspace";
 
 export default async function ManagerPage({ searchParams }: PageProps<"/manager">) {
@@ -18,7 +20,11 @@ export default async function ManagerPage({ searchParams }: PageProps<"/manager"
   if (isKitchenOnlyRole(session.user.role)) redirect("/kitchen");
   if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
-  const allOutlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
+  const allOutlets = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.name);
   if (allOutlets.length === 0) {
     return (
       <main className="flex flex-col gap-2 p-6">
@@ -43,10 +49,10 @@ export default async function ManagerPage({ searchParams }: PageProps<"/manager"
   const requestedDays = Number(params.days);
   const days = requestedDays === 1 || requestedDays === 7 || requestedDays === 30 ? requestedDays : 7;
 
-  // getManagerOverview already loads the recent closes — reuse them instead of
-  // running the same pos_day_closes query twice on every manager page load.
-  const overview = await getManagerOverview(companyId, warehouseId, days);
-  const recentCloses = overview.recentCloses;
+  const [overview, recentCloses] = await Promise.all([
+    getManagerOverview(companyId, warehouseId, days),
+    listRecentDayCloses(companyId, warehouseId, 5),
+  ]);
 
   return (
     <main className="flex flex-col gap-4">

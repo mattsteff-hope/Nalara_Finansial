@@ -1,4 +1,3 @@
-import "./marketing.css";
 import type { Metadata } from "next";
 import { MarketingHome } from "@/components/marketing-home";
 
@@ -16,33 +15,24 @@ import { MarketingHome } from "@/components/marketing-home";
  * cosmetic, non-functional modal).
  */
 export const metadata: Metadata = {
-  title: "Nalara Finansial | ERP web untuk UMKM Indonesia",
+  title: "Nalara Finansial — Reasoned Finance for the Businesses That Run Indonesia",
   description:
-    "Nalara Finansial adalah ERP web yang mengutamakan desktop untuk UMKM Indonesia. Satu buku besar berpasangan menghubungkan penjualan, pembelian, stok, kas, dan akuntansi.",
+    "Nalara Finansial brings clarity, discipline, and protection to Indonesian UMKM through enterprise-grade financial tools — built on integrity, delivered with excellence, and guided by prudence.",
   keywords: [
     "Nalara Finansial",
     "UMKM",
     "Indonesia",
-    "ERP Indonesia",
-    "ERP web",
-    "buku besar",
-    "akuntansi UMKM",
+    "financial tools",
     "ERP",
     "cash flow",
     "small business",
     "bookkeeping",
-    "penggajian",
-    "anggaran",
-    "proyek",
   ],
   authors: [{ name: "Nalara Finansial" }],
   openGraph: {
-    title: "Nalara Finansial | ERP web untuk UMKM Indonesia",
-    description:
-      "Satu buku besar berpasangan untuk penjualan, pembelian, stok, kas, dan akuntansi untuk UMKM Indonesia.",
+    title: "Nalara Finansial — Reasoned Finance for Indonesia",
+    description: "Enterprise-grade financial clarity for every Indonesian small business.",
     siteName: "Nalara Finansial",
-    locale: "id_ID",
-    alternateLocale: ["en_US"],
     type: "website",
   },
 };

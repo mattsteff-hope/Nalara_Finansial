@@ -9,7 +9,6 @@ import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry, voidJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Expense Claims (Phase 18) — employee-submitted reimbursable spend,
@@ -26,22 +25,6 @@ import { getServerI18n } from "@/lib/lang-server";
 const REIMBURSEMENT_PAYABLE_CODE = "2108"; // Accrued Expenses — reused, same as Payroll's salaries-payable clearing account
 
 export type ExpenseClaimFormState = { error?: string; success?: string } | undefined;
-
-const STATUS_KEYS: Record<string, string> = {
-  Submitted: "acctPurchases.claim.status.Submitted",
-  Approved: "acctPurchases.claim.status.Approved",
-  Rejected: "acctPurchases.claim.status.Rejected",
-  PartiallyReimbursed: "acctPurchases.claim.status.PartiallyReimbursed",
-  Reimbursed: "acctPurchases.claim.status.Reimbursed",
-  Voided: "acctPurchases.claim.status.Voided",
-};
-
-function authErrorKey(error: unknown): string {
-  const message = error instanceof Error ? error.message : "";
-  if (message.includes("read-only")) return "acctPurchases.error.readOnly";
-  if (message.includes("linked to a company")) return "acctPurchases.error.notLinked";
-  return "acctPurchases.error.notAuthorized";
-}
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -69,22 +52,21 @@ async function findAccountByCode(companyId: number, code: string): Promise<typeo
 }
 
 export async function createExpenseClaimAction(_prevState: ExpenseClaimFormState, formData: FormData): Promise<ExpenseClaimFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(authErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const employeeId = Number(formData.get("employeeId"));
   const claimDate = String(formData.get("claimDate") ?? "");
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(employeeId)) return { error: t("acctPurchases.claim.error.chooseEmployee") };
-  if (!claimDate) return { error: t("acctPurchases.claim.error.claimDateRequired") };
+  if (!Number.isInteger(employeeId)) return { error: "Choose an employee." };
+  if (!claimDate) return { error: "Claim date is required." };
 
   const [employee] = await db.select().from(employees).where(and(eq(employees.id, employeeId), eq(employees.companyId, companyId))).limit(1);
-  if (!employee) return { error: t("acctPurchases.claim.error.employeeNotFound") };
+  if (!employee) return { error: "Employee not found." };
 
   const descriptions = formData.getAll("lineDescription").map(String);
   const amounts = formData.getAll("lineAmount").map(String);
@@ -95,20 +77,14 @@ export async function createExpenseClaimAction(_prevState: ExpenseClaimFormState
     const description = descriptions[i]?.trim();
     const rawAmount = amounts[i];
     if (!description && (!rawAmount || !rawAmount.trim())) continue;
-    if (!description) {
-      return { error: t("acctPurchases.line.error.claimDescription", { line: i + 1 }) };
-    }
+    if (!description) return { error: `Line ${i + 1}: enter a description (e.g. what the receipt was for).` };
     const amountCents = parseAmountToCents(rawAmount ?? "");
-    if (amountCents === null || amountCents <= 0) {
-      return { error: t("acctPurchases.line.error.amount", { line: i + 1 }) };
-    }
+    if (amountCents === null || amountCents <= 0) return { error: `Line ${i + 1}: enter a valid amount.` };
     const expenseAccountId = Number(expenseAccountIds[i]);
-    if (!Number.isInteger(expenseAccountId)) {
-      return { error: t("acctPurchases.line.error.expenseAccount", { line: i + 1 }) };
-    }
+    if (!Number.isInteger(expenseAccountId)) return { error: `Line ${i + 1}: choose an expense account.` };
     lines.push({ description, amountCents, expenseAccountId });
   }
-  if (lines.length === 0) return { error: t("acctPurchases.line.error.noLines") };
+  if (lines.length === 0) return { error: "Add at least one line item." };
 
   const totalCents = lines.reduce((sum, l) => sum + l.amountCents, 0);
 
@@ -143,44 +119,41 @@ export async function createExpenseClaimAction(_prevState: ExpenseClaimFormState
 
       await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim submitted", detail: `${claimNumber} — ${employee.name}, ${formatCents(totalCents)}.` });
     });
-  } catch {
-    return { error: t("acctPurchases.claim.error.createFailed") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not submit this claim." };
   }
 
   revalidateAccounting();
-  return { success: t("acctPurchases.claim.success.submitted") };
+  return { success: "Expense claim submitted." };
 }
 
 export async function approveExpenseClaimAction(_prevState: ExpenseClaimFormState, formData: FormData): Promise<ExpenseClaimFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(authErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctPurchases.claim.error.approveForbidden", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: approving an expense claim requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const claimId = Number(formData.get("claimId"));
-  if (!Number.isInteger(claimId)) return { error: t("acctPurchases.error.invalidRequest") };
+  if (!Number.isInteger(claimId)) return { error: "Invalid request." };
 
   const [claim] = await db.select().from(expenseClaims).where(and(eq(expenseClaims.id, claimId), eq(expenseClaims.companyId, companyId))).limit(1);
-  if (!claim) return { error: t("acctPurchases.claim.error.notFound") };
-  if (claim.status !== "Submitted") {
-    return { error: t("acctPurchases.claim.error.status", { status: t(STATUS_KEYS[claim.status] ?? claim.status) }) };
-  }
+  if (!claim) return { error: "Claim not found." };
+  if (claim.status !== "Submitted") return { error: `This claim is already ${claim.status.toLowerCase()}.` };
 
   const [employee] = await db.select().from(employees).where(eq(employees.id, claim.employeeId)).limit(1);
-  if (!employee) return { error: t("acctPurchases.claim.error.employeeNotFound") };
+  if (!employee) return { error: "Employee not found." };
 
   const lines = await db.select().from(expenseClaimLines).where(eq(expenseClaimLines.expenseClaimId, claimId)).orderBy(expenseClaimLines.sortOrder);
-  if (lines.length === 0) return { error: t("acctPurchases.claim.error.noLines") };
+  if (lines.length === 0) return { error: "This claim has no line items." };
 
   const payableAccount = await findAccountByCode(companyId, REIMBURSEMENT_PAYABLE_CODE);
-  if (!payableAccount) return { error: t("acctPurchases.error.noReimbursementPayableAccount") };
+  if (!payableAccount) return { error: `No reimbursement-payable account found (code ${REIMBURSEMENT_PAYABLE_CODE}).` };
 
   try {
     await db.transaction(async (tx) => {
@@ -200,95 +173,79 @@ export async function approveExpenseClaimAction(_prevState: ExpenseClaimFormStat
       await tx.update(expenseClaims).set({ status: "Approved", approvalJournalEntryId: entryId }).where(eq(expenseClaims.id, claimId));
       await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim approved", detail: `${claim.claimNumber}, ${formatCents(claim.totalCents)}.` });
     });
-  } catch {
-    return { error: t("acctPurchases.claim.error.approveFailed") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not approve this claim." };
   }
 
   revalidateAccounting();
-  return { success: t("acctPurchases.claim.success.approved") };
+  return { success: "Expense claim approved." };
 }
 
 export async function rejectExpenseClaimAction(_prevState: ExpenseClaimFormState, formData: FormData): Promise<ExpenseClaimFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(authErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctPurchases.claim.error.rejectForbidden", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: rejecting an expense claim requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const claimId = Number(formData.get("claimId"));
-  if (!Number.isInteger(claimId)) return { error: t("acctPurchases.error.invalidRequest") };
+  if (!Number.isInteger(claimId)) return { error: "Invalid request." };
 
   const [claim] = await db.select().from(expenseClaims).where(and(eq(expenseClaims.id, claimId), eq(expenseClaims.companyId, companyId))).limit(1);
-  if (!claim) return { error: t("acctPurchases.claim.error.notFound") };
-  if (claim.status !== "Submitted") {
-    return { error: t("acctPurchases.claim.error.status", { status: t(STATUS_KEYS[claim.status] ?? claim.status) }) };
-  }
+  if (!claim) return { error: "Claim not found." };
+  if (claim.status !== "Submitted") return { error: `This claim is already ${claim.status.toLowerCase()}.` };
 
-  try {
-    await db.transaction(async (tx) => {
-      await tx.update(expenseClaims).set({ status: "Rejected" }).where(eq(expenseClaims.id, claimId));
-      await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim rejected", detail: claim.claimNumber });
-    });
-  } catch {
-    return { error: t("acctPurchases.claim.error.rejectFailed") };
-  }
+  await db.transaction(async (tx) => {
+    await tx.update(expenseClaims).set({ status: "Rejected" }).where(eq(expenseClaims.id, claimId));
+    await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim rejected", detail: claim.claimNumber });
+  });
 
   revalidateAccounting();
-  return { success: t("acctPurchases.claim.success.rejected") };
+  return { success: "Expense claim rejected." };
 }
 
 export async function reimburseExpenseClaimAction(_prevState: ExpenseClaimFormState, formData: FormData): Promise<ExpenseClaimFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(authErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctPurchases.claim.error.reimburseForbidden", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: reimbursing an expense claim requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const claimId = Number(formData.get("claimId"));
   const paymentDate = String(formData.get("paymentDate") ?? "");
   const paidFromAccountId = Number(formData.get("paidFromAccountId"));
-  if (!Number.isInteger(claimId)) return { error: t("acctPurchases.error.invalidRequest") };
-  if (!paymentDate) return { error: t("acctPurchases.error.paymentDateRequired") };
-  if (!Number.isInteger(paidFromAccountId)) return { error: t("acctPurchases.error.choosePaidFrom") };
+  if (!Number.isInteger(claimId)) return { error: "Invalid request." };
+  if (!paymentDate) return { error: "Payment date is required." };
+  if (!Number.isInteger(paidFromAccountId)) return { error: "Choose which account this was paid from." };
   const amountCents = parseAmountToCents(String(formData.get("amount") ?? ""));
-  if (amountCents === null || amountCents <= 0) return { error: t("acctPurchases.error.invalidAmount") };
+  if (amountCents === null || amountCents <= 0) return { error: "Enter a valid, positive amount." };
 
   const [claim] = await db.select().from(expenseClaims).where(and(eq(expenseClaims.id, claimId), eq(expenseClaims.companyId, companyId))).limit(1);
-  if (!claim) return { error: t("acctPurchases.claim.error.notFound") };
-  if (claim.status !== "Approved" && claim.status !== "PartiallyReimbursed") {
-    return {
-      error: t("acctPurchases.claim.error.notApproved", {
-        status: t(STATUS_KEYS[claim.status] ?? claim.status),
-      }),
-    };
-  }
+  if (!claim) return { error: "Claim not found." };
+  if (claim.status !== "Approved" && claim.status !== "PartiallyReimbursed") return { error: `This claim is ${claim.status.toLowerCase()} — approve it first.` };
 
   const [{ paidSoFar }] = await db
     .select({ paidSoFar: sql<string>`COALESCE(SUM(${expenseClaimReimbursements.amountCents}), 0)` })
     .from(expenseClaimReimbursements)
     .where(eq(expenseClaimReimbursements.expenseClaimId, claimId));
   const remainingCents = claim.totalCents - Number(paidSoFar);
-  if (amountCents > remainingCents) {
-    return { error: t("acctPurchases.error.overRemaining", { amount: formatCents(remainingCents) }) };
-  }
+  if (amountCents > remainingCents) return { error: `That's more than the remaining balance of ${formatCents(remainingCents)}.` };
 
   const [paidFromAccount] = await db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.id, paidFromAccountId), eq(chartOfAccounts.companyId, companyId))).limit(1);
-  if (!paidFromAccount) return { error: t("acctPurchases.error.accountNotFound") };
+  if (!paidFromAccount) return { error: "Account not found." };
 
   const payableAccount = await findAccountByCode(companyId, REIMBURSEMENT_PAYABLE_CODE);
-  if (!payableAccount) return { error: t("acctPurchases.error.noReimbursementPayableAccount") };
+  if (!payableAccount) return { error: `No reimbursement-payable account found (code ${REIMBURSEMENT_PAYABLE_CODE}).` };
 
   try {
     await db.transaction(async (tx) => {
@@ -320,35 +277,34 @@ export async function reimburseExpenseClaimAction(_prevState: ExpenseClaimFormSt
 
       await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim reimbursement recorded", detail: `${claim.claimNumber}: ${formatCents(amountCents)}, now ${newStatus}.` });
     });
-  } catch {
-    return { error: t("acctPurchases.claim.error.reimburseFailed") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not record this reimbursement." };
   }
 
   revalidateAccounting();
-  return { success: t("acctPurchases.claim.success.reimbursed") };
+  return { success: "Reimbursement recorded." };
 }
 
 export async function voidExpenseClaimAction(_prevState: ExpenseClaimFormState, formData: FormData): Promise<ExpenseClaimFormState> {
-  const { t, roleLabel } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: t(authErrorKey(error)) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   if (!canApproveAccounting(session.user.role)) {
-    return { error: t("acctPurchases.claim.error.voidForbidden", { role: roleLabel(session.user.role) }) };
+    return { error: `Forbidden: voiding an expense claim requires the Accountant or Client Admin role (your role is ${session.user.role}).` };
   }
 
   const claimId = Number(formData.get("claimId"));
-  if (!Number.isInteger(claimId)) return { error: t("acctPurchases.error.invalidRequest") };
+  if (!Number.isInteger(claimId)) return { error: "Invalid request." };
 
   const [claim] = await db.select().from(expenseClaims).where(and(eq(expenseClaims.id, claimId), eq(expenseClaims.companyId, companyId))).limit(1);
-  if (!claim) return { error: t("acctPurchases.claim.error.notFound") };
-  if (claim.status === "Voided") return { error: t("acctPurchases.claim.error.alreadyVoided") };
+  if (!claim) return { error: "Claim not found." };
+  if (claim.status === "Voided") return { error: "This claim is already voided." };
   if (claim.status === "PartiallyReimbursed" || claim.status === "Reimbursed") {
-    return { error: t("acctPurchases.claim.error.reimbursementsExist") };
+    return { error: "This claim has reimbursements recorded — void isn't supported once payment has started." };
   }
 
   try {
@@ -359,10 +315,10 @@ export async function voidExpenseClaimAction(_prevState: ExpenseClaimFormState, 
       await tx.update(expenseClaims).set({ status: "Voided" }).where(eq(expenseClaims.id, claimId));
       await logAudit(tx, { companyId, userName: actorName(session), action: "Expense claim voided", detail: claim.claimNumber });
     });
-  } catch {
-    return { error: t("acctPurchases.claim.error.voidFailed") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not void this claim." };
   }
 
   revalidateAccounting();
-  return { success: t("acctPurchases.claim.success.voided") };
+  return { success: "Expense claim voided." };
 }

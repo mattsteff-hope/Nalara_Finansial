@@ -1,4 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
+import Link from "next/link";
 import { db } from "@nalara/db";
 import {
   auditLog,
@@ -12,22 +13,17 @@ import { requireSession, ROLES } from "@nalara/auth";
 import type { AccountType } from "@nalara/accounting-core";
 import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
-import { DashboardPageHeader } from "@/components/dashboard-page-header";
-import { FiscalYearFilter } from "@/components/fiscal-year-filter";
+import { Input } from "@nalara/ui/components/ui/input";
+import { Button } from "@nalara/ui/components/ui/button";
 import { StatTile } from "@/components/budgeting/charts";
-import { getServerI18n } from "@/lib/lang-server";
 import { AnnualBudgetForm } from "../company-wide/annual-budget-form";
 import { EmergencyRequestForm } from "../company-wide/emergency-request-form";
 import { EmergencyRequestsList, type EmergencyRequestRow } from "../company-wide/emergency-requests-list";
 import { AnnualBudgetWorkspace } from "./annual-budget-workspace";
 import type { CoaBudgetLineRow } from "./coa-budget-lines-table";
 import type { SelectableAccount } from "./add-line-form";
-import { CoaManagement, type CoaManagementRow } from "./coa-management";
-import { SeedCoaButton } from "./seed-coa-button";
+import type { CoaManagementRow } from "./coa-management";
 import type { SpendableLine } from "./log-spend-form";
-import { FeatureUnavailable } from "@/components/feature-unavailable";
-import { getCompanyEntitlements } from "@/lib/billing/server";
-import { hasFeature } from "@/lib/billing/entitlements";
 
 /**
  * "Company Budget Level" — the single, complete page for this feature
@@ -46,12 +42,9 @@ export default async function AnnualBudgetDetailPage({
   searchParams: Promise<{ fy?: string }>;
 }) {
   const { fy } = await searchParams;
-  const { t } = await getServerI18n();
   const session = await requireSession();
   const { companyId, role } = session.user;
   const isClientAdmin = role === ROLES.CLIENT_ADMIN;
-  const entitlements = companyId ? await getCompanyEntitlements(companyId) : null;
-  const canUseBudgets = Boolean(entitlements && hasFeature(entitlements, "budgets"));
 
   const summary = companyId
     ? (
@@ -96,7 +89,7 @@ export default async function AnnualBudgetDetailPage({
     amountCents: r.amountCents,
     reason: r.reason,
     status: r.status,
-    requestedByName: r.requestedByName ?? r.requestedByEmail ?? t("budgetOps.unknownUser"),
+    requestedByName: r.requestedByName ?? r.requestedByEmail ?? "Unknown",
   }));
 
   // All accounts (active + inactive) for the management tab; existing budget
@@ -190,13 +183,7 @@ export default async function AnnualBudgetDetailPage({
 
   const auditRows = companyId
     ? await db
-        .select({
-          id: auditLog.id,
-          userName: auditLog.userName,
-          action: auditLog.action,
-          detail: auditLog.detail,
-          createdAt: auditLog.createdAt,
-        })
+        .select()
         .from(auditLog)
         .where(and(eq(auditLog.companyId, companyId), isNull(auditLog.projectId)))
         .orderBy(desc(auditLog.createdAt))
@@ -220,48 +207,48 @@ export default async function AnnualBudgetDetailPage({
     nameId: row.nameId,
   }));
 
-  if (!canUseBudgets) {
-    return (
-      <main className="flex flex-1 flex-col gap-6">
-        <DashboardPageHeader titleKey="page.annualBudget.title" />
-        <FeatureUnavailable feature="budgets" />
-        <div className="flex flex-col gap-4 rounded-lg border border-border p-4">
-          <h2 className="font-heading font-semibold">{t("coa.manageTab")}</h2>
-          {accounts.length === 0 ? (
-            isClientAdmin ? (
-              <SeedCoaButton />
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("coa.empty")}</p>
-            )
-          ) : null}
-          <CoaManagement accounts={managementAccounts} canManage={isClientAdmin} />
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <DashboardPageHeader
-        titleKey="page.annualBudget.title"
-        descriptionKey="page.annualBudget.description"
-        values={{ year: fiscalYear }}
-        actions={<FiscalYearFilter action="/dashboard/annual-budget" fiscalYear={fiscalYear} />}
-      />
+      <div className="flex flex-col gap-1">
+        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Back to dashboard
+        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-heading text-2xl font-semibold">Company Budget Level</h1>
+            <p className="text-sm text-muted-foreground">
+              Your company&apos;s primary budget, by Chart of Accounts — FY{fiscalYear}
+            </p>
+          </div>
+          <form action="/dashboard/annual-budget" method="GET" className="flex items-end gap-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="fy" className="text-xs text-muted-foreground">
+                Fiscal year
+              </label>
+              <Input id="fy" name="fy" defaultValue={fiscalYear} className="w-24" />
+            </div>
+            <Button type="submit" size="sm" variant="outline">
+              Go
+            </Button>
+          </form>
+        </div>
+      </div>
 
       <div className="flex flex-col gap-6 rounded-2xl border border-border bg-muted/30 p-4 sm:p-5">
         <div>
-          <h2 className="font-heading font-semibold">{t("budgetOps.ceiling.title")}</h2>
-          <p className="text-xs text-muted-foreground">{t("annualBudget.subtitle")}</p>
+          <h2 className="font-heading font-semibold">Budget ceiling</h2>
+          <p className="text-xs text-muted-foreground">
+            Original budget plus any approved Emergency Budget Additions, never overwritten by them.
+          </p>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <StatTile variant="brand" label={t("annualBudget.originalBudget")} value={formatCents(totalBudgetCents)} />
-          <StatTile label={t("annualBudget.emergencyAdditions")} value={formatCents(emergencyAdditionsCents)} />
-          <StatTile label={t("annualBudget.spentYtd")} value={formatCents(spentYtdCents)} />
+          <StatTile variant="brand" label="Original budget" value={formatCents(totalBudgetCents)} />
+          <StatTile label="Emergency additions" value={formatCents(emergencyAdditionsCents)} />
+          <StatTile label="Spent YTD" value={formatCents(spentYtdCents)} />
           <StatTile
-            label={t("annualBudget.available")}
+            label="Available"
             value={formatCents(availableCents)}
-            tone={availableCents < 0 ? "var(--destructive)" : undefined}
+            tone={availableCents < 0 ? "#d03b3b" : undefined}
           />
         </div>
 
@@ -271,7 +258,7 @@ export default async function AnnualBudgetDetailPage({
         </div>
 
         <div className="flex flex-col gap-2">
-          <h3 className="font-heading font-semibold">{t("budgetOps.emergency.requestsTitle")}</h3>
+          <h3 className="font-heading font-semibold">Emergency budget requests</h3>
           <EmergencyRequestsList requests={requestRows} canDecide={isClientAdmin} />
         </div>
       </div>
