@@ -19,7 +19,7 @@ import { useCanApprove } from "./role-context";
  * bills-actions.ts.
  */
 export function BatchPaymentPanel({ bills, paidFromAccounts }: { bills: BillRow[]; paidFromAccounts: ExpenseAccountOption[] }) {
-  const { lang, t, tCount } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<BillFormState, FormData>(payBillsBatchAction, undefined);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
@@ -56,7 +56,7 @@ export function BatchPaymentPanel({ bills, paidFromAccounts }: { bills: BillRow[
 
   return (
     <form action={formAction} className="flex flex-col gap-3 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctPurchases.batch.heading")}</h3>
+      <h3 className="font-heading font-semibold">Pay multiple bills at once</h3>
       <div className="flex flex-col gap-1 rounded-md border border-border/60">
         {payable.map((b) => (
           <label key={b.id} className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-1.5 text-sm last:border-b-0">
@@ -71,25 +71,21 @@ export function BatchPaymentPanel({ bills, paidFromAccounts }: { bills: BillRow[
 
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="batchPaymentDate" className="text-xs">{t("je.date")}</Label>
+          <Label htmlFor="batchPaymentDate" className="text-xs">Date</Label>
           <Input id="batchPaymentDate" name="paymentDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-8 w-36" />
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="batchPaidFromAccountId" className="text-xs">{t("acctPurchases.common.paidFrom")}</Label>
+          <Label htmlFor="batchPaidFromAccountId" className="text-xs">Paid from</Label>
           <Select id="batchPaidFromAccountId" name="paidFromAccountId" required className="h-8 w-48">
             {paidFromAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {accountDisplayName(a, lang)}</option>)}
           </Select>
         </div>
         <Button type="submit" size="sm" disabled={pending || selected.size === 0}>
-          {pending
-            ? "…"
-            : selected.size > 0
-              ? tCount("acctPurchases.batch.payWithTotal", selected.size, { amount: formatCents(selectedTotal) })
-              : tCount("acctPurchases.batch.pay", selected.size)}
+          {pending ? "…" : `Pay ${selected.size} bill(s)${selected.size > 0 ? ` — ${formatCents(selectedTotal)}` : ""}`}
         </Button>
       </div>
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }

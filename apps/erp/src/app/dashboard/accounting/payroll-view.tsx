@@ -64,64 +64,63 @@ export type PayRunRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
-  Paid: "bg-status-positive-bg text-status-positive-fg",
+  PartiallyPaid: "bg-amber-500/15 text-amber-600",
+  Paid: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
 };
 
 function EmployeesPanel({ employees }: { employees: EmployeeRow[] }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PayrollFormState, FormData>(createEmployeeAction, undefined);
   return (
     <details className="rounded-lg border border-border p-4" open={employees.length === 0}>
-      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">{t("acctOps.payroll.employeesTitle")}</summary>
+      <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">Employees</summary>
       <div className="mt-4 flex flex-col gap-3">
         <form id="add-employee-form" action={formAction} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="employeeName">{t("acctOps.common.name")}</Label>
-            <Input id="employeeName" name="name" placeholder={t("acctOps.payroll.employeeNamePlaceholder")} required />
+            <Label htmlFor="employeeName">Name</Label>
+            <Input id="employeeName" name="name" placeholder="e.g. Budi Santoso" required />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="employeeEmail">{t("acctOps.payroll.email")}</Label>
+            <Label htmlFor="employeeEmail">Email (optional)</Label>
             <Input id="employeeEmail" name="email" type="email" placeholder="budi@example.com" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="employeePosition">{t("acctOps.payroll.position")}</Label>
-            <Input id="employeePosition" name="position" placeholder={t("acctOps.payroll.positionPlaceholder")} />
+            <Label htmlFor="employeePosition">Position (optional)</Label>
+            <Input id="employeePosition" name="position" placeholder="e.g. Accountant" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="baseSalary">{t("acctOps.payroll.baseSalary")}</Label>
+            <Label htmlFor="baseSalary">Base salary / mo.</Label>
             <Input id="baseSalary" name="baseSalary" placeholder="0" required />
           </div>
           <Button type="submit" size="sm" disabled={pending} className="w-fit">
-            {pending ? "…" : t("acctOps.common.add")}
+            {pending ? "…" : "Add"}
           </Button>
         </form>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="employeeNpwp" className="text-xs text-muted-foreground">
-              {t("acctOps.payroll.npwp")}
+              NPWP (optional)
             </Label>
             <Input id="employeeNpwp" name="npwp" form="add-employee-form" placeholder="99.999.999.9-999.999" className="h-8 text-xs" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="employeePtkp" className="text-xs text-muted-foreground">
-              {t("acctOps.payroll.ptkpStatus")}
+              PTKP status (for PPh 21)
             </Label>
             <Select id="employeePtkp" name="ptkpStatus" form="add-employee-form" defaultValue="TK0" className="h-8 text-xs">
-              {Object.keys(PTKP_STATUS_LABELS).map((value) => (
+              {Object.entries(PTKP_STATUS_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {t(`acctOps.payroll.ptkp.${value}`)}
+                  {label}
                 </option>
               ))}
             </Select>
           </div>
         </div>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+        {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
         {employees.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("acctOps.payroll.noEmployees")}</p>
+          <p className="text-sm text-muted-foreground">No employees yet — add one above before running payroll.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {employees.map((e) => (
@@ -135,24 +134,23 @@ function EmployeesPanel({ employees }: { employees: EmployeeRow[] }) {
 }
 
 function EmployeeRowItem({ employee }: { employee: EmployeeRow }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PayrollFormState, FormData>(toggleEmployeeActiveAction, undefined);
   return (
     <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2 text-sm ${employee.isActive ? "" : "opacity-60"}`}>
       <div>
         <span className="font-medium">{employee.name}</span>
         {employee.position && <span className="ml-2 text-xs text-muted-foreground">{employee.position}</span>}
-        <span className="ml-2 text-xs text-muted-foreground">{t("acctOps.payroll.perMonth", { amount: formatCents(employee.baseSalaryCents) })}</span>
+        <span className="ml-2 text-xs text-muted-foreground">{formatCents(employee.baseSalaryCents)}/mo</span>
         <span className="ml-2 text-xs text-muted-foreground">{employee.ptkpStatus}</span>
-        {!employee.npwp && <span className="ml-2 text-xs text-status-warning-fg">{t("acctOps.payroll.noNpwp")}</span>}
+        {!employee.npwp && <span className="ml-2 text-xs text-amber-600">No NPWP (20% surcharge on PPh 21)</span>}
         {!employee.isActive && (
-          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">{t("coa.inactive")}</span>
+          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">Inactive</span>
         )}
       </div>
       <form action={formAction}>
         <input type="hidden" name="employeeId" value={employee.id} />
         <Button type="submit" variant="ghost" size="sm" disabled={pending}>
-          {pending ? "…" : employee.isActive ? t("coa.deactivate") : t("coa.reactivate")}
+          {pending ? "…" : employee.isActive ? "Deactivate" : "Reactivate"}
         </Button>
       </form>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
@@ -168,7 +166,7 @@ function newRow(defaultGross?: string): Row {
 }
 
 function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeRow[]; deductionsAccounts: AccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<PayrollFormState, FormData>(createPayRunAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const activeEmployees = employees.filter((e) => e.isActive);
@@ -206,20 +204,20 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
   if (!useCanApprove()) return null;
 
   if (activeEmployees.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctOps.payroll.addEmployeeFirst")}</p>;
+    return <p className="text-sm text-muted-foreground">Add an employee above before creating a pay run.</p>;
   }
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctOps.payroll.newPayRun")}</h3>
+      <h3 className="font-heading font-semibold">New pay run</h3>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="periodLabel">{t("acctOps.payroll.period")}</Label>
-          <Input id="periodLabel" name="periodLabel" placeholder={t("acctOps.payroll.periodPlaceholder")} required />
+          <Label htmlFor="periodLabel">Period</Label>
+          <Input id="periodLabel" name="periodLabel" placeholder="e.g. September 2026" required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="payDate">{t("acctOps.payroll.payDate")}</Label>
+          <Label htmlFor="payDate">Pay date</Label>
           <Input id="payDate" name="payDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
       </div>
@@ -234,17 +232,17 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
           className="h-4 w-4"
         />
         <Label htmlFor="autoCalculatePph21" className="cursor-pointer text-sm font-normal">
-          {t("acctOps.payroll.autoPph21")}
+          Auto-calculate PPh 21 withholding (TER method, per employee PTKP status)
         </Label>
       </div>
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>{t("acctOps.payroll.employee")}</span>
-          <span>{t("acctOps.payroll.grossPay")}</span>
-          <span>{t("acctOps.payroll.deductions")}</span>
-          <span>{t("acctOps.payroll.estPph21")}</span>
-          <span>{t("acctOps.payroll.notes")}</span>
+          <span>Employee</span>
+          <span>Gross pay</span>
+          <span>Deductions</span>
+          <span>Est. PPh 21</span>
+          <span>Notes</span>
           <span />
         </div>
         {rows.map((row) => (
@@ -257,7 +255,7 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
                 updateRow(row.key, { employeeId: e.target.value, gross: row.gross || (emp ? String(emp.baseSalaryCents / 100) : row.gross) });
               }}
             >
-              <option value="">{t("acctOps.common.choose")}</option>
+              <option value="">Choose…</option>
               {activeEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name}
@@ -269,7 +267,7 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
             <div className="flex h-9 items-center text-xs text-muted-foreground">
               {autoPph21 ? formatCents(estimatedPph21Cents(row)) : "—"}
             </div>
-            <Input name="rowNotes" placeholder={t("acctOps.common.optional")} value={row.notes} onChange={(e) => updateRow(row.key, { notes: e.target.value })} />
+            <Input name="rowNotes" placeholder="optional" value={row.notes} onChange={(e) => updateRow(row.key, { notes: e.target.value })} />
             <Button
               type="button"
               variant="ghost"
@@ -277,26 +275,26 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
               className="text-muted-foreground"
               disabled={rows.length <= 1}
               onClick={() => removeRow(row.key)}
-              aria-label={t("acctOps.payroll.removeRow")}
+              aria-label="Remove row"
             >
               ×
             </Button>
           </div>
         ))}
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addRow}>
-          {t("acctOps.payroll.addEmployee")}
+          + Add employee
         </Button>
         {totalEstimatedPph21 > 0 && (
-          <p className="px-1 text-xs text-muted-foreground">{t("acctOps.payroll.pph21EstimateNote", { amount: formatCents(totalEstimatedPph21) })}</p>
+          <p className="px-1 text-xs text-muted-foreground">Estimated total PPh 21 withheld: {formatCents(totalEstimatedPph21)} — credited to Income Tax Payable — Art. 21 (2104).</p>
         )}
       </div>
 
       {totalDeductions > 0 && (
         <div className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-muted/20 p-3 sm:max-w-[320px]">
-          <Label htmlFor="deductionsAccountId">{t("acctOps.payroll.deductionsAccount")}</Label>
+          <Label htmlFor="deductionsAccountId">Deductions payable to</Label>
           <Select id="deductionsAccountId" name="deductionsAccountId" required defaultValue="">
             <option value="" disabled>
-              {t("acctOps.common.choose")}
+              Choose…
             </option>
             {deductionsAccounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -312,36 +310,35 @@ function NewPayRunForm({ employees, deductionsAccounts }: { employees: EmployeeR
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "…" : t("acctOps.payroll.createPayRun")}
+        {pending ? "…" : "Create pay run"}
       </Button>
     </form>
   );
 }
 
 function PayRunPaymentForm({ payRunId, remainingCents, paidFromAccounts, lang }: { payRunId: number; remainingCents: number; paidFromAccounts: AccountOption[]; lang: Lang }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PayrollFormState, FormData>(recordPayRunPaymentAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="payRunId" value={payRunId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pr-pay-date-${payRunId}`} className="text-xs">
-          {t("je.date")}
+          Date
         </Label>
         <Input id={`pr-pay-date-${payRunId}`} name="paymentDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pr-pay-amount-${payRunId}`} className="text-xs">
-          {t("acctOps.common.amountUpTo", { amount: formatCents(remainingCents) })}
+          Amount (up to {formatCents(remainingCents)})
         </Label>
         <Input id={`pr-pay-amount-${payRunId}`} name="amount" placeholder="0" required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pr-pay-account-${payRunId}`} className="text-xs">
-          {t("acctOps.common.paidFrom")}
+          Paid from
         </Label>
         <Select id={`pr-pay-account-${payRunId}`} name="paidFromAccountId" required className="h-8 w-48">
           {paidFromAccounts.map((a) => (
@@ -352,22 +349,21 @@ function PayRunPaymentForm({ payRunId, remainingCents, paidFromAccounts, lang }:
         </Select>
       </div>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : t("acctOps.common.recordPayment")}
+        {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function VoidPayRunButton({ payRunId }: { payRunId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<PayrollFormState, FormData>(voidPayRunAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="payRunId" value={payRunId} />
       <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
-        {pending ? "…" : t("je.table.void")}
+        {pending ? "…" : "Void"}
       </Button>
       {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
     </form>
@@ -375,7 +371,7 @@ function VoidPayRunButton({ payRunId }: { payRunId: number }) {
 }
 
 function PayRunCard({ payRun, paidFromAccounts }: { payRun: PayRunRow; paidFromAccounts: AccountOption[] }) {
-  const { lang, t, tCount } = useLanguage();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const paidCents = payRun.payments.reduce((sum, p) => sum + p.amountCents, 0);
   const remainingCents = payRun.totalNetCents - paidCents;
@@ -400,13 +396,13 @@ function PayRunCard({ payRun, paidFromAccounts }: { payRun: PayRunRow; paidFromA
         >
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{payRun.periodLabel}</span>
-            <span className="text-sm text-muted-foreground">{tCount("acctOps.payroll.employeeCount", payRun.payslips.length)}</span>
-            <Badge className={STATUS_STYLE[payRun.status] ?? ""}>{t(`acctOps.status.${payRun.status}`)}</Badge>
+            <span className="text-sm text-muted-foreground">{payRun.payslips.length} employee(s)</span>
+            <Badge className={STATUS_STYLE[payRun.status] ?? ""}>{payRun.status}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("acctOps.payroll.payDate")} {payRun.payDate} · {t("acctOps.payroll.gross")} {formatCents(payRun.totalGrossCents)}
-            {payRun.totalPph21Cents > 0 && ` · ${t("acctOps.payroll.pph21")} ${formatCents(payRun.totalPph21Cents)}`} · {t("acctOps.payroll.net")} {formatCents(payRun.totalNetCents)}
-            {paidCents > 0 && payRun.status !== "Voided" && ` · ${t("acctOps.common.remainingAmount", { amount: formatCents(remainingCents) })}`}
+            Pay date {payRun.payDate} · Gross {formatCents(payRun.totalGrossCents)}
+            {payRun.totalPph21Cents > 0 && ` · PPh 21 ${formatCents(payRun.totalPph21Cents)}`} · Net {formatCents(payRun.totalNetCents)}
+            {paidCents > 0 && payRun.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         {canVoid && <VoidPayRunButton payRunId={payRun.id} />}
@@ -418,11 +414,11 @@ function PayRunCard({ payRun, paidFromAccounts }: { payRun: PayRunRow; paidFromA
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-muted-foreground">
-                  <th className="py-1 pr-2 font-medium">{t("acctOps.payroll.employee")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t("acctOps.payroll.gross")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t("acctOps.payroll.deductions")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t("acctOps.payroll.pph21")}</th>
-                  <th className="py-1 text-right font-medium">{t("acctOps.payroll.net")}</th>
+                  <th className="py-1 pr-2 font-medium">Employee</th>
+                  <th className="py-1 pr-2 text-right font-medium">Gross</th>
+                  <th className="py-1 pr-2 text-right font-medium">Deductions</th>
+                  <th className="py-1 pr-2 text-right font-medium">PPh 21</th>
+                  <th className="py-1 text-right font-medium">Net</th>
                 </tr>
               </thead>
               <tbody>
@@ -444,10 +440,10 @@ function PayRunCard({ payRun, paidFromAccounts }: { payRun: PayRunRow; paidFromA
 
           {payRun.payments.length > 0 && (
             <div className="rounded-md border border-border/60 p-2">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">{t("acctOps.common.paymentsMade")}</p>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Payments made</p>
               {payRun.payments.map((p) => (
                 <p key={p.id} className="text-xs text-muted-foreground">
-                  {p.paymentDate} · {formatCents(p.amountCents)} {t("acctOps.common.from")} {p.accountCode} {p.accountName}
+                  {p.paymentDate} · {formatCents(p.amountCents)} from {p.accountCode} {p.accountName}
                 </p>
               ))}
             </div>
@@ -473,13 +469,12 @@ export function PayrollView({
   deductionsAccounts: AccountOption[];
   paidFromAccounts: AccountOption[];
 }) {
-  const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-6">
       <EmployeesPanel employees={employees} />
       <NewPayRunForm employees={employees} deductionsAccounts={deductionsAccounts} />
       {payRuns.length === 0 ? (
-        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">{t("acctOps.payroll.noPayRuns")}</p>
+        <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No pay runs yet — create the first one above.</p>
       ) : (
         <div className="flex flex-col gap-3">
           {payRuns.map((pr) => (

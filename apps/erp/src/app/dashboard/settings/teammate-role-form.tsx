@@ -2,7 +2,6 @@
 
 import { useActionState, useState } from "react";
 import { Select } from "@nalara/ui/components/ui/select";
-import { useLanguage } from "@nalara/i18n";
 import { changeTeammateRoleAction } from "../actions";
 import { ROLE_OPTIONS, OUTLET_SCOPED_ROLES } from "../role-options";
 
@@ -28,7 +27,6 @@ export function TeammateRoleForm({
   currentWarehouseId: number | null;
   outlets: OutletOption[];
 }) {
-  const { t, roleLabel } = useLanguage();
   const [state, formAction, pending] = useActionState(changeTeammateRoleAction, undefined);
   // Local mirror of the role select so the outlet picker's required-ness
   // (Waiter/Kitchen) updates immediately, before the server round trip.
@@ -47,9 +45,7 @@ export function TeammateRoleForm({
             className="h-7 w-32 text-xs"
             onChange={(e) => e.currentTarget.form?.requestSubmit()}
           >
-            <option value="">
-              {outletRequired ? t("settingsAuth.roleForm.chooseOutlet") : t("settingsAuth.roleForm.noOutlet")}
-            </option>
+            <option value="">{outletRequired ? "Choose outlet" : "No outlet"}</option>
             {outlets.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
@@ -69,7 +65,7 @@ export function TeammateRoleForm({
         >
           {ROLE_OPTIONS.map((r) => (
             <option key={r.value} value={r.value}>
-              {roleLabel(r.value)}
+              {r.value}
             </option>
           ))}
         </Select>

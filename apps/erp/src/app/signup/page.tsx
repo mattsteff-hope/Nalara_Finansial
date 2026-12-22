@@ -3,84 +3,76 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
 import { Select } from "@nalara/ui/components/ui/select";
 import { COA_TEMPLATE_OPTIONS } from "@nalara/accounting-core";
 import { useLanguage } from "@nalara/i18n";
-import { AuthShell } from "@/components/auth-shell";
-import { posAppUrl } from "@/lib/app-urls";
 import { signupAction } from "./actions";
 
 export default function SignupPage() {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState(signupAction, undefined);
 
   return (
-    <AuthShell
-      eyebrow={t("erpLogin.eyebrow")}
-      title={t("signup.title")}
-      subtitle={t("signup.subtitle")}
-      contentClassName="max-w-[460px]"
-    >
-      <form action={formAction} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="companyName">{t("signup.companyName")}</Label>
-          <Input id="companyName" name="companyName" required autoComplete="organization" />
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="name">{t("signup.yourName")}</Label>
-            <Input id="name" name="name" required autoComplete="name" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email">{t("signup.email")}</Label>
-            <Input id="email" name="email" type="email" required autoComplete="email" />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">{t("signup.password")}</Label>
-          <Input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="coaTemplate">{t("signup.businessType")}</Label>
-          <Select id="coaTemplate" name="coaTemplate" defaultValue="umum">
-            {COA_TEMPLATE_OPTIONS.map((option) => (
-              <option key={option.key} value={option.key}>
-                {lang === "id" ? option.labelId : option.labelEn}
-              </option>
-            ))}
-          </Select>
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("signup.businessTypeHint")}</p>
-        </div>
-
-        {state?.error && (
-          <p role="alert" className="rounded-lg bg-status-critical-bg px-3.5 py-2.5 text-[13px] text-status-critical-fg">
-            {state.error}
+    <main className="flex min-h-screen items-center justify-center bg-primary px-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="text-xl">Create your company</CardTitle>
+          <CardDescription>Set up Nalara Finansial for your business, you&apos;ll be the Client Admin.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form action={formAction} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="companyName">Company name</Label>
+              <Input id="companyName" name="companyName" required />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="name">Your name</Label>
+              <Input id="name" name="name" required />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" name="email" type="email" required autoComplete="email" />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="coaTemplate">What kind of business is this?</Label>
+              <Select id="coaTemplate" name="coaTemplate" defaultValue="umum">
+                {COA_TEMPLATE_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.labelEn} ({opt.labelId})
+                  </option>
+                ))}
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Sets your starting Chart of Accounts — every account can still be added to or changed later.
+              </p>
+            </div>
+            {state?.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {state.error}
+              </p>
+            )}
+            <Button type="submit" disabled={pending} className="mt-2">
+              {pending ? "Creating…" : "Create company"}
+            </Button>
+          </form>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            Already have an account? <Link href="/login" className="underline decoration-muted-foreground/50 transition-colors hover:text-brand hover:decoration-brand">Sign in</Link>
           </p>
-        )}
-
-        <Button type="submit" disabled={pending} className="mt-2 h-11 rounded-lg text-[14px]">
-          {pending ? t("signup.submitting") : t("signup.submit")}
-        </Button>
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">{t("billing.trialNote")}</p>
-      </form>
-
-      <p className="mt-6 text-center text-[13px] text-muted-foreground">
-        {t("signup.haveAccount")}{" "}
-        <Link href="/login" className="font-semibold text-primary underline decoration-primary/35 underline-offset-2 hover:text-primary-hover">
-          {t("signup.signIn")}
-        </Link>
-      </p>
-      <p className="mt-2 text-center text-xs text-muted-foreground">
-        {t("signup.posCallout")}{" "}
-        <a
-          href={posAppUrl("/signup")}
-          className="font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-primary"
-        >
-          {t("signup.posCalloutLink")}
-        </a>
-      </p>
-    </AuthShell>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            {t("signup.posCallout")}{" "}
+            <Link href="/signup/pos" className="underline decoration-muted-foreground/50 transition-colors hover:text-brand hover:decoration-brand">
+              {t("signup.posCalloutLink")}
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
+    </main>
   );
 }

@@ -39,7 +39,7 @@ const ACCOUNT_TYPE_ORDER = ["Asset", "Liability", "Equity", "Revenue", "Expense"
  * Only Posted entries feed the ledger (see src/app/dashboard/accounting/
  * page.tsx), so this always reconciles with the Trial Balance. */
 export function GeneralLedgerView({ accounts, lines }: { accounts: AccountOption[]; lines: LedgerLineRow[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [accountId, setAccountId] = useState<number | null>(accounts[0]?.id ?? null);
 
   const account = accounts.find((a) => a.id === accountId) ?? null;
@@ -59,11 +59,7 @@ export function GeneralLedgerView({ accounts, lines }: { accounts: AccountOption
   }, [account, lines]);
 
   if (accounts.length === 0) {
-    return (
-      <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        {t("acctCore.ledger.noAccounts")}
-      </p>
-    );
+    return <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">No accounts yet.</p>;
   }
 
   return (
@@ -74,7 +70,7 @@ export function GeneralLedgerView({ accounts, lines }: { accounts: AccountOption
             const inType = accounts.filter((a) => a.accountType === accountType);
             if (inType.length === 0) return null;
             return (
-              <optgroup key={accountType} label={t(`accountType.${accountType}`)}>
+              <optgroup key={accountType} label={accountType}>
                 {inType.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code} — {accountDisplayName(a, lang)}
@@ -88,18 +84,18 @@ export function GeneralLedgerView({ accounts, lines }: { accounts: AccountOption
 
       {rows.length === 0 ? (
         <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-          {t("acctCore.ledger.noTransactions")}
+          No posted transactions yet for this account.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2">{t("je.table.date")}</th>
-                <th className="px-3 py-2">{t("je.table.memo")}</th>
-                <th className="px-3 py-2 text-right">{t("je.debit")}</th>
-                <th className="px-3 py-2 text-right">{t("je.credit")}</th>
-                <th className="px-3 py-2 text-right">{t("acctCore.ledger.balance")}</th>
+                <th className="px-3 py-2">Date</th>
+                <th className="px-3 py-2">Memo</th>
+                <th className="px-3 py-2 text-right">Debit</th>
+                <th className="px-3 py-2 text-right">Credit</th>
+                <th className="px-3 py-2 text-right">Balance</th>
               </tr>
             </thead>
             <tbody>

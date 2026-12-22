@@ -2,7 +2,6 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
-import { useLanguage } from "@nalara/i18n";
 import {
   deleteAttachmentAction,
   listAttachmentsAction,
@@ -35,7 +34,6 @@ function fileIcon(mimeType: string): string {
  * uses for Viewer read-only access — see accounting-sidebar-nav.tsx.
  */
 export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityType; entityId: number }) {
-  const { t } = useLanguage();
   const [files, setFiles] = useState<AttachmentRow[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -47,8 +45,8 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
       const rows = await listAttachmentsAction(entityType, entityId);
       setFiles(rows);
       setListError(null);
-    } catch {
-      setListError(t("acctSales.attachments.error.load"));
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : "Couldn't load attachments.");
     }
   }
 
@@ -66,15 +64,15 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
         if (cancelled) return;
         setFiles(rows);
         setListError(null);
-      } catch {
+      } catch (err) {
         if (cancelled) return;
-        setListError(t("acctSales.attachments.error.load"));
+        setListError(err instanceof Error ? err.message : "Couldn't load attachments.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [entityType, entityId, t]);
+  }, [entityType, entityId]);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -83,7 +81,7 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
     setUploadError(null);
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setUploadError(t("acctSales.attachments.error.tooLarge"));
+      setUploadError("Files must be 5 MB or smaller.");
       return;
     }
 
@@ -96,10 +94,11 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
       formData.set("entityId", String(entityId));
       formData.set("mimeType", mimeType);
       const response = await fetch("/api/attachments/upload", { method: "POST", body: formData });
-      if (!response.ok) setUploadError(t("acctSales.attachments.error.upload"));
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) setUploadError(payload.error ?? "Couldn't upload that file.");
       else await refresh();
-    } catch {
-      setUploadError(t("acctSales.attachments.error.upload"));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Couldn't upload that file.");
     } finally {
       setUploading(false);
     }
@@ -108,9 +107,9 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
   return (
     <div className="rounded-md border border-border/60 p-2">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{t("acctSales.attachments.title")}{files && files.length > 0 ? ` (${files.length})` : ""}</p>
+        <p className="text-xs font-medium text-muted-foreground">Attachments{files && files.length > 0 ? ` (${files.length})` : ""}</p>
         <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" disabled={uploading} onClick={() => inputRef.current?.click()}>
-          {uploading ? "…" : t("acctSales.attachments.attachFile")}
+          {uploading ? "…" : "+ Attach file"}
         </Button>
         <input ref={inputRef} type="file" className="hidden" onChange={handleFileChange} accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx" />
       </div>
@@ -119,9 +118,9 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
       {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
 
       {files === null ? (
-        <p className="text-xs text-muted-foreground">{t("acctSales.attachments.loading")}</p>
+        <p className="text-xs text-muted-foreground">Loading…</p>
       ) : files.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("acctSales.attachments.empty")}</p>
+        <p className="text-xs text-muted-foreground">No files attached yet — receipts, signed copies, or supporting documents.</p>
       ) : (
         <div className="flex flex-col gap-1">
           {files.map((f) => (
@@ -134,7 +133,6 @@ export function AttachmentsPanel({ entityType, entityId }: { entityType: EntityT
 }
 
 function AttachmentRowItem({ file, onDeleted }: { file: AttachmentRow; onDeleted: () => void }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<AttachmentFormState, FormData>(deleteAttachmentAction, undefined);
   const handledRef = useRef<AttachmentFormState>(undefined);
 
@@ -157,7 +155,7 @@ function AttachmentRowItem({ file, onDeleted }: { file: AttachmentRow; onDeleted
           if (!file.url) event.preventDefault();
         }}
         className="flex min-w-0 items-center gap-1.5 truncate text-foreground hover:underline"
-        title={t("acctSales.attachments.uploadedBy", { fileName: file.fileName, name: file.uploadedByName })}
+        title={`${file.fileName} — uploaded by ${file.uploadedByName}`}
       >
         <span aria-hidden>{fileIcon(file.mimeType)}</span>
         <span className="truncate">{file.fileName}</span>
@@ -166,7 +164,7 @@ function AttachmentRowItem({ file, onDeleted }: { file: AttachmentRow; onDeleted
       <form action={formAction} className="shrink-0">
         <input type="hidden" name="attachmentId" value={file.id} />
         <Button type="submit" variant="ghost" size="sm" disabled={pending} className="h-6 px-1.5 text-destructive hover:text-destructive">
-          {pending ? "…" : t("acctSales.attachments.remove")}
+          {pending ? "…" : "Remove"}
         </Button>
       </form>
       {state?.error && <p className="text-destructive">{state.error}</p>}

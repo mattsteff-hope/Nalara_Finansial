@@ -70,18 +70,10 @@ export type InvoiceRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
-  Paid: "bg-status-positive-bg text-status-positive-fg",
+  PartiallyPaid: "bg-amber-500/15 text-amber-600",
+  Paid: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
   Overdue: "bg-destructive/15 text-destructive",
-};
-
-const STATUS_KEYS: Record<string, string> = {
-  Unpaid: "acctSales.invoice.status.Unpaid",
-  PartiallyPaid: "acctSales.invoice.status.PartiallyPaid",
-  Paid: "acctSales.invoice.status.Paid",
-  Voided: "acctSales.invoice.status.Voided",
-  Overdue: "acctSales.invoice.status.Overdue",
 };
 
 function displayStatus(invoice: InvoiceRow): string {
@@ -96,11 +88,10 @@ function displayStatus(invoice: InvoiceRow): string {
  * payment history, a record-payment form for anything not Paid/Voided,
  * and a void action for anything with no payments recorded. */
 export function InvoicesTable({ invoices, depositAccounts }: { invoices: InvoiceRow[]; depositAccounts: RevenueAccountOption[] }) {
-  const { t } = useLanguage();
   if (invoices.length === 0) {
     return (
       <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        {t("acctSales.invoice.empty")}
+        No invoices yet — issue the first one above.
       </p>
     );
   }
@@ -115,12 +106,11 @@ export function InvoicesTable({ invoices, depositAccounts }: { invoices: Invoice
 }
 
 function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; depositAccounts: RevenueAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const paidCents = invoice.payments.reduce((sum, p) => sum + p.amountCents, 0) + invoice.creditedCents;
   const remainingCents = invoice.totalCents - paidCents;
   const status = displayStatus(invoice);
-  const statusLabel = STATUS_KEYS[status] ? t(STATUS_KEYS[status]) : status;
   const canApprove = useCanApprove();
   const canPay = invoice.status !== "Voided" && invoice.status !== "Paid";
   const canVoid = canApprove && invoice.status !== "Voided" && invoice.payments.length === 0;
@@ -143,16 +133,13 @@ function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; deposi
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{invoice.invoiceNumber}</span>
             <span className="text-sm text-muted-foreground">{invoice.customerName}</span>
-            <Badge className={STATUS_STYLE[status] ?? ""}>{statusLabel}</Badge>
+            <Badge className={STATUS_STYLE[status] ?? ""}>{status}</Badge>
             <StampDutyBadge totalCents={invoice.totalCents} stamped={invoice.stampDutyStamped} />
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("acctSales.invoice.issuedOn", { date: invoice.issueDate })} · {t("acctSales.invoice.dueOn", { date: invoice.dueDate })} ·{" "}
-            {formatCents(invoice.totalCents)}
+            Issued {invoice.issueDate} · Due {invoice.dueDate} · {formatCents(invoice.totalCents)}
             {invoice.currency !== "IDR" && invoice.foreignTotalCents !== null && ` (${formatCents(invoice.foreignTotalCents, invoice.currency)})`}
-            {paidCents > 0 &&
-              invoice.status !== "Voided" &&
-              ` · ${t("acctSales.invoice.remaining", { amount: formatCents(remainingCents) })}`}
+            {paidCents > 0 && invoice.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         {canVoid && <VoidButton invoiceId={invoice.id} />}
@@ -186,14 +173,10 @@ function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; deposi
 
           {invoice.payments.length > 0 && (
             <div className="rounded-md border border-border/60 p-2">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">{t("acctSales.invoice.paymentsReceived")}</p>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Payments received</p>
               {invoice.payments.map((p) => (
                 <p key={p.id} className="text-xs text-muted-foreground">
-                  {t("acctSales.invoice.paymentLine", {
-                    date: p.paymentDate,
-                    amount: formatCents(p.amountCents),
-                    account: `${p.accountCode} ${p.accountName}`,
-                  })}
+                  {p.paymentDate} · {formatCents(p.amountCents)} to {p.accountCode} {p.accountName}
                 </p>
               ))}
             </div>
@@ -236,14 +219,13 @@ function PaymentForm({
   depositAccounts: RevenueAccountOption[];
   lang: Lang;
 }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(recordInvoicePaymentAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-date-${invoiceId}`} className="text-xs">
-          {t("je.date")}
+          Date
         </Label>
         <Input
           id={`pay-date-${invoiceId}`}
@@ -256,13 +238,13 @@ function PaymentForm({
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-amount-${invoiceId}`} className="text-xs">
-          {t("acctSales.field.amountUpTo", { amount: formatCents(remainingCents) })}
+          Amount (up to {formatCents(remainingCents)})
         </Label>
         <Input id={`pay-amount-${invoiceId}`} name="amount" placeholder="0" required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`pay-account-${invoiceId}`} className="text-xs">
-          {t("acctSales.field.depositTo")}
+          Deposit to
         </Label>
         <Select id={`pay-account-${invoiceId}`} name="depositToAccountId" required className="h-8 w-48">
           {depositAccounts.map((a) => (
@@ -273,22 +255,21 @@ function PaymentForm({
         </Select>
       </div>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : t("acctSales.invoice.pay")}
+        {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function VoidButton({ invoiceId }: { invoiceId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(voidInvoiceAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
-        {pending ? "…" : t("acctSales.invoice.void")}
+        {pending ? "…" : "Void"}
       </Button>
       {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
     </form>

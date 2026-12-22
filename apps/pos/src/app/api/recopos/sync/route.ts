@@ -1,27 +1,9 @@
 import { NextResponse } from "next/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@nalara/db";
-import { chartOfAccounts, posCategories, posMenuItems, posOrderLines, posOrders } from "@nalara/db/schema";
+import { chartOfAccounts, posCategories, posMenuItems, posOrderLines, posOrders, users, warehouses } from "@nalara/db/schema";
+import { auth } from "@nalara/auth";
 import { edgeGet, edgeSet } from "@/lib/edge-cache";
-import { invalidateDashboardCache } from "@/lib/dashboard-data";
-import {
-  businessToday,
-  cents,
-  isRecoposSessionError,
-  listOrders,
-  mapPayment,
-  orderDetail,
-  recoposDateToIso,
-  type RecoposOrder,
-} from "@/lib/recopos-client";
-import {
-  authorized,
-  isTargetOwner,
-  readSyncState,
-  resolveTarget,
-  saveSessionToken,
-  touchSync,
-} from "@/lib/recopos-sync-state";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,13 +18,146 @@ export const runtime = "nodejs";
  * native sales/margin KPIs. Idempotent per receipt, so re-running a day is
  * safe.
  *
- * Protected by x-sync-token (RECOPOS_SYNC_TOKEN) or the target owner's Nalara
- * session. The Recopos session token is stored server-side in
- * `recopos_sync_state`; the owner renews it from the dashboard by pasting the
- * Admin-Token cookie from their logged-in Recopos tab (POST /api/recopos/session).
- * Script runs can still pass x-recopos-token per request (it updates the saved
- * session token when x-sync-token is valid). The token is never logged.
+ * Protected by x-sync-token (RECOPOS_SYNC_TOKEN). The Recopos session token
+ * is passed per request in x-recopos-token and never stored or logged.
  */
+
+const RECOPOS_BASE = "https://s.recopos.com";
+const SHOP_ID = process.env.RECOPOS_SHOP_ID ?? "100017448";
+const TZ_OFFSET = "+07:00";
+
+type Json = Record<string, unknown>;
+type RecoposOrder = {
+  orderUuid?: string;
+  orderNumber?: string;
+  actualSum?: number | string;
+  settlementSum?: number | string;
+  totalSum?: number | string;
+  paymentName?: string;
+  orderCreateTime?: string;
+  orderType?: string;
+  type?: string;
+};
+type RecoposProduct = {
+  count?: number | string;
+  productName?: string;
+  specsName?: string;
+  finalPrice?: number | string;
+  productPrice?: number | string;
+  totalAmount?: number | string;
+};
+type RecoposDetail = {
+  tableNumberOfPeople?: number | string;
+  orderTable?: string | number | null;
+  howToEat?: number | string;
+  cashRegisterList?: { payments?: { name?: string }[] }[];
+  orderInfoList?: { isSplitSettlement?: boolean; products?: RecoposProduct[] }[];
+};
+
+function digitsOnly(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+async function recoposFetch(path: string, token: string, init?: RequestInit): Promise<Json> {
+  const response = await fetch(RECOPOS_BASE + path, {
+    ...init,
+    headers: {
+      Accept: "application/json, text/plain, */*",
+      Authorization: `Bearer ${token}`,
+      Referer: RECOPOS_BASE + "/",
+      Origin: RECOPOS_BASE,
+      ...(init?.method === "POST" ? { "content-type": "application/json;charset=utf-8" } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  let json: Json | null = null;
+  try {
+    json = JSON.parse(text) as Json;
+  } catch {
+    json = null;
+  }
+  const code = json?.code;
+  if (!json || (code !== undefined && Number(code) !== 200)) {
+    const message = typeof json?.msg === "string" ? json.msg : `${response.status}`;
+    throw new Error(`Recopos ${path.split("/").pop()} failed: ${message}`);
+  }
+  return json;
+}
+
+function dmy(day: string) {
+  const [y, m, d] = day.split("-");
+  return `${d}-${m}-${y}`;
+}
+
+async function listOrders(day: string, token: string): Promise<RecoposOrder[]> {
+  const rows: RecoposOrder[] = [];
+  for (let pageNum = 1; pageNum <= 20; pageNum += 1) {
+    const json = await recoposFetch("/admin/baigong/order/list", token, {
+      method: "POST",
+      body: JSON.stringify({
+        pageNum,
+        pageSize: 100,
+        beginTime: `${dmy(day)} 00:00:00`,
+        endTime: `${dmy(day)} 23:59:59`,
+        shopId: SHOP_ID,
+        chainType: 1,
+        shopIds: [],
+        orderNumberOrId: [],
+      }),
+    });
+    const data = (json.data && typeof json.data === "object" ? json.data : json) as { rows?: RecoposOrder[]; total?: number };
+    const pageRows = data.rows ?? [];
+    rows.push(...pageRows);
+    const total = Number(data.total ?? rows.length);
+    if (!pageRows.length || rows.length >= total || pageRows.length < 100) break;
+  }
+  return rows;
+}
+
+async function orderDetail(orderUuid: string, token: string): Promise<RecoposDetail | null> {
+  const json = await recoposFetch(`/admin/baigong/order/info/v2/${orderUuid}`, token);
+  return (json.data as RecoposDetail | undefined) ?? null;
+}
+
+function recoposDateToIso(value: unknown, day: string): string {
+  const text = String(value ?? "").trim();
+  const dmyMatch = text.match(/^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2}):(\d{2})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}T${dmyMatch[4]}:${dmyMatch[5]}:${dmyMatch[6]}${TZ_OFFSET}`;
+  const ymdMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  if (ymdMatch) return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}T${ymdMatch[4]}:${ymdMatch[5]}:${ymdMatch[6]}${TZ_OFFSET}`;
+  return `${day}T12:00:00${TZ_OFFSET}`;
+}
+
+function mapPayment(raw: unknown): "Cash" | "Card" | "QRIS" | "Other" {
+  const value = String(raw ?? "").toLowerCase();
+  if (/qris|qr\b|qrcode/.test(value)) return "QRIS";
+  if (/cash|tunai|kontan/.test(value)) return "Cash";
+  if (/card|debit|credit|kredit|visa|master|edc/.test(value)) return "Card";
+  return "Other";
+}
+
+function cents(rupiah: number) {
+  return Math.round(rupiah * 100);
+}
+
+async function resolveTarget() {
+  const email = (process.env.RECOPOS_SYNC_EMAIL ?? "Apiykemang@gmail.com").trim();
+  const [owner] = await db
+    .select({ id: users.id, name: users.name, email: users.email, role: users.role, companyId: users.companyId })
+    .from(users)
+    .where(sql`lower(${users.email}) = lower(${email})`)
+    .limit(1);
+  if (!owner?.companyId) return null;
+  const [outlet] = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, owner.companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.id)
+    .limit(1);
+  if (!outlet) return null;
+  return { owner, companyId: owner.companyId, outlet };
+}
 
 async function resolveAccounts(companyId: number) {
   const [revenue] = await db
@@ -120,9 +235,64 @@ async function existingOrderNumbers(companyId: number, numbers: string[]): Promi
   return found;
 }
 
+function authorized(request: Request) {
+  const expected = process.env.RECOPOS_SYNC_TOKEN;
+  if (!expected) return false;
+  return request.headers.get("x-sync-token") === expected;
+}
+
+/** Server-side Recopos session token + last-sync bookkeeping (one row per company). */
+async function ensureSyncState() {
+  await db.execute(sql`create table if not exists recopos_sync_state (company_id integer primary key, session_token text, session_updated_at timestamptz, last_sync_at timestamptz, last_sync_message text)`);
+}
+
+type SyncStateRow = {
+  session_token?: string | null;
+  session_updated_at?: string | null;
+  last_sync_at?: string | null;
+  last_sync_message?: string | null;
+};
+
+async function readSyncState(companyId: number): Promise<SyncStateRow | null> {
+  await ensureSyncState();
+  const rows = await db.execute(sql`select session_token, session_updated_at::text as session_updated_at, last_sync_at::text as last_sync_at, last_sync_message from recopos_sync_state where company_id = ${companyId} limit 1`);
+  const list = rows as unknown as SyncStateRow[];
+  return list[0] ?? null;
+}
+
+async function saveSessionToken(companyId: number, token: string) {
+  await ensureSyncState();
+  await db.execute(sql`insert into recopos_sync_state (company_id, session_token, session_updated_at) values (${companyId}, ${token}, now()) on conflict (company_id) do update set session_token = excluded.session_token, session_updated_at = now()`);
+}
+
+async function touchSync(companyId: number, message: string) {
+  try {
+    await ensureSyncState();
+    await db.execute(sql`update recopos_sync_state set last_sync_at = now(), last_sync_message = ${message} where company_id = ${companyId}`);
+  } catch {
+    // bookkeeping only — never fail the import because of it
+  }
+}
+
+/** Owner-session auth for the dashboard "Sinkronkan Recopos" button (same scoped account only). */
+async function isTargetOwner(request: Request): Promise<boolean> {
+  try {
+    const session = await auth();
+    const email = session?.user?.email?.toLowerCase();
+    const expected = (process.env.RECOPOS_SYNC_EMAIL ?? "Apiykemang@gmail.com").trim().toLowerCase();
+    return Boolean(email && email === expected && session?.user?.companyId);
+  } catch {
+    return false;
+  }
+}
+
+function businessToday() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
+}
+
 export async function GET(request: Request) {
   const script = authorized(request);
-  if (!script && !(await isTargetOwner())) return new NextResponse("forbidden", { status: 403 });
+  if (!script && !(await isTargetOwner(request))) return new NextResponse("forbidden", { status: 403 });
   const target = await resolveTarget();
   if (!target) return NextResponse.json({ ok: false, error: "Target account not found." }, { status: 404 });
   const [stats] = await db
@@ -165,7 +335,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const script = authorized(request);
-  if (!script && !(await isTargetOwner())) return new NextResponse("forbidden", { status: 403 });
+  if (!script && !(await isTargetOwner(request))) return new NextResponse("forbidden", { status: 403 });
   const headerToken = (request.headers.get("x-recopos-token") ?? "").trim();
 
   const target = await resolveTarget();
@@ -182,14 +352,7 @@ export async function POST(request: Request) {
     recoposToken = state?.session_token ?? "";
   }
   if (!recoposToken) {
-    return NextResponse.json(
-      {
-        ok: false,
-        code: "RECOPOS_SESSION_MISSING",
-        error: "Sesi Recopos belum tersimpan — hubungkan sesi Recopos di dasbor lalu coba lagi.",
-      },
-      { status: 400 },
-    );
+    return NextResponse.json({ ok: false, error: "Sesi Recopos belum tersimpan — login ulang lalu sinkronkan lagi." }, { status: 400 });
   }
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -209,26 +372,7 @@ export async function POST(request: Request) {
   try {
     orders = await listOrders(day, recoposToken);
   } catch (error) {
-    if (isRecoposSessionError(error)) {
-      await touchSync(target.companyId, "Sesi Recopos berakhir — perlu dihubungkan ulang.");
-      return NextResponse.json(
-        {
-          ok: false,
-          code: "RECOPOS_SESSION_EXPIRED",
-          sessionExpired: true,
-          error: "Sesi Recopos berakhir — hubungkan ulang sesi Recopos lalu coba lagi.",
-        },
-        { status: 401 },
-      );
-    }
-    return NextResponse.json(
-      {
-        ok: false,
-        code: "RECOPOS_UPSTREAM_ERROR",
-        error: error instanceof Error ? error.message : "Recopos order list failed.",
-      },
-      { status: 502 },
-    );
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Recopos order list failed." }, { status: 502 });
   }
 
   const payable = orders.filter((order) => {
@@ -288,7 +432,6 @@ export async function POST(request: Request) {
   let lines = 0;
   let revenueCents = 0;
   let menuItemsCreated = 0;
-  let sessionExpired = false;
   const errors: string[] = [];
 
   for (const order of slice) {
@@ -416,46 +559,12 @@ export async function POST(request: Request) {
       lines += mapped.length;
       revenueCents += totalCents;
     } catch (error) {
-      if (isRecoposSessionError(error)) {
-        sessionExpired = true;
-        errors.push("Sesi Recopos berakhir saat mengambil detail transaksi.");
-        break;
-      }
       errors.push(`${receipt}: ${error instanceof Error ? error.message : "import failed"}`);
       if (errors.length >= 5) break;
     }
   }
 
   const nextOffset = offset + slice.length;
-  if (sessionExpired) {
-    if (imported > 0) await invalidateDashboardCache(target.companyId);
-    await touchSync(target.companyId, `${day}: sesi Recopos berakhir setelah ${imported} transaksi diimpor.`);
-    return NextResponse.json(
-      {
-        ok: false,
-        code: "RECOPOS_SESSION_EXPIRED",
-        sessionExpired: true,
-        error: "Sesi Recopos berakhir di tengah sinkronisasi — hubungkan ulang sesi lalu coba lagi.",
-        target: { email: target.owner.email, companyId: target.companyId },
-        day,
-        dryRun,
-        total: payable.length,
-        offset,
-        processed: slice.length,
-        imported,
-        duplicates,
-        skipped,
-        lines,
-        revenueCents,
-        menuItemsCreated,
-        nextOffset,
-        done: false,
-        errors,
-      },
-      { status: 401 },
-    );
-  }
-  if (imported > 0) await invalidateDashboardCache(target.companyId);
   await touchSync(target.companyId, `${day}: ${imported} imported, ${duplicates} duplicates${errors.length ? `, ${errors.length} errors` : ""}`);
   return NextResponse.json({
     ok: errors.length === 0,

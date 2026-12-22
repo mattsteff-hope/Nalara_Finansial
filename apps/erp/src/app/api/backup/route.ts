@@ -2,8 +2,6 @@ import postgres from "postgres";
 import { db } from "@nalara/db";
 import { auditLog } from "@nalara/db/schema";
 import { requireSession, ROLES } from "@nalara/auth";
-import { getServerI18n } from "@/lib/lang-server";
-import { reportOperationalFailure } from "@/lib/operational-guardrails";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,33 +33,29 @@ function normalizeRegclass(name: string) {
  */
 export async function GET(request: Request) {
   const session = await requireSession();
-  const { t } = await getServerI18n();
   const url = new URL(request.url);
   const isPlatformAdmin = session.user.role === ROLES.NALARA_PLATFORM_ADMIN;
   const requestedCompanyId = Number(url.searchParams.get("companyId"));
   const companyId = isPlatformAdmin && Number.isInteger(requestedCompanyId) ? requestedCompanyId : session.user.companyId;
 
   if (session.user.role !== ROLES.CLIENT_ADMIN && !isPlatformAdmin) {
-    return new Response(t("errors.backupForbidden"), { status: 403 });
+    return new Response("Only a Client Admin can download a backup.", { status: 403 });
   }
-  if (!companyId) return new Response(t("errors.accountNotLinked"), { status: 400 });
+  if (!companyId) return new Response("Your account isn't linked to a company.", { status: 400 });
 
   const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) return new Response(t("errors.backupDatabaseMissing"), { status: 500 });
+  if (!connectionString) return new Response("DATABASE_URL is not configured.", { status: 500 });
 
   const sql = postgres(connectionString, { max: 1, connect_timeout: 10 });
   try {
     const [company] = await sql`select * from companies where id = ${companyId} limit 1`;
-    if (!company) return new Response(t("errors.companyNotFound"), { status: 404 });
+    if (!company) return new Response("Company not found.", { status: 404 });
 
     const columnRows = await sql`
-      select c.table_name, c.column_name, c.data_type, c.udt_name, c.ordinal_position
-      from information_schema.columns c
-      join information_schema.tables t
-        on t.table_schema = c.table_schema and t.table_name = c.table_name
-      where c.table_schema = 'public'
-        and t.table_type = 'BASE TABLE'
-      order by c.table_name, c.ordinal_position
+      select table_name, column_name, data_type, udt_name, ordinal_position
+      from information_schema.columns
+      where table_schema = 'public'
+      order by table_name, ordinal_position
     `;
     const columnsByTable = new Map<string, ColumnMeta[]>();
     for (const row of columnRows) {
@@ -169,20 +163,9 @@ export async function GET(request: Request) {
         try {
           push(`-- Nalara backup: ${company.name} (company ${companyId})\n`);
           push(`-- Generated: ${new Date().toISOString()}\n`);
-          push(`-- Restore into an empty, migrated database: psql <connection> -f <this file>.\n`);
+          push(`-- Restore into an empty database: psql <connection> -f <this file>.\n`);
           push(`-- Every company table is included (via company_id or foreign keys), in FK order.\n\n`);
           push(`BEGIN;\n\n`);
-
-          // A backup carries historical audit rows alongside the source rows.
-          // User triggers are disabled only while the data loads so a restore
-          // does not manufacture new audit events for already-restored history
-          // (or trip the deferred ledger checks partway through the FK order).
-          // Foreign-key constraints remain active; the COMMIT fails if
-          // anything is inconsistent. Triggers are re-enabled before COMMIT.
-          for (const table of ordered) {
-            push(`ALTER TABLE "${table}" DISABLE TRIGGER USER;\n`);
-          }
-          push("\n");
 
           for (const table of ordered) {
             const columns = columnsByTable.get(table) ?? [];
@@ -232,20 +215,11 @@ export async function GET(request: Request) {
             }
           }
 
-          for (const table of ordered) {
-            push(`ALTER TABLE "${table}" ENABLE TRIGGER USER;\n`);
-          }
-          push("\nCOMMIT;\n");
+          push("COMMIT;\n");
           if (buffer.length > 0) controller.enqueue(encoder.encode(buffer));
           controller.close();
         } catch (error) {
-          await reportOperationalFailure({
-            area: "backup",
-            event: "company_backup_stream_failed",
-            companyId,
-            error,
-          });
-          controller.enqueue(encoder.encode("-- BACKUP FAILED; details were redacted from this file.\n"));
+          controller.enqueue(encoder.encode(`-- BACKUP FAILED: ${error instanceof Error ? error.message : "unknown error"}\n`));
           controller.close();
         } finally {
           try {
@@ -266,12 +240,6 @@ export async function GET(request: Request) {
     try {
       await sql.end({ timeout: 2 });
     } catch {}
-    await reportOperationalFailure({
-      area: "backup",
-      event: "company_backup_failed",
-      companyId,
-      error,
-    });
-    return new Response(t("errors.backupFailed"), { status: 500 });
+    return new Response(`Backup failed: ${error instanceof Error ? error.message : "unknown error"}`, { status: 500 });
   }
 }

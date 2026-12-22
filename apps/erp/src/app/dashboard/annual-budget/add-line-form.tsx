@@ -57,8 +57,8 @@ export function AddLineForm({ fiscalYear, accounts }: { fiscalYear: string; acco
           <Input id="budget" name="budget" placeholder="15000000" required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="notes">{t("budgetOps.notes")}</Label>
-          <Input id="notes" name="notes" placeholder={t("je.lineMemoPlaceholder")} />
+          <Label htmlFor="notes">Notes</Label>
+          <Input id="notes" name="notes" placeholder="Optional" />
         </div>
       </div>
       {state?.error && (

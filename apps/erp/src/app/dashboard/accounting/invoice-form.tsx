@@ -49,7 +49,7 @@ export function InvoiceForm({
   items: ItemRow[];
   warehouses: WarehouseRow[];
 }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(createInvoiceAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [includePpn, setIncludePpn] = useState(false);
@@ -79,26 +79,26 @@ export function InvoiceForm({
   }
 
   if (activeCustomers.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctSales.invoice.noCustomer")}</p>;
+    return <p className="text-sm text-muted-foreground">Add a customer above before issuing an invoice.</p>;
   }
   if (revenueAccounts.length === 0) {
     return (
       <p className="text-sm text-destructive">
-        {t("acctSales.invoice.noRevenueAccount")}
+        No Revenue account found on your Chart of Accounts — add one before issuing invoices.
       </p>
     );
   }
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctSales.invoice.title")}</h3>
+      <h3 className="font-heading font-semibold">New invoice</h3>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="customerId">{t("acctSales.field.customer")}</Label>
+          <Label htmlFor="customerId">Customer</Label>
           <Select id="customerId" name="customerId" required defaultValue="">
             <option value="" disabled>
-              {t("acctSales.placeholder.chooseCustomer")}
+              Choose customer…
             </option>
             {activeCustomers.map((c) => (
               <option key={c.id} value={c.id}>
@@ -108,18 +108,18 @@ export function InvoiceForm({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="issueDate">{t("acctSales.field.issueDate")}</Label>
+          <Label htmlFor="issueDate">Issue date</Label>
           <Input id="issueDate" name="issueDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="dueDate">{t("acctSales.field.dueDate")}</Label>
+          <Label htmlFor="dueDate">Due date</Label>
           <Input id="dueDate" name="dueDate" type="date" required />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="currency">{t("acctSales.field.currency")}</Label>
+          <Label htmlFor="currency">Currency</Label>
           <Select id="currency" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="IDR">IDR</option>
             {FOREIGN_CURRENCIES.map((c) => (
@@ -131,26 +131,24 @@ export function InvoiceForm({
         </div>
         {currency !== "IDR" && (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="rateDate">{t("acctSales.field.rateDate")}</Label>
+            <Label htmlFor="rateDate">Exchange rate date</Label>
             <Input id="rateDate" name="rateDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
-            <p className="text-xs text-muted-foreground">{t("acctSales.placeholder.rateDateHint")}</p>
+            <p className="text-xs text-muted-foreground">Defaults to the issue date. Uses the most recent rate on or before this date.</p>
           </div>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="memo">{t("acctSales.field.memoOptional")}</Label>
-        <Input id="memo" name="memo" placeholder={t("acctSales.placeholder.invoiceMemo")} />
+        <Label htmlFor="memo">Memo (optional)</Label>
+        <Input id="memo" name="memo" placeholder="e.g. October retainer" />
       </div>
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>{t("acctSales.field.description")}</span>
-          <span>{t("acctSales.field.qty")}</span>
-          <span>
-            {t("acctSales.field.unitPrice")} {currency !== "IDR" && `(${currency})`}
-          </span>
-          <span>{t("acctSales.field.revenueAccount")}</span>
+          <span>Description</span>
+          <span>Qty</span>
+          <span>Unit price {currency !== "IDR" && `(${currency})`}</span>
+          <span>Revenue account</span>
           <span />
         </div>
         {rows.map((row) => (
@@ -158,7 +156,7 @@ export function InvoiceForm({
             <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2">
               <Input
                 name="lineDescription"
-                placeholder={t("acctSales.placeholder.invoiceLine")}
+                placeholder="e.g. Consulting services"
                 value={row.description}
                 onChange={(e) => updateRow(row.key, { description: e.target.value })}
               />
@@ -181,7 +179,7 @@ export function InvoiceForm({
                 onChange={(e) => updateRow(row.key, { revenueAccountId: e.target.value })}
               >
                 <option value="" disabled>
-                  {t("je.chooseAccount")}
+                  Choose account…
                 </option>
                 {revenueAccounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -196,7 +194,7 @@ export function InvoiceForm({
                 className="text-muted-foreground"
                 disabled={rows.length <= 1}
                 onClick={() => removeRow(row.key)}
-                aria-label={t("je.removeLine")}
+                aria-label="Remove line"
               >
                 ×
               </Button>
@@ -209,7 +207,7 @@ export function InvoiceForm({
                     checked={row.sellsInventory}
                     onChange={(e) => updateRow(row.key, { sellsInventory: e.target.checked, itemId: "", warehouseId: "" })}
                   />
-                  {t("acctSales.invoice.sellsInventory")}
+                  Sells inventory item
                 </label>
                 {row.sellsInventory && (
                   <>
@@ -219,7 +217,7 @@ export function InvoiceForm({
                       className="h-7 w-auto text-xs"
                     >
                       <option value="" disabled>
-                        {t("acctSales.placeholder.item")}
+                        Item…
                       </option>
                       {activeItems.map((i) => (
                         <option key={i.id} value={i.id}>
@@ -233,7 +231,7 @@ export function InvoiceForm({
                       className="h-7 w-auto text-xs"
                     >
                       <option value="" disabled>
-                        {t("acctSales.placeholder.warehouse")}
+                        Warehouse…
                       </option>
                       {activeWarehouses.map((w) => (
                         <option key={w.id} value={w.id}>
@@ -250,7 +248,7 @@ export function InvoiceForm({
           </div>
         ))}
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addRow}>
-          {t("je.addLine")}
+          + Add line
         </Button>
       </div>
 
@@ -262,11 +260,11 @@ export function InvoiceForm({
             checked={includePpn}
             onChange={(e) => setIncludePpn(e.target.checked)}
           />
-          {t("acctSales.ppn.include")}
+          Include PPN (VAT Output / PPN Keluaran)
         </label>
         {includePpn && (
           <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-            <Label htmlFor="ppnRatePercent">{t("acctSales.field.ppnRate")}</Label>
+            <Label htmlFor="ppnRatePercent">PPN rate (%)</Label>
             <Input id="ppnRatePercent" name="ppnRatePercent" placeholder="11" defaultValue="11" />
           </div>
         )}
@@ -277,10 +275,10 @@ export function InvoiceForm({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "…" : t("acctSales.invoice.submit")}
+        {pending ? "…" : "Issue invoice"}
       </Button>
     </form>
   );

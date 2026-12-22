@@ -23,13 +23,6 @@ export type CoaBudgetLineRow = {
   status: string;
 };
 
-const DISPLAY_STATUSES = ["Approved", "Pending", "Review", "Rejected"];
-
-/** Stored status values stay untouched; only the display label is translated. */
-function statusLabel(t: (key: string) => string, status: string) {
-  return DISPLAY_STATUSES.includes(status) ? t(`budgetOps.status.${status}`) : status;
-}
-
 export function CoaBudgetLinesTable({ lines }: { lines: CoaBudgetLineRow[] }) {
   const { t } = useLanguage();
 
@@ -95,18 +88,18 @@ function CoaBudgetLineRow({ line }: { line: CoaBudgetLineRow }) {
             </div>
             <Input name="budget" defaultValue={(line.budgetCents / 100).toString()} className="sm:w-32" required />
             <Select name="status" defaultValue={line.status} className="sm:w-32">
-              <option value="Pending">{t("budgetOps.status.Pending")}</option>
-              <option value="Review">{t("budgetOps.status.Review")}</option>
-              <option value="Approved">{t("budgetOps.status.Approved")}</option>
-              <option value="Rejected">{t("budgetOps.status.Rejected")}</option>
+              <option value="Pending">Pending</option>
+              <option value="Review">Review</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
             </Select>
-            <Input name="notes" defaultValue={line.notes ?? ""} placeholder={t("budgetOps.notes")} className="sm:w-40" />
+            <Input name="notes" defaultValue={line.notes ?? ""} placeholder="Notes" className="sm:w-40" />
             <div className="flex gap-2">
               <Button type="submit" size="sm" disabled={updatePending}>
-                {t("coa.save")}
+                Save
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>
-                {t("coa.cancel")}
+                Cancel
               </Button>
             </div>
           </form>
@@ -125,25 +118,23 @@ function CoaBudgetLineRow({ line }: { line: CoaBudgetLineRow }) {
       <td className="px-3 py-2">{formatCents(line.budgetCents)}</td>
       <td className="px-3 py-2">{formatCents(line.actualCents)}</td>
       <td className="px-3 py-2">
-        <Badge style={{ backgroundColor: statusStyle.bg, color: statusStyle.fg }}>
-          {statusLabel(t, line.status)}
-        </Badge>
+        <Badge style={{ backgroundColor: statusStyle.bg, color: statusStyle.fg }}>{line.status}</Badge>
       </td>
       <td className="px-3 py-2 text-right">
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            {t("budgetOps.edit")}
+            Edit
           </Button>
           <form
             action={(formData) => {
-              if (confirm(t("budgetOps.confirmRemoveLine", { name: displayName }))) {
+              if (confirm(`Remove the budget line for "${displayName}"? This cannot be undone.`)) {
                 removeFormAction(formData);
               }
             }}
           >
             <input type="hidden" name="lineId" value={line.id} />
             <Button type="submit" size="sm" variant="ghost" disabled={removePending} className="text-destructive">
-              {t("budgetOps.remove")}
+              Remove
             </Button>
           </form>
         </div>

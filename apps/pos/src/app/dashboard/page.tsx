@@ -1,9 +1,11 @@
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { db } from "@nalara/db";
+import { warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, canManagePosSetup, canViewKitchenDisplay, canViewOwnerDashboard } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { getDashboardData, type DashboardSource } from "@/lib/dashboard-data";
-import { getActiveOutlets } from "@/lib/outlets";
 import { PosChrome } from "../pos-chrome";
 import { RecoposSyncButton } from "./recopos-sync-button";
 
@@ -45,7 +47,11 @@ export default async function OwnerDashboardPage({
   if (!canViewOwnerDashboard(session.user.role)) redirect("/?tab=floor");
 
   const params = await searchParams;
-  const outlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
+  const outlets = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.name);
   if (outlets.length === 0) redirect("/");
   const requestedOutletId = Number(params.outlet);
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets[0];
@@ -80,6 +86,11 @@ export default async function OwnerDashboardPage({
     sourceLabel,
     financialsAvailable,
   } = await getDashboardData(companyId, outlet.id, days, source);
+
+  // Recopos sync is a migration-only bridge, restricted to ONE account. Every
+  // other owner/company never sees the button (the API also rejects them).
+  const recoposSyncEmail = (process.env.RECOPOS_SYNC_EMAIL ?? "Apiykemang@gmail.com").trim().toLowerCase();
+  const canUseRecoposSync = (session.user.email ?? "").trim().toLowerCase() === recoposSyncEmail;
 
   const rangeLabel = days === 1 ? "Hari ini" : days === 7 ? "7 hari terakhir" : "30 hari terakhir";
 
@@ -131,7 +142,7 @@ export default async function OwnerDashboardPage({
             <Link href={`/?tab=terminal&outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Buka kasir</Link>
             <Link href={`/manager?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Manajer</Link>
             <Link href={`/reports?outlet=${outlet.id}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold hover:bg-accent">Laporan</Link>
-            <RecoposSyncButton />
+            {canUseRecoposSync && <RecoposSyncButton />}
             <a href={`/dashboard/export?outlet=${outlet.id}&days=${days}&src=${source}`} className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-brand hover:bg-accent">Unduh CSV</a>
           </div>
         </div>

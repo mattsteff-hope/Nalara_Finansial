@@ -82,7 +82,7 @@ export function AnnualBudgetWorkspace({
                 <StatTile
                   label={t("coa.remaining")}
                   value={formatCents(remainingCents)}
-                  tone={remainingCents < 0 ? "var(--destructive)" : undefined}
+                  tone={remainingCents < 0 ? "#d03b3b" : undefined}
                 />
               </div>
 
@@ -130,7 +130,7 @@ export function AnnualBudgetWorkspace({
         },
         {
           key: "audit",
-          label: t("accounting.nav.auditTrail"),
+          label: "Audit Trail",
           content: <AuditTrailTable rows={auditRows} />,
         },
       ]}

@@ -17,8 +17,6 @@ import {
 import { requirePlatformAdmin } from "@nalara/auth";
 import { formatCents } from "@nalara/accounting-core";
 import { Card, CardDescription, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
-import { DashboardPageHeader } from "@/components/dashboard-page-header";
-import { getServerI18n } from "@/lib/lang-server";
 import { AccessRequestForm } from "./access-request-form";
 
 /**
@@ -32,7 +30,6 @@ import { AccessRequestForm } from "./access-request-form";
  */
 export default async function PlatformAdminPage() {
   await requirePlatformAdmin();
-  const { t, lang } = await getServerI18n();
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -42,9 +39,7 @@ export default async function PlatformAdminPage() {
     return (
       <main className="flex flex-1 flex-col gap-6">
         <Header />
-        <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">
-          {t("projectAdmin.platformAdmin.noCompanies")}
-        </p>
+        <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">No client companies yet.</p>
       </main>
     );
   }
@@ -170,25 +165,25 @@ export default async function PlatformAdminPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Card>
           <CardHeader>
-            <CardDescription>{t("projectAdmin.platformAdmin.companies")}</CardDescription>
+            <CardDescription>Companies</CardDescription>
             <CardTitle className="text-2xl">{rows.length}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>{t("projectAdmin.platformAdmin.totalOverdueAR")}</CardDescription>
+            <CardDescription>Total overdue AR</CardDescription>
             <CardTitle className="text-2xl">{formatCents(totals.overdueARCents)}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>{t("projectAdmin.platformAdmin.totalOverdueAP")}</CardDescription>
+            <CardDescription>Total overdue AP</CardDescription>
             <CardTitle className="text-2xl">{formatCents(totals.overdueAPCents)}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>{t("projectAdmin.platformAdmin.openApprovals")}</CardDescription>
+            <CardDescription>Open approvals</CardDescription>
             <CardTitle className="text-2xl">{totals.openApprovalsCount}</CardTitle>
           </CardHeader>
         </Card>
@@ -198,12 +193,12 @@ export default async function PlatformAdminPage() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-xs text-muted-foreground">
-              <th className="px-3 py-2">{t("projectAdmin.platformAdmin.company")}</th>
-              <th className="px-3 py-2 text-right">{t("projectAdmin.platformAdmin.overdueAR")}</th>
-              <th className="px-3 py-2 text-right">{t("projectAdmin.platformAdmin.overdueAP")}</th>
-              <th className="px-3 py-2 text-right">{t("projectAdmin.platformAdmin.unreconciledLines")}</th>
-              <th className="px-3 py-2 text-right">{t("projectAdmin.platformAdmin.openApprovals")}</th>
-              <th className="px-3 py-2">{t("projectAdmin.platformAdmin.lastActivity")}</th>
+              <th className="px-3 py-2">Company</th>
+              <th className="px-3 py-2 text-right">Overdue AR</th>
+              <th className="px-3 py-2 text-right">Overdue AP</th>
+              <th className="px-3 py-2 text-right">Unreconciled lines</th>
+              <th className="px-3 py-2 text-right">Open approvals</th>
+              <th className="px-3 py-2">Last activity</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -230,16 +225,12 @@ export default async function PlatformAdminPage() {
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {r.unreconciledCount > 0 ? <span className="text-status-warning-fg">{r.unreconciledCount}</span> : <span className="text-muted-foreground">—</span>}
+                  {r.unreconciledCount > 0 ? <span className="text-amber-600">{r.unreconciledCount}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  {r.openApprovalsCount > 0 ? <span className="text-status-warning-fg">{r.openApprovalsCount}</span> : <span className="text-muted-foreground">—</span>}
+                  {r.openApprovalsCount > 0 ? <span className="text-amber-600">{r.openApprovalsCount}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
-                <td className="px-3 py-2 text-xs text-muted-foreground">
-                  {r.lastActivityAt
-                    ? new Date(r.lastActivityAt).toLocaleString(lang === "id" ? "id-ID" : "en-US")
-                    : t("projectAdmin.platformAdmin.noActivity")}
-                </td>
+                <td className="px-3 py-2 text-xs text-muted-foreground">{r.lastActivityAt ? new Date(r.lastActivityAt).toLocaleString("id-ID") : "No activity yet"}</td>
                 <td className="px-3 py-2">
                   <AccessRequestForm companyId={r.id} companyName={r.name} />
                 </td>
@@ -254,6 +245,12 @@ export default async function PlatformAdminPage() {
 
 function Header() {
   return (
-    <DashboardPageHeader titleKey="page.platformAdmin.title" descriptionKey="page.platformAdmin.description" />
+    <div className="flex flex-col gap-1">
+      <h1 className="font-heading text-2xl font-semibold">Practice Overview</h1>
+      <p className="text-sm text-muted-foreground">
+        Every client company&apos;s health at a glance — aggregate totals only. Opening a company&apos;s line-item detail requires a brief reason and
+        is logged to that company&apos;s own Audit Trail (Nalara Platform Admin role — scoped per support case).
+      </p>
+    </div>
   );
 }

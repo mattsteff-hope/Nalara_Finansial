@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@nalara/db";
-import { posOrders, posShifts } from "@nalara/db/schema";
+import { posOrders, posShifts, warehouses } from "@nalara/db/schema";
 import { requireSession, canOperatePos, isManagerRole } from "@nalara/auth";
-import { getActiveOutlets } from "@/lib/outlets";
 import { ShiftWorkspace, type ShiftRow } from "./shift-workspace";
 
 export const dynamic = "force-dynamic";
@@ -21,40 +20,24 @@ export default async function ShiftPage({
 
   const params = await searchParams;
   const requestedOutletId = Number(params.outlet);
-  const outlets = (await getActiveOutlets(companyId))
-    .map((outlet) => ({ id: outlet.id, name: outlet.name }))
-    .sort((a, b) => a.id - b.id);
+  const outlets = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.id);
   if (outlets.length === 0) redirect("/");
   const outlet = outlets.find((row) => row.id === requestedOutletId) ?? outlets.find((row) => row.id === session.user.warehouseId) ?? outlets[0];
 
-  const [openShiftRows, historyRows] = await Promise.all([
-    db
-      .select()
-      .from(posShifts)
-      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
-      .limit(1),
-    db
-      .select()
-      .from(posShifts)
-      .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Closed")))
-      .orderBy(desc(posShifts.closedAt))
-      .limit(8),
-  ]);
-  const [openShiftRow] = openShiftRows;
+  const [openShiftRow] = await db
+    .select()
+    .from(posShifts)
+    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Open")))
+    .limit(1);
 
-  let summary = { orders: 0, totalCents: 0, cashCents: 0, cardCents: 0, qrisCents: 0, otherCents: 0 };
+  const summary = { orders: 0, totalCents: 0, cashCents: 0, cardCents: 0, qrisCents: 0, otherCents: 0 };
   if (openShiftRow) {
-    // Aggregate the shift's orders in SQL instead of streaming every order row
-    // into the Worker just to add them up.
-    const [summaryRow] = await db
-      .select({
-        orders: sql<number>`count(*)`,
-        totalCents: sql<number>`coalesce(sum(${posOrders.totalCents}), 0)`,
-        cashCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'Cash'), 0)`,
-        cardCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'Card'), 0)`,
-        qrisCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} = 'QRIS'), 0)`,
-        otherCents: sql<number>`coalesce(sum(${posOrders.totalCents}) filter (where ${posOrders.paymentMethod} is null or ${posOrders.paymentMethod} not in ('Cash','Card','QRIS')), 0)`,
-      })
+    const rows = await db
+      .select({ totalCents: posOrders.totalCents, paymentMethod: posOrders.paymentMethod })
       .from(posOrders)
       .where(
         and(
@@ -64,15 +47,22 @@ export default async function ShiftPage({
           gte(posOrders.closedAt, openShiftRow.openedAt),
         ),
       );
-    summary = {
-      orders: Number(summaryRow?.orders ?? 0),
-      totalCents: Number(summaryRow?.totalCents ?? 0),
-      cashCents: Number(summaryRow?.cashCents ?? 0),
-      cardCents: Number(summaryRow?.cardCents ?? 0),
-      qrisCents: Number(summaryRow?.qrisCents ?? 0),
-      otherCents: Number(summaryRow?.otherCents ?? 0),
-    };
+    for (const row of rows) {
+      summary.orders += 1;
+      summary.totalCents += row.totalCents;
+      if (row.paymentMethod === "Cash") summary.cashCents += row.totalCents;
+      else if (row.paymentMethod === "Card") summary.cardCents += row.totalCents;
+      else if (row.paymentMethod === "QRIS") summary.qrisCents += row.totalCents;
+      else summary.otherCents += row.totalCents;
+    }
   }
+
+  const historyRows = await db
+    .select()
+    .from(posShifts)
+    .where(and(eq(posShifts.companyId, companyId), eq(posShifts.warehouseId, outlet.id), eq(posShifts.status, "Closed")))
+    .orderBy(desc(posShifts.closedAt))
+    .limit(8);
 
   const toRow = (row: typeof openShiftRow): ShiftRow => ({
     id: row.id,

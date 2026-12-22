@@ -11,7 +11,6 @@ import { logAudit } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { applyStockMovement } from "@nalara/accounting-core/inventory";
-import { getServerI18n } from "@/lib/lang-server";
 
 // applyStockMovement itself now lives in @nalara/accounting-core/inventory
 // (Phase 25, the ERP/POS app split) — a POS sale that issues tracked stock
@@ -36,13 +35,6 @@ function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
 }
 
-function authErrorMessage(error: unknown, t: (key: string) => string): string {
-  const message = error instanceof Error ? error.message : "";
-  if (message.includes("read-only in Accounting")) return t("acctOps.error.readOnly");
-  if (message.includes("linked to a company")) return t("settingsAuth.error.notLinked");
-  return t("acctOps.error.notAuthorized");
-}
-
 async function requireCompanyId() {
   const session = await requireAccountingWrite();
   const companyId = session.user.companyId;
@@ -59,16 +51,15 @@ function revalidateAccounting() {
 // ---------- Warehouses ----------
 
 export async function createWarehouseAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) return { error: t("acctOps.inventory.error.warehouseNameRequired") };
+  if (!name) return { error: "Warehouse name is required." };
 
   await db.transaction(async (tx) => {
     await tx.insert(warehouses).values({ companyId, name });
@@ -76,7 +67,7 @@ export async function createWarehouseAction(_prevState: InventoryFormState, form
   });
 
   revalidateAccounting();
-  return { success: t("acctOps.inventory.success.warehouseAdded") };
+  return { success: "Warehouse added." };
 }
 
 /**
@@ -86,21 +77,20 @@ export async function createWarehouseAction(_prevState: InventoryFormState, form
  * it starts using Table/Floor and the Kiosk.
  */
 export async function updateWarehouseDetailsAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const warehouseId = Number(formData.get("warehouseId"));
-  if (!Number.isInteger(warehouseId)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(warehouseId)) return { error: "Invalid request." };
   const address = String(formData.get("address") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
 
   const [warehouse] = await db.select().from(warehouses).where(and(eq(warehouses.id, warehouseId), eq(warehouses.companyId, companyId))).limit(1);
-  if (!warehouse) return { error: t("acctOps.inventory.error.outletNotFound") };
+  if (!warehouse) return { error: "Outlet not found." };
 
   await db.transaction(async (tx) => {
     await tx.update(warehouses).set({ address, phone }).where(eq(warehouses.id, warehouseId));
@@ -108,7 +98,7 @@ export async function updateWarehouseDetailsAction(_prevState: InventoryFormStat
   });
 
   revalidateAccounting();
-  return { success: t("acctOps.inventory.success.outletSaved") };
+  return { success: "Outlet details saved." };
 }
 
 /**
@@ -119,19 +109,18 @@ export async function updateWarehouseDetailsAction(_prevState: InventoryFormStat
  * in daily use.
  */
 export async function regenerateKioskLinkAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const warehouseId = Number(formData.get("warehouseId"));
-  if (!Number.isInteger(warehouseId)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(warehouseId)) return { error: "Invalid request." };
 
   const [warehouse] = await db.select().from(warehouses).where(and(eq(warehouses.id, warehouseId), eq(warehouses.companyId, companyId))).limit(1);
-  if (!warehouse) return { error: t("acctOps.inventory.error.outletNotFound") };
+  if (!warehouse) return { error: "Outlet not found." };
 
   const kioskToken = crypto.randomBytes(18).toString("base64url");
 
@@ -141,18 +130,17 @@ export async function regenerateKioskLinkAction(_prevState: InventoryFormState, 
   });
 
   revalidateAccounting();
-  return { success: t("acctOps.inventory.success.kioskRegenerated") };
+  return { success: "New kiosk link generated, any link or QR code printed for the old one will stop working." };
 }
 
 // ---------- Items ----------
 
 export async function createItemAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const sku = String(formData.get("sku") ?? "").trim();
@@ -160,10 +148,10 @@ export async function createItemAction(_prevState: InventoryFormState, formData:
   const unit = String(formData.get("unit") ?? "pcs").trim() || "pcs";
   const inventoryAccountId = Number(formData.get("inventoryAccountId"));
   const cogsAccountId = Number(formData.get("cogsAccountId"));
-  if (!sku) return { error: t("acctOps.inventory.error.skuRequired") };
-  if (!name) return { error: t("acctOps.inventory.error.itemNameRequired") };
-  if (!Number.isInteger(inventoryAccountId)) return { error: t("acctOps.inventory.error.chooseInventoryAccount") };
-  if (!Number.isInteger(cogsAccountId)) return { error: t("acctOps.inventory.error.chooseCogsAccount") };
+  if (!sku) return { error: "SKU is required." };
+  if (!name) return { error: "Item name is required." };
+  if (!Number.isInteger(inventoryAccountId)) return { error: "Choose an Inventory (Asset) account." };
+  if (!Number.isInteger(cogsAccountId)) return { error: "Choose a Cost of Goods Sold account." };
 
   try {
     await db.transaction(async (tx) => {
@@ -171,28 +159,27 @@ export async function createItemAction(_prevState: InventoryFormState, formData:
       await logAudit(tx, { companyId, userName: actorName(session), action: "Inventory item added", detail: `${sku} — ${name}` });
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    return { error: message.includes("uq_inventory_items_company_sku") ? t("acctOps.inventory.error.duplicateSku") : t("acctOps.inventory.error.addItem") };
+    const message = error instanceof Error ? error.message : "Could not add this item.";
+    return { error: message.includes("uq_inventory_items_company_sku") ? "That SKU is already in use." : message };
   }
 
   revalidateAccounting();
-  return { success: t("acctOps.inventory.success.itemAdded") };
+  return { success: "Item added." };
 }
 
 export async function toggleItemActiveAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const itemId = Number(formData.get("itemId"));
-  if (!Number.isInteger(itemId)) return { error: t("settingsAuth.error.invalidRequest") };
+  if (!Number.isInteger(itemId)) return { error: "Invalid request." };
 
   const [item] = await db.select().from(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.companyId, companyId))).limit(1);
-  if (!item) return { error: t("acctOps.error.itemNotFound") };
+  if (!item) return { error: "Item not found." };
   const nextActive = !item.isActive;
 
   await db.transaction(async (tx) => {
@@ -215,12 +202,11 @@ export async function toggleItemActiveAction(_prevState: InventoryFormState, for
 // entry the same way every other module here does.
 
 export async function adjustStockAction(_prevState: InventoryFormState, formData: FormData): Promise<InventoryFormState> {
-  const { t } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: authErrorMessage(error, t) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const itemId = Number(formData.get("itemId"));
@@ -229,30 +215,28 @@ export async function adjustStockAction(_prevState: InventoryFormState, formData
   const offsetAccountId = Number(formData.get("offsetAccountId"));
   const adjustmentDate = String(formData.get("adjustmentDate") ?? "");
   const memo = String(formData.get("memo") ?? "").trim();
-  if (!Number.isInteger(itemId)) return { error: t("acctOps.error.chooseItem") };
-  if (!Number.isInteger(warehouseId)) return { error: t("acctOps.error.chooseWarehouse") };
-  if (direction !== "increase" && direction !== "decrease") return { error: t("acctOps.inventory.error.chooseDirection") };
-  if (!Number.isInteger(offsetAccountId)) return { error: t("acctOps.error.chooseOffsetAccount") };
-  if (!adjustmentDate) return { error: t("acctOps.error.dateRequired") };
+  if (!Number.isInteger(itemId)) return { error: "Choose an item." };
+  if (!Number.isInteger(warehouseId)) return { error: "Choose a warehouse." };
+  if (direction !== "increase" && direction !== "decrease") return { error: "Choose increase or decrease." };
+  if (!Number.isInteger(offsetAccountId)) return { error: "Choose an offset account." };
+  if (!adjustmentDate) return { error: "Date is required." };
 
   const quantity = Number(formData.get("quantity"));
-  if (!Number.isInteger(quantity) || quantity <= 0) return { error: t("acctOps.inventory.error.invalidQuantity") };
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: "Enter a valid positive quantity." };
 
   const [item] = await db.select().from(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.companyId, companyId))).limit(1);
-  if (!item) return { error: t("acctOps.error.itemNotFound") };
+  if (!item) return { error: "Item not found." };
   const [warehouse] = await db.select().from(warehouses).where(and(eq(warehouses.id, warehouseId), eq(warehouses.companyId, companyId))).limit(1);
-  if (!warehouse) return { error: t("acctOps.error.warehouseNotFound") };
+  if (!warehouse) return { error: "Warehouse not found." };
   const [offsetAccount] = await db.select().from(chartOfAccounts).where(and(eq(chartOfAccounts.id, offsetAccountId), eq(chartOfAccounts.companyId, companyId))).limit(1);
-  if (!offsetAccount) return { error: t("acctOps.error.offsetAccountNotFound") };
+  if (!offsetAccount) return { error: "Offset account not found." };
 
   let unitCostCents: number | null = null;
   if (direction === "increase") {
     unitCostCents = parseAmountToCents(String(formData.get("unitCost") ?? ""));
-    if (unitCostCents === null || unitCostCents < 0) return { error: t("acctOps.inventory.error.invalidUnitCost") };
+    if (unitCostCents === null || unitCostCents < 0) return { error: "Enter a valid unit cost for the stock being added." };
   }
 
-  let insufficientStock: { available: number; requested: number } | null = null;
-  let noRecordedCost = false;
   try {
     await db.transaction(async (tx) => {
       // Post the entry first with a placeholder so we have a journalEntryId
@@ -299,12 +283,10 @@ export async function adjustStockAction(_prevState: InventoryFormState, formData
           .limit(1);
         const available = stock?.quantityOnHand ?? 0;
         if (quantity > available) {
-          insufficientStock = { available, requested: quantity };
           throw new Error(`Not enough stock on hand (${available} available, ${quantity} requested).`);
         }
         const amountCents = quantity * (stock?.averageCostCents ?? 0);
         if (amountCents <= 0) {
-          noRecordedCost = true;
           throw new Error("This item has no recorded cost yet — receive stock before decreasing it.");
         }
         entryId = await postJournalEntry(tx, {
@@ -339,12 +321,10 @@ export async function adjustStockAction(_prevState: InventoryFormState, formData
         detail: `${item.sku} at ${warehouse.name}: ${direction === "increase" ? "+" : "-"}${quantity} ${item.unit} at ${formatCents(movementResult.unitCostCents)}/unit.`,
       });
     });
-  } catch {
-    if (insufficientStock) return { error: t("acctOps.inventory.error.insufficientStock", insufficientStock) };
-    if (noRecordedCost) return { error: t("acctOps.inventory.error.noCost") };
-    return { error: t("acctOps.inventory.error.adjust") };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not post this stock adjustment." };
   }
 
   revalidateAccounting();
-  return { success: t("acctOps.inventory.success.adjusted") };
+  return { success: "Stock adjustment posted." };
 }

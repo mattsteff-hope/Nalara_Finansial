@@ -1,159 +1,116 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* Tokens and utilities used by the shared UI primitives live outside this
-   app's source root, so Tailwind needs an explicit source entry for them. */
-@source "../../../../packages/ui/src";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Nalara Finansial design tokens — Brand Book Vol. 02, "The Ledger
- * Edition" (2026), §08 "Color: Light" / "Color: Dark" ("Option 24").
+ * Nalara Finansial design tokens.
+ * Colors sourced from Brand Bible v2.0 (sealed 2026-08-13, see the
+ * project's brand_bible memory): Indigo #1C2B4A, Gold #C89B3C,
+ * Cream #F6F1E7, Terracotta #B1543A, Ink #0F0F13.
  *
- * The brand book splits the identity into two layers (§12 Governance):
- *   - Layer 01 "System" — where the product UI lives. Option 24: Fern
- *     Mist, Spruce Jade, Sora, IBM Plex Sans, tabular figures, quiet
- *     motion. Everything in THIS file is that layer.
- *   - Layer 02 "Signal" — where the story is told (covers, campaigns,
- *     nalarafinansial.com's marketing page). Instrument Serif, Paper,
- *     Signal Red, Cobalt, glass. The book is explicit: "Never import
- *     them into the ERP" — so Signal Red/Cobalt/Instrument Serif
- *     deliberately do NOT appear as tokens here; they're scoped to
- *     marketing-home.tsx's own literal hex, same pattern the old
- *     palette used for that page (see that file's header comment).
+ * Two theme modes are defined:
+ *   - `:root`      the brand's default Cream-first surface.
+ *   - `.data-dense` the documented "Data-Dense Mode" exception for
+ *      ledgers/reconciliation/multi-column ERP screens: white working
+ *      surface, gold/terracotta restricted to status-indicator use only
+ *      (never backgrounds/large fills), indigo stays the header/primary
+ *      action color. Apply the `data-dense` class to the screen root for
+ *      budgeting/ledger tables, NOT globally.
  *
- * The palette is fixed. Companies keep their own name and logo, but the
- * product chrome never adopts a company accent colour: §12 Governance
- * says product surfaces stay inside Option 24. The `--brand*` aliases
- * below exist only so older components keep resolving to the same
- * Spruce Jade tokens; they are never overridden per company.
+ * `.dark` below is an INTERIM palette only, the Brand Bible has no
+ * ratified dark-mode surface palette yet (flagged open in v2.0 Section
+ * 14). Revisit before any wide dark-mode rollout.
  */
 
 :root {
   --radius: 0.5rem;
-  /* Native pickers (select menus, date fields, scrollbars) follow the page
-     theme instead of staying light while the app is dark. */
-  color-scheme: light;
 
-  --background: #f3f7f4; /* Fern Mist — 60%: sidebar, top bar, dashboard framing, card backgrounds */
-  --foreground: #101c18; /* Forest Ink — 15.4:1 on Fern Mist */
+  --background: #f6f1e7; /* Nalara Cream */
+  --foreground: #0f0f13; /* Nalara Ink */
 
-  --card: #ffffff; /* Pure Ledger White — 25%: active ledger rows, reconciliation grids, reports */
-  --card-foreground: #101c18;
+  --card: #ffffff;
+  --card-foreground: #0f0f13;
 
   --popover: #ffffff;
-  --popover-foreground: #101c18;
+  --popover-foreground: #0f0f13;
 
-  --primary: #165b49; /* Spruce Jade — 10%: primary buttons, mark ring, focus rings, headers */
-  --primary-foreground: #f3f7f4;
-  --primary-hover: #0f4335; /* Deep Spruce — pressed primary actions and links */
+  --primary: #1c2b4a; /* Nalara Indigo */
+  --primary-foreground: #f6f1e7;
 
-  --secondary: #c88a2e; /* Warm Amber Gold — 5%: needle, pending approvals, subtle highlights */
-  --secondary-foreground: #101c18;
+  --secondary: #c89b3c; /* Nalara Gold */
+  --secondary-foreground: #1c2b4a;
 
-  --muted: #e7efea; /* Soft Dew */
-  --muted-foreground: #4a5d56; /* Muted Pine — column labels, captions, timestamps, helper text */
+  --muted: #ece5d6;
+  --muted-foreground: #4b4b55;
 
-  --accent: #e7efea; /* Soft Dew — quiet hover/selected surface (amber is reserved for highlights) */
-  --accent-foreground: #101c18;
+  --accent: #c89b3c;
+  --accent-foreground: #1c2b4a;
 
-  --destructive: #9e2a2b; /* Critical/Error/Overdue semantic token, not Signal Red (System layer never uses Signal Red) */
-  --destructive-foreground: #fdf2f2;
+  --destructive: #b1543a; /* Nalara Terracotta, status/critical use only */
+  --destructive-foreground: #f6f1e7;
 
-  --border: #d4e0d9; /* Sage Hairline — 1px ledger borders, card dividers, input outlines */
-  --input: #d4e0d9;
-  --ring: #165b49;
+  --border: #ddd3bd;
+  --input: #ddd3bd;
+  --ring: #1c2b4a;
 
-  /* Semantic status tokens (§08 "Light and dark pairings" — "Meaning
-     stays constant" between modes). Used for badges/pills, not large
-     fills. */
-  --status-positive-bg: #e6f4ee;
-  --status-positive-fg: #15694b;
-  --status-warning-bg: #fef5e7;
-  --status-warning-fg: #9a5b13;
-  --status-critical-bg: #fdf2f2;
-  --status-critical-fg: #9e2a2b;
-  --status-neutral-bg: #e7efea;
-  --status-neutral-fg: #4a5d56;
-
-  /* Chart marks are drawn only from Option 24; dark mode swaps to the
-     luminous equivalents so a chart stays legible on a dark surface. */
-  --chart-1: #165b49;
-  --chart-2: #c88a2e;
-  --chart-3: #4a5d56;
-  --mark-pivot: #0f4335;
-
-  /* Compatibility aliases for existing `brand-*` classes. These are
-     deliberately static: Option 24 does not allow a per-company accent. */
-  --brand: var(--primary);
-  --brand-hover: var(--primary-hover);
-  --brand-light: var(--muted);
-  --brand-foreground: var(--primary-foreground);
+  /*
+   * Per-company brand accent (Phase 6, "UI/UX like the prototype"). Every
+   * client's dashboard topbar/stat-cards/pills/progress-fills key off
+   * these three tokens instead of --primary directly. Defaults to Nalara
+   * Indigo; the dashboard layout overrides --brand/--brand-hover/
+   * --brand-light/--brand-foreground with inline styles computed from
+   * companies.accentColor (see src/lib/color-utils.ts), so any descendant
+   * page picks up that company's color automatically, no extra plumbing.
+   */
+  --brand: #1c2b4a;
+  --brand-hover: #16223b;
+  --brand-light: #e4e8f0;
+  --brand-foreground: #f6f1e7;
 }
 
 .data-dense {
   --background: #ffffff;
-  --foreground: #101c18;
+  --foreground: #0f0f13;
   --card: #ffffff;
-  --card-foreground: #101c18;
+  --card-foreground: #0f0f13;
   --border: #e5e5e5;
-  --muted: #f3f7f4;
-  --muted-foreground: #4a5d56;
-  /* Amber/status colors stay reserved for badges/pills in this mode,
+  --muted: #f5f5f5;
+  --muted-foreground: #4b4b55;
+  /* Gold/terracotta stay reserved for status badges/pills in this mode,
      never applied as a background or large fill, see file header. */
 }
 
 .dark {
-  color-scheme: dark;
-  /* Brand Book Vol. 02 §08 "Color: Dark" — "Low glare. High clarity."
-     Unlike the old Brand Bible, this IS a ratified dark-mode palette,
-     not an interim placeholder. */
-  --background: #0b1411; /* Abyssal Pine — canvas */
-  --foreground: #edf3f0; /* Mist White — 14.8:1, no pure black/white */
+  /* Interim only, see file header. Reversed logo treatment (cream
+     ring+needle / gold dot on indigo) is the only dark-mode signal the
+     Brand Bible actually ratifies so far. */
+  --background: #1c2b4a;
+  --foreground: #f6f1e7;
+  --card: #223257;
+  --card-foreground: #f6f1e7;
+  --popover: #223257;
+  --popover-foreground: #f6f1e7;
+  --primary: #f6f1e7;
+  --primary-foreground: #1c2b4a;
+  --secondary: #c89b3c;
+  --secondary-foreground: #1c2b4a;
+  --muted: #2a3b63;
+  --muted-foreground: #c8cbd8;
+  --accent: #c89b3c;
+  --accent-foreground: #1c2b4a;
+  --destructive: #b1543a;
+  --destructive-foreground: #f6f1e7;
+  --border: #33456f;
+  --input: #33456f;
+  --ring: #c89b3c;
 
-  --card: #121f1b; /* Deep Forest Slate — surface */
-  --card-foreground: #edf3f0;
-
-  --popover: #192b25; /* Canopy Charcoal — elevated */
-  --popover-foreground: #edf3f0;
-
-  --primary: #2aa382; /* Luminous Jade — action */
-  --primary-foreground: #0b1411;
-  --primary-hover: #38bd98; /* Bright Mint Jade — hover */
-
-  --secondary: #e0a343; /* Sunlit Ochre — accent */
-  --secondary-foreground: #0b1411;
-
-  --muted: #192b25;
-  --muted-foreground: #8fa39b; /* Silver Sage */
-
-  --accent: #192b25; /* Canopy Charcoal — quiet hover/selected surface */
-  --accent-foreground: #0b1411;
-
-  --destructive: #f87171;
-  --destructive-foreground: #2d1416;
-
-  --border: #22362f; /* Shadow Moss */
-  --input: #22362f;
-  --ring: #2aa382;
-
-  --status-positive-bg: #112a20;
-  --status-positive-fg: #4ade80;
-  --status-warning-bg: #2b2111;
-  --status-warning-fg: #fbbf24;
-  --status-critical-bg: #2d1416;
-  --status-critical-fg: #f87171;
-  --status-neutral-bg: #192b25;
-  --status-neutral-fg: #8fa39b;
-  --chart-1: #2aa382;
-  --chart-2: #e0a343;
-  --chart-3: #8fa39b;
-  --mark-pivot: #edf3f0;
-
-  --brand: var(--primary);
-  --brand-hover: var(--primary-hover);
-  --brand-light: var(--muted);
-  --brand-foreground: var(--primary-foreground);
+  /* Dark-mode fallback brand tokens, see the :root brand block above.
+     Overridden per-company the same way in either mode. */
+  --brand: #c89b3c;
+  --brand-hover: #e0b458;
+  --brand-light: #3a3120;
+  --brand-foreground: #1c2b4a;
 }
 
 @theme inline {
@@ -165,7 +122,6 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -177,19 +133,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-
-  --color-status-positive-bg: var(--status-positive-bg);
-  --color-status-positive-fg: var(--status-positive-fg);
-  --color-status-warning-bg: var(--status-warning-bg);
-  --color-status-warning-fg: var(--status-warning-fg);
-  --color-status-critical-bg: var(--status-critical-bg);
-  --color-status-critical-fg: var(--status-critical-fg);
-  --color-status-neutral-bg: var(--status-neutral-bg);
-  --color-status-neutral-fg: var(--status-neutral-fg);
-
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
 
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
@@ -203,121 +146,30 @@
 
   --font-sans: var(--font-plex-sans);
   --font-heading: var(--font-sora);
-  /* Editorial display only (§09 Typography: "Literature, not interface
-     ... Never in product UI"). Not used anywhere under /dashboard or
-     /login — only by the marketing page's own display headlines. */
-  --font-serif-display: var(--font-instrument-serif);
-}
-
-/* Tailwind v4's default border colour is currentColor; Nalara's ledger
-   dividers and card outlines should default to Sage Hairline instead. */
-@layer base {
-  *,
-  ::before,
-  ::after {
-    border-color: var(--border);
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
-  font-variant-numeric: tabular-nums;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
-/* Native <select> menus are drawn by the operating system, not by Tailwind.
-   In dark mode a transparent select inherited the light text while Windows
-   drew the option list white, making every account/direction/status option
-   nearly invisible. Theme the native control and give options/optgroups the
-   popover pair explicitly so both light and dark lists stay readable. */
-select option,
-select optgroup {
-  background-color: var(--popover);
-  color: var(--popover-foreground);
-}
-
-select option:disabled {
-  color: var(--muted-foreground);
-  opacity: 1;
-}
-
-::selection {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 /*
- * The workspace sheet is the Pure Ledger White surface inside the shell
- * (§10 Desktop UI). Data tables sit directly on that sheet; the book
- * calls for Jade Tint column headers and quiet, scannable rows, so the
- * shared defaults live here instead of being retyped in every table.
- */
-.workspace-sheet table {
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-sheet table thead tr {
-  background-color: var(--muted);
-}
-
-.workspace-sheet table thead th {
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.workspace-sheet table tbody tr {
-  transition: background-color 120ms ease-out;
-}
-
-.workspace-sheet table tbody tr:hover {
-  background-color: color-mix(in srgb, var(--muted) 45%, transparent);
-}
-
-/* Auth surfaces sit on Fern Mist, so their fields keep the Pure Ledger
-   White fill even though the shared Input primitive defaults to
-   transparent (the POS app still owns that default). */
-.auth-surface :where(input, select, textarea) {
-  border-radius: var(--radius);
-  background-color: var(--card);
-  box-shadow: none;
-}
-
-/*
- * Fade every element's
+ * Phase 25 ("make the day/night transition better"): fade every element's
  * theme-driven colors instead of letting them snap the instant `.dark`
  * toggles on <html>. Scoped to a low-specificity universal rule so any
  * component that already declares its own transition (buttons, cards,
  * inputs, etc. all set their own hover/press durations) keeps that tuned
  * value — the cascade favors the more specific class selector — and this
  * rule only fills in the elements that had no transition of their own.
+ * `prefers-reduced-motion` opts all of it out.
  */
 @media (prefers-reduced-motion: no-preference) {
   * {
     transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 0.12s;
+    transition-duration: 0.25s;
     transition-timing-function: ease;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
 
@@ -326,13 +178,14 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /*
- * Marketing homepage utility classes (Signal layer — Brand Book Vol. 02
- * §12 Governance: Instrument Serif, Paper, Signal Red, Cobalt, glass.
- * "Never import them into the ERP"). Deliberately literal hex, matching
- * marketing-home.tsx's own inline colors, rather than the System-layer
+ * Marketing homepage utility classes (Phase 8, "same site, different
+ * path" — ported from the corporate site's NalaraFinansial_ERP repo
+ * along with src/components/marketing-home.tsx). Deliberately literal
+ * hex, matching that component's own inline colors, rather than the
  * --primary/--secondary/--brand tokens above: the marketing page is a
  * fixed brand surface that should look identical regardless of the
- * dashboard's .dark mode or any per-company --brand override.
+ * dashboard's .dark mode or any per-company --brand override, see the
+ * comment header of marketing-home.tsx.
  */
 html {
   scroll-behavior: smooth;
@@ -351,8 +204,8 @@ html {
   left: 0;
   width: 0;
   height: 2px;
-  background: #de3126;
-  transition: width 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+  background: #c89b3c;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .nav-link:hover::after {
   width: 100%;
@@ -360,22 +213,27 @@ html {
 
 .solution-card {
   transition:
-    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .solution-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 40px -8px rgba(10, 88, 165, 0.14);
+  box-shadow: 0 12px 40px -8px rgba(28, 43, 74, 0.12);
 }
 
 .pillar-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
   transition:
-    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.24s ease;
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.3s ease,
+    border-color 0.3s ease;
 }
 .pillar-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 16px 40px -12px rgba(16, 28, 24, 0.25);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.15);
 }
 
 .stat-item {
@@ -388,57 +246,26 @@ html {
   top: 10%;
   height: 80%;
   width: 1px;
-  background: linear-gradient(to bottom, transparent, #101c18, transparent);
+  background: linear-gradient(to bottom, transparent, #1c2b4a, transparent);
   opacity: 0.15;
 }
 
-.btn-red {
-  background: #de3126;
-  color: #eae6dc;
+.btn-gold {
+  background: #c89b3c;
+  color: #1c2b4a;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.btn-red:hover {
-  background: #c62a20;
-  box-shadow: 0 4px 20px -4px rgba(222, 49, 38, 0.45);
+.btn-gold:hover {
+  background: #d4a943;
+  box-shadow: 0 4px 20px -4px rgba(200, 155, 60, 0.5);
 }
 
 .btn-outline-light {
-  border: 1px solid rgba(234, 230, 220, 0.3);
-  color: #eae6dc;
+  border: 1px solid rgba(246, 241, 231, 0.3);
+  color: #f6f1e7;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .btn-outline-light:hover {
-  background: rgba(234, 230, 220, 0.1);
-  border-color: rgba(234, 230, 220, 0.5);
-}
-
-/*
- * About profile lead paragraph. The brand book opens the Mission and Vision
- * paragraphs with a red editorial drop cap; the same device gives the long
- * company profile a clear entry point without adding a decorative image.
- */
-.about-lead::first-letter {
-  float: left;
-  padding: 0.08em 0.12em 0 0;
-  color: #de3126;
-  font-family: var(--font-serif-display), Georgia, serif;
-  font-size: 3.6em;
-  line-height: 0.78;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .nav-link::after,
-  .solution-card,
-  .pillar-card,
-  .btn-red,
-  .btn-outline-light {
-    transition: none;
-  }
-  .solution-card:hover,
-  .pillar-card:hover {
-    transform: none;
-  }
+  background: rgba(246, 241, 231, 0.1);
+  border-color: rgba(246, 241, 231, 0.5);
 }

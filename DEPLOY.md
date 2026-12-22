@@ -712,9 +712,7 @@ Changes:
   also requires the session email to match RECOPOS_SYNC_EMAIL = Apiykemang@gmail.com).
 - The Recopos session token is stored server-side in `recopos_sync_state` (created on first
   use): the script/backfill (which carries `x-recopos-token`) saves the latest token; the
-  button reuses it so **no Recopos token ever reaches the browser**. (18 Dec follow-up: the
-  owner can also connect/renew that server-side session from the dashboard by pasting the
-  Admin-Token cookie value — see "Recopos sync session connect" below.)
+  button reuses it so **no Recopos token ever reaches the browser**.
 - Button flow (client loops, manual only): GET `/api/recopos/sync` status (lastImportedDate,
   today, hasSessionToken) -> for each missing day (last+1..today, capped at 10 days) POST
   chunks `{day, offset, limit:10}` -> refresh dashboard. If Recopos rejects the session
@@ -726,8 +724,7 @@ Changes:
   7,346 orders / Rp 1.228.927.200, last date 17 Dec; 7-day dashboard omzet Rp 26.713.000.
 - Frequency: **manual button only** (user chose no auto schedule). After a Recopos session
   expiry, run the local login helper/backfill once to refresh the stored token; the button
-  then works again. (18 Dec follow-up: the dashboard's "Hubungkan sesi Recopos" modal
-  replaces the local helper for renewing the session.)
+  then works again.
 
 ## Edge cache / <1s loading — 17 Dec 2026
 
@@ -765,136 +762,15 @@ Changes:
   login refreshes it.
 
 
-## Recopos sync session connect — 18 Dec 2026
+## Recopos sync account scoping — 22 Dec 2026
 
-- Reported: "Sinkronkan Recopos" still failed even after logging into Recopos in another
-  browser tab.
-- Root cause: Recopos auth is the `Admin-Token` cookie on `s.recopos.com`. Cookies/storage
-  are per-origin, so a login in another tab never reaches Nalara's server. The button only
-  used `recopos_sync_state.session_token`, which was refreshed exclusively by the local
-  backfill script (`x-recopos-token`) — after that token expired/was missing, the button
-  could not sync. The route also returned HTTP 502 for Recopos 401s, so the UI could not
-  distinguish an expired session from an upstream failure.
-- New **"Hubungkan sesi Recopos"** modal on the owner dashboard (opens automatically when
-  the stored session is missing/expired): log in at `s.recopos.com`, copy the
-  `Admin-Token` cookie value (F12 → Application → Cookies → s.recopos.com), paste it, and
-  press "Simpan & sinkronkan". The value is verified with one lightweight Recopos order-list
-  call before replacing the stored session; input accepts a raw token, `Admin-Token=...`,
-  a `Cookie:` header fragment, `Bearer ...`, or a URL-encoded cookie value. "Putuskan sesi
-  tersimpan" clears the saved token. The token never reaches the browser back or logs.
-- New owner-only/script-token endpoint `POST/DELETE /api/recopos/session`
-  (`apps/pos/src/app/api/recopos/session/route.ts`) handles connect/clear; scoped to
-  `RECOPOS_SYNC_EMAIL` like the sync route.
-- Recopos client extracted to `apps/pos/src/lib/recopos-client.ts`; session-state, target
-  lookup and owner auth extracted to `apps/pos/src/lib/recopos-sync-state.ts`. Recopos
-  auth failures (HTTP 401/403 or `{code:401}` even inside an HTTP 200 body) are now
-  classified as session expiry. `/api/recopos/sync` returns HTTP 401 with
-  `code: RECOPOS_SESSION_EXPIRED` (and aborts mid-import) instead of a generic 502, so the
-  button opens the connect modal with the right message.
-- After a successful import the route bumps an edge-cache dashboard version
-  (`invalidateDashboardCache`) so `router.refresh()` shows the new data immediately instead
-  of waiting out the 60s edge cache.
-- Verified: POS typecheck, ESLint on changed files, and `npm run test -w apps/pos`
-  (40 tests, including new `recopos-client.test.ts` for token normalization and 401
-  classification). Local `DATABASE_URL` rejected authentication, so the production DB and
-  a live Recopos token round-trip were not re-verified from this machine.
-- Deployed 18 Dec 2026 to Worker `nalara-finansial-pos` in the Nalara account
-  (`cb3555b0700f22bef02425a82d792943`), version `feea61fa-6051-4d63-bb1d-adbdfae9c6cc`.
-  Production verification: `GET /api/recopos/session` -> 405 (route exists),
-  unauthenticated `POST`/`DELETE` -> 403, `/login` -> 200; all Worker secrets
-  (`DATABASE_URL`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `AUTH_URL`, `NEXTAUTH_URL`,
-  `NEXT_PUBLIC_APP_URL`, `RECOPOS_SYNC_TOKEN`) intact. The owner still has to paste the
-  current Recopos `Admin-Token` once from the dashboard.
-- Frequency unchanged: manual button only.
-
-
-## Data-path & database performance pass — 18 Dec 2026
-
-- Goal: reduce loading time while operating POS, especially the owner dashboard.
-- Dashboard cold path reduced from **17 Supabase queries (15 in 3 waves + a 2-query
-  sequential second batch)** to **9 queries in one parallel batch** (2 connection waves at
-  `max: 5`):
-  - totals, per-day, per-payment-method and per-hour are one `GROUPING SETS` SQL query;
-    native totals use conditional aggregates over the same rows (no separate query).
-  - top items + category mix come from one `pos_order_lines` breakdown grouped by
-    description/category and aggregated in memory.
-  - low stock + stock summary come from one active-items query.
-  - open shift + total shift count come from one `pos_shifts` aggregate.
-  - imported total + monthly history come from one grouped-by-month query; imported top
-    items moved into the same batch; the COGS query is skipped for `source=imported`.
-- Dashboard cache is now **stale-while-revalidate**: fresh for 20s, then served immediately
-  from memory/edge (up to 5 minutes old) while one background refresh runs via
-  `waitUntil`; the edge envelope keeps a 15-minute TTL. A `dashboard:v2:` key avoids old
-  raw cache entries. Recopos sync still bumps the cache version so a sync shows new data
-  immediately.
-- Active outlets are cached for 30s in `lib/outlets.ts` on every POS page and invalidated
-  by the POS outlet create/update/kiosk-link actions. This removes a **sequential DB round
-  trip from every page navigation** (including cache-hit dashboard loads).
-- The POS shell no longer prefetches every sidebar target. It was firing ~8 full page-data
-  prefetches (and their DB queries/connections) on every mount; now it only warms the
-  dashboard, and same-page tab links (client-side switches) trigger no server prefetch.
-  The `clientTab` effect was also replaced with URL-bound derived state (one less render).
-- Other data-path cleanup:
-  - `getDaySummary` runs its order/COGS/stock-take aggregates in one parallel batch and
-    sums in SQL instead of streaming order rows.
-  - `getMarginReport` loads sold items, recipes and stock costs in one parallel batch.
-  - `getStockVarianceReport` and `getReceivingReport` fetch the take/receipt header and
-    lines in one joined query instead of two sequential queries.
-  - Shift page loads open/closed shifts in parallel and aggregates the shift order summary
-    in SQL; kitchen page loads its table names alongside ticket rows; inventory page no
-    longer loads every stock-receipt line row (grouped count query).
-- Database: migration `0030_friendly_dark_phoenix.sql` adds 13 read-path indexes
-  (partial native/imported/open/history indexes on `pos_orders`, open/history on
-  `pos_shifts`, COGS/list on `inventory_movements`, warehouse on `inventory_stock`,
-  list/report indexes on `pos_stock_receipts`/`pos_stock_takes`, report on
-  `pos_day_closes`). Request-scoped pool `idle_timeout` reduced 20s -> 5s so Supabase
-  pooler slots are released sooner after a response.
-- Verified locally: POS typecheck, ESLint on changed files (0 errors), `npm run test -w
-  apps/pos` (40 tests), `npm run build -w apps/pos`, and a throwaway PGlite Postgres
-  harness exercising the new grouping-sets/filtered-aggregate SQL and the 0030 DDL.
-- Index migration applied to production 18 Dec 2026 via a short-lived, fixed-SQL
-  maintenance route protected by a one-time secret; it applied all 13 indexes, the
-  secret was deleted immediately, and the route was removed from the next build
-  (`/api/internal/db-indexes` -> 404). Clean final deployment: Worker
-  `nalara-finansial-pos`, version `d61e5806-faa9-457d-921f-83905ec99787`.
-  Production verification: `/dashboard` -> 200, `/login` -> 200, `/api/recopos/session`
-  -> 405 (GET) / 403 (unauthenticated POST), `/api/recopos/sync` -> 403, all Worker
-  secrets intact.
-- Freshness trade-off: dashboard numbers can be up to 5 minutes stale only while a
-  background refresh is failing or in progress; normally the next request after the 20s
-  fresh window gets the refreshed snapshot.
-
-
-## Dashboard grouped-query hotfix — 18 Dec 2026
-
-- Reported: owner dashboard rendered Next.js "This page couldn't load / A server error
-  occurred" for `/dashboard?outlet=2&days=7&src=all`.
-- Worker logs showed the new `GROUPING SETS` order aggregate (`loadOrderAggregates`) failing
-  inside Drizzle's `db.execute()` with the raw `Date` parameter.
-- Root cause: `drizzle-orm/postgres-js` replaces postgres.js's timestamptz
-  parser/serializer with an identity function (`driver.js`), so a raw `Date` passed to
-  `db.execute(sql`... ${date}`)` is never converted to a string. postgres.js then hands the
-  Date to `Buffer.byteLength` and throws:
-  `TypeError [ERR_INVALID_ARG_TYPE]: The "string" argument must be of type string or an
-  instance of Buffer or ArrayBuffer. Received an instance of Date`.
-  Drizzle's typed column queries encode Dates themselves, so they were unaffected.
-- Fix: `loadOrderAggregates` now passes `start.toISOString()` into the raw SQL; a comment
-  in `dashboard-data.ts` documents the Drizzle driver quirk. Reproduced and verified with
-  a local PGlite Postgres-wire server through the exact Drizzle `db.execute` path: Date
-  throws with the same cause, ISO string succeeds.
-- Deployed `49a1582b-23f0-42df-bafe-0f16f40d26e9`. Production tail after the owner reload:
-  `GET /dashboard` -> 200 with no error logs; owner confirmed the dashboard loads.
-- The dashboard keeps the 9-query/2-wave cold path and stale-while-revalidate cache from
-  the performance pass.
-- Prevention (same day): `packages/db/src/client.ts` now restores string-producing
-  serializers for the scalar date/time OIDs after Drizzle initializes the postgres.js
-  client (Drizzle replaces them with identity functions). Any raw date parameter passed
-  through `db.execute()` now serializes correctly, while typed Drizzle columns continue to
-  pass their already-encoded strings through unchanged. The helper lives in
-  `packages/db/src/serializers.ts`; regression test `packages/db/src/serializers.test.ts`.
-- Verified prevention locally with a PGlite Postgres-wire server: raw Date in
-  `db.execute` now succeeds, raw ISO still succeeds, and a normal typed Drizzle query with
-  a Date filter still returns the expected rows. Full workspace test suite: 136 tests pass.
-- Deployed guard version `01113c0f-315f-4fae-94b3-5c33b02334aa`; production tail after the
-  reload showed dashboard events with outcome `ok`, zero error-level logs, and the owner
-  confirmed the dashboard loads.
+- Recopos sync is a migration-only bridge for ONE account, resolved from
+  `RECOPOS_SYNC_EMAIL` (currently `Apiykemang@gmail.com`; the user later wrote
+  `apiyadmin@gmail.com` — pending confirmation before changing the Worker secret).
+- The dashboard now renders the "Sinkronkan Recopos" button only when the logged-in
+  owner email equals the target email; the API route independently rejects any other
+  session (GET/POST require sync token or matching owner email). Historical Recopos
+  data only exists for that company (company 3), so other accounts see nothing.
+- After cutover to Nalara as the sole till, the Recopos bridge can be retired/removed;
+  the POS core (orders, floor, KDS, payments, receipts, shifts, reports, stock)
+  has no dependency on Recopos.

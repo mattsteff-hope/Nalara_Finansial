@@ -22,24 +22,6 @@ const nextConfig: NextConfig = {
     "@nalara/i18n",
     "@nalara/ui",
   ],
-
-  // The apex landing (nalarafinansial.com) and the ERP product landing
-  // share this deployment. Give the ERP host its own product-led page
-  // without touching the apex landing: only "/" on erp.nalarafinansial.com
-  // is rewritten; login, signup, dashboard and API paths are untouched.
-  async rewrites() {
-    return {
-      beforeFiles: [
-        {
-          source: "/",
-          has: [{ type: "host", value: "erp.nalarafinansial.com" }],
-          destination: "/erp",
-        },
-      ],
-      afterFiles: [],
-      fallback: [],
-    };
-  },
 };
 
 export default nextConfig;

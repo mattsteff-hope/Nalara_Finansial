@@ -6,20 +6,19 @@
 import { ROLES } from "@nalara/auth/roles";
 
 /**
- * Shared role list + dictionary key for the plain-language description
- * shown in the invite form and the teammate role-change control (Phase
- * 19 — "role-based permissions"). One place so the two pickers never
- * drift, and so the capability summary shown to a Client Admin matches
- * what src/lib/permissions.ts actually enforces. The description keys are
- * resolved with the active language in the client components.
+ * Shared role list + plain-language description for the invite form and
+ * the teammate role-change control (Phase 19 — "role-based
+ * permissions"). One place so the two pickers never drift, and so the
+ * capability summary shown to a Client Admin matches what
+ * src/lib/permissions.ts actually enforces.
  */
-export const ROLE_OPTIONS: { value: string; descriptionKey: string }[] = [
-  { value: ROLES.CLIENT_ADMIN, descriptionKey: "settingsAuth.roleDescription.clientAdmin" },
-  { value: ROLES.ACCOUNTANT, descriptionKey: "settingsAuth.roleDescription.accountant" },
-  { value: ROLES.BOOKKEEPER, descriptionKey: "settingsAuth.roleDescription.bookkeeper" },
-  { value: ROLES.VIEWER, descriptionKey: "settingsAuth.roleDescription.viewer" },
-  { value: ROLES.WAITER, descriptionKey: "settingsAuth.roleDescription.waiter" },
-  { value: ROLES.KITCHEN, descriptionKey: "settingsAuth.roleDescription.kitchen" },
+export const ROLE_OPTIONS: { value: string; description: string }[] = [
+  { value: ROLES.CLIENT_ADMIN, description: "Everything, plus Settings, branding, and inviting/managing teammates." },
+  { value: ROLES.ACCOUNTANT, description: "Full accounting access. Can also void, approve, reconcile, run payroll, and batch-pay." },
+  { value: ROLES.BOOKKEEPER, description: "Day-to-day data entry: invoices, bills, quotes, journal entries. Can't void, approve, or reconcile." },
+  { value: ROLES.VIEWER, description: "Read-only everywhere in Accounting." },
+  { value: ROLES.WAITER, description: "POS only, one outlet: open a table, take an order, send it to the kitchen, settle the bill." },
+  { value: ROLES.KITCHEN, description: "POS only, one outlet: the Kitchen Display only, nothing else in the app." },
 ];
 
 /** Waiter/Kitchen are scoped to one outlet (users.warehouseId), see teammate-role-form.tsx. */

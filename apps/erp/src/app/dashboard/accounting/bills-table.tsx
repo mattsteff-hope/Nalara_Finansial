@@ -58,18 +58,10 @@ export type BillRow = {
 
 const STATUS_STYLE: Record<string, string> = {
   Unpaid: "bg-muted text-muted-foreground",
-  PartiallyPaid: "bg-status-warning-bg text-status-warning-fg",
-  Paid: "bg-status-positive-bg text-status-positive-fg",
+  PartiallyPaid: "bg-amber-500/15 text-amber-600",
+  Paid: "bg-emerald-500/15 text-emerald-600",
   Voided: "bg-destructive/10 text-destructive",
   Overdue: "bg-destructive/15 text-destructive",
-};
-
-const STATUS_KEYS: Record<string, string> = {
-  Unpaid: "acctPurchases.bill.status.Unpaid",
-  PartiallyPaid: "acctPurchases.bill.status.PartiallyPaid",
-  Paid: "acctPurchases.bill.status.Paid",
-  Voided: "acctPurchases.bill.status.Voided",
-  Overdue: "acctPurchases.bill.status.Overdue",
 };
 
 function displayStatus(bill: BillRow): string {
@@ -82,11 +74,10 @@ function displayStatus(bill: BillRow): string {
 
 /** Newest-first bill list — the AP mirror of InvoicesTable. */
 export function BillsTable({ bills, paidFromAccounts }: { bills: BillRow[]; paidFromAccounts: ExpenseAccountOption[] }) {
-  const { t } = useLanguage();
   if (bills.length === 0) {
     return (
       <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        {t("acctPurchases.bill.empty")}
+        No bills yet — enter the first one above.
       </p>
     );
   }
@@ -101,12 +92,11 @@ export function BillsTable({ bills, paidFromAccounts }: { bills: BillRow[]; paid
 }
 
 function BillCard({ bill, paidFromAccounts }: { bill: BillRow; paidFromAccounts: ExpenseAccountOption[] }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const paidCents = bill.payments.reduce((sum, p) => sum + p.amountCents, 0);
   const remainingCents = bill.netPayableCents - paidCents;
   const status = displayStatus(bill);
-  const statusLabel = STATUS_KEYS[status] ? t(STATUS_KEYS[status]) : status;
   const canPay = bill.status !== "Voided" && bill.status !== "Paid";
   const canVoid = useCanApprove() && bill.status !== "Voided" && bill.payments.length === 0;
 
@@ -128,19 +118,14 @@ function BillCard({ bill, paidFromAccounts }: { bill: BillRow; paidFromAccounts:
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">{bill.billNumber}</span>
             <span className="text-sm text-muted-foreground">{bill.vendorName}</span>
-            <Badge className={STATUS_STYLE[status] ?? ""}>{statusLabel}</Badge>
+            <Badge className={STATUS_STYLE[status] ?? ""}>{status}</Badge>
             <StampDutyBadge totalCents={bill.totalCents} stamped={bill.stampDutyStamped} />
           </div>
           <p className="text-xs text-muted-foreground">
-            {t("acctPurchases.bill.meta.billed", { date: bill.billDate })} ·{" "}
-            {t("acctPurchases.bill.meta.due", { date: bill.dueDate })} · {formatCents(bill.totalCents)}
+            Billed {bill.billDate} · Due {bill.dueDate} · {formatCents(bill.totalCents)}
             {bill.currency !== "IDR" && bill.foreignTotalCents !== null && ` (${formatCents(bill.foreignTotalCents, bill.currency)})`}
-            {bill.pph23Cents > 0 &&
-              ` · ${t("acctPurchases.bill.meta.pph23", {
-                withheld: formatCents(bill.pph23Cents),
-                payable: formatCents(bill.netPayableCents),
-              })}`}
-            {paidCents > 0 && bill.status !== "Voided" && ` · ${t("acctPurchases.common.remaining", { amount: formatCents(remainingCents) })}`}
+            {bill.pph23Cents > 0 && ` · PPh 23 withheld ${formatCents(bill.pph23Cents)} · payable ${formatCents(bill.netPayableCents)}`}
+            {paidCents > 0 && bill.status !== "Voided" && ` · ${formatCents(remainingCents)} remaining`}
           </p>
         </div>
         {canVoid && <VoidButton billId={bill.id} />}
@@ -171,7 +156,7 @@ function BillCard({ bill, paidFromAccounts }: { bill: BillRow; paidFromAccounts:
                 {bill.pph23Cents > 0 && (
                   <tr className="border-t border-border/50">
                     <td className="py-1 pr-2 text-muted-foreground" colSpan={2}>
-                      {t("acctPurchases.bill.pph23Line")}
+                      PPh 23 withheld (Income Tax Payable — Art. 23)
                     </td>
                     <td className="w-24 py-1 pl-4 text-right text-destructive">−{formatCents(bill.pph23Cents)}</td>
                   </tr>
@@ -179,7 +164,7 @@ function BillCard({ bill, paidFromAccounts }: { bill: BillRow; paidFromAccounts:
                 {bill.pph23Cents > 0 && (
                   <tr className="border-t border-border/50 font-medium">
                     <td className="py-1 pr-2" colSpan={2}>
-                      {t("acctPurchases.bill.netPayable")}
+                      Net payable to vendor
                     </td>
                     <td className="w-24 py-1 pl-4 text-right">{formatCents(bill.netPayableCents)}</td>
                   </tr>
@@ -190,14 +175,10 @@ function BillCard({ bill, paidFromAccounts }: { bill: BillRow; paidFromAccounts:
 
           {bill.payments.length > 0 && (
             <div className="rounded-md border border-border/60 p-2">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">{t("acctPurchases.bill.paymentsMade")}</p>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Payments made</p>
               {bill.payments.map((p) => (
                 <p key={p.id} className="text-xs text-muted-foreground">
-                  {t("acctPurchases.common.paymentMeta", {
-                    date: p.paymentDate,
-                    amount: formatCents(p.amountCents),
-                    account: `${p.accountCode} ${p.accountName}`,
-                  })}
+                  {p.paymentDate} · {formatCents(p.amountCents)} from {p.accountCode} {p.accountName}
                 </p>
               ))}
             </div>
@@ -229,14 +210,13 @@ function PaymentForm({
   paidFromAccounts: ExpenseAccountOption[];
   lang: Lang;
 }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<BillFormState, FormData>(recordBillPaymentAction, undefined);
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="billId" value={billId} />
       <div className="flex flex-col gap-1">
         <Label htmlFor={`bpay-date-${billId}`} className="text-xs">
-          {t("je.date")}
+          Date
         </Label>
         <Input
           id={`bpay-date-${billId}`}
@@ -249,13 +229,13 @@ function PaymentForm({
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`bpay-amount-${billId}`} className="text-xs">
-          {t("acctPurchases.common.amountUpTo", { amount: formatCents(remainingCents) })}
+          Amount (up to {formatCents(remainingCents)})
         </Label>
         <Input id={`bpay-amount-${billId}`} name="amount" placeholder="0" required className="h-8 w-36" />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`bpay-account-${billId}`} className="text-xs">
-          {t("acctPurchases.common.paidFrom")}
+          Paid from
         </Label>
         <Select id={`bpay-account-${billId}`} name="paidFromAccountId" required className="h-8 w-48">
           {paidFromAccounts.map((a) => (
@@ -266,22 +246,21 @@ function PaymentForm({
         </Select>
       </div>
       <Button type="submit" size="sm" disabled={pending}>
-        {pending ? "…" : t("acctPurchases.bill.recordPayment")}
+        {pending ? "…" : "Record payment"}
       </Button>
       {state?.error && <p className="w-full text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="w-full text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="w-full text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }
 
 function VoidButton({ billId }: { billId: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<BillFormState, FormData>(voidBillAction, undefined);
   return (
     <form action={formAction} className="flex flex-col items-end gap-1">
       <input type="hidden" name="billId" value={billId} />
       <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-destructive hover:text-destructive">
-        {pending ? "…" : t("acctPurchases.common.void")}
+        {pending ? "…" : "Void"}
       </Button>
       {state?.error && <p className="max-w-[220px] text-right text-xs text-destructive">{state.error}</p>}
     </form>

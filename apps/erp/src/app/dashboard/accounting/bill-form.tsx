@@ -52,7 +52,7 @@ export function BillForm({
   items: ItemRow[];
   warehouses: WarehouseRow[];
 }) {
-  const { lang, t } = useLanguage();
+  const { lang } = useLanguage();
   const [state, formAction, pending] = useActionState<BillFormState, FormData>(createBillAction, undefined);
   const [rows, setRows] = useState<Row[]>([newRow()]);
   const [includePpn, setIncludePpn] = useState(false);
@@ -97,48 +97,43 @@ export function BillForm({
     if (result.totalCents != null) {
       setRows((prev) => {
         const [first, ...rest] = prev;
-        return [
-          {
-            ...first,
-            description: first.description || t("acctPurchases.scan.scannedDescription"),
-            unitPrice: String(result.totalCents! / 100),
-          },
-          ...rest,
-        ];
+        return [{ ...first, description: first.description || "Scanned receipt", unitPrice: String(result.totalCents! / 100) }, ...rest];
       });
     }
-    if (!memo) setMemo(t("acctPurchases.scan.scannedMemo"));
+    if (!memo) setMemo("Scanned from receipt photo");
     setScanNote(
       result.matchedContactId
         ? null
         : result.vendorName
-          ? t("acctPurchases.scan.vendorNotFound", { vendor: result.vendorName })
+          ? `Detected vendor "${result.vendorName}" wasn't found in your vendor list — add them above or choose manually.`
           : null,
     );
   }
 
   if (activeVendors.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("acctPurchases.bill.noVendor")}</p>;
+    return <p className="text-sm text-muted-foreground">Add a vendor above before entering a bill.</p>;
   }
   if (expenseAccounts.length === 0) {
     return (
-      <p className="text-sm text-destructive">{t("acctPurchases.bill.noExpenseAccount")}</p>
+      <p className="text-sm text-destructive">
+        No Expense account found on your Chart of Accounts — add one before entering bills.
+      </p>
     );
   }
 
   return (
     <form action={formAction} className="flex flex-col gap-4 rounded-lg border border-border p-4">
-      <h3 className="font-heading font-semibold">{t("acctPurchases.bill.new")}</h3>
+      <h3 className="font-heading font-semibold">New bill</h3>
 
       <ReceiptScanner contacts={activeVendors.map((v) => ({ id: v.id, name: v.name }))} onExtracted={handleReceiptExtracted} />
-      {scanNote && <p className="text-xs text-status-warning-fg">{scanNote}</p>}
+      {scanNote && <p className="text-xs text-amber-600">{scanNote}</p>}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="vendorId">{t("acctPurchases.common.vendor")}</Label>
+          <Label htmlFor="vendorId">Vendor</Label>
           <Select id="vendorId" name="vendorId" required value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
             <option value="" disabled>
-              {t("acctPurchases.common.chooseVendor")}
+              Choose vendor…
             </option>
             {activeVendors.map((v) => (
               <option key={v.id} value={v.id}>
@@ -148,18 +143,18 @@ export function BillForm({
           </Select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="billDate">{t("acctPurchases.common.billDate")}</Label>
+          <Label htmlFor="billDate">Bill date</Label>
           <Input id="billDate" name="billDate" type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} required />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="dueDate">{t("acctPurchases.common.dueDate")}</Label>
+          <Label htmlFor="dueDate">Due date</Label>
           <Input id="dueDate" name="dueDate" type="date" required />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="currency">{t("acctPurchases.common.currency")}</Label>
+          <Label htmlFor="currency">Currency</Label>
           <Select id="currency" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="IDR">IDR</option>
             {FOREIGN_CURRENCIES.map((c) => (
@@ -171,32 +166,24 @@ export function BillForm({
         </div>
         {currency !== "IDR" && (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="rateDate">{t("acctPurchases.common.exchangeRateDate")}</Label>
+            <Label htmlFor="rateDate">Exchange rate date</Label>
             <Input id="rateDate" name="rateDate" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
-            <p className="text-xs text-muted-foreground">{t("acctPurchases.bill.rateHint")}</p>
+            <p className="text-xs text-muted-foreground">Defaults to the bill date. Uses the most recent rate on or before this date.</p>
           </div>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="memo">{t("acctPurchases.common.memoOptional")}</Label>
-        <Input
-          id="memo"
-          name="memo"
-          placeholder={t("acctPurchases.bill.memoPlaceholder")}
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
-        />
+        <Label htmlFor="memo">Memo (optional)</Label>
+        <Input id="memo" name="memo" placeholder="e.g. October internet bill" value={memo} onChange={(e) => setMemo(e.target.value)} />
       </div>
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2 px-1 text-xs font-medium text-muted-foreground">
-          <span>{t("acctPurchases.common.description")}</span>
-          <span>{t("acctPurchases.common.qty")}</span>
-          <span>
-            {t("acctPurchases.common.unitPrice")} {currency !== "IDR" && `(${currency})`}
-          </span>
-          <span>{t("acctPurchases.common.expenseAccount")}</span>
+          <span>Description</span>
+          <span>Qty</span>
+          <span>Unit price {currency !== "IDR" && `(${currency})`}</span>
+          <span>Expense account</span>
           <span />
         </div>
         {rows.map((row) => (
@@ -204,7 +191,7 @@ export function BillForm({
             <div className="grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_minmax(0,1.5fr)_32px] gap-2">
               <Input
                 name="lineDescription"
-                placeholder={t("acctPurchases.bill.descriptionPlaceholder")}
+                placeholder="e.g. Internet service"
                 value={row.description}
                 onChange={(e) => updateRow(row.key, { description: e.target.value })}
               />
@@ -228,7 +215,7 @@ export function BillForm({
                     className="text-xs"
                   >
                     <option value="" disabled>
-                      {t("acctPurchases.common.itemPlaceholder")}
+                      Item…
                     </option>
                     {activeItems.map((i) => (
                       <option key={i.id} value={i.id}>
@@ -242,7 +229,7 @@ export function BillForm({
                     className="text-xs"
                   >
                     <option value="" disabled>
-                      {t("acctPurchases.common.warehousePlaceholder")}
+                      Warehouse…
                     </option>
                     {activeWarehouses.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -259,7 +246,7 @@ export function BillForm({
                   onChange={(e) => updateRow(row.key, { expenseAccountId: e.target.value })}
                 >
                   <option value="" disabled>
-                    {t("je.chooseAccount")}
+                    Choose account…
                   </option>
                   {expenseAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -275,7 +262,7 @@ export function BillForm({
                 className="text-muted-foreground"
                 disabled={rows.length <= 1}
                 onClick={() => removeRow(row.key)}
-                aria-label={t("je.removeLine")}
+                aria-label="Remove line"
               >
                 ×
               </Button>
@@ -289,7 +276,7 @@ export function BillForm({
                     updateRow(row.key, { receivesInventory: e.target.checked, itemId: "", warehouseId: "", expenseAccountId: "" })
                   }
                 />
-                {t("acctPurchases.common.receivesInventory")}
+                Receives inventory item (instead of an expense account)
               </label>
             )}
             <input type="hidden" name="lineItemId" value={row.receivesInventory ? row.itemId : ""} />
@@ -297,7 +284,7 @@ export function BillForm({
           </div>
         ))}
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addRow}>
-          {t("je.addLine")}
+          + Add line
         </Button>
       </div>
 
@@ -309,11 +296,11 @@ export function BillForm({
             checked={includePpn}
             onChange={(e) => setIncludePpn(e.target.checked)}
           />
-          {t("acctPurchases.common.includePpn")}
+          Include PPN (VAT Input / PPN Masukan)
         </label>
         {includePpn && (
           <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-            <Label htmlFor="ppnRatePercent">{t("acctPurchases.common.ppnRate")}</Label>
+            <Label htmlFor="ppnRatePercent">PPN rate (%)</Label>
             <Input id="ppnRatePercent" name="ppnRatePercent" placeholder="11" defaultValue="11" />
           </div>
         )}
@@ -327,13 +314,13 @@ export function BillForm({
             checked={pph23Applicable}
             onChange={(e) => setPph23Applicable(e.target.checked)}
           />
-          {t("acctPurchases.bill.pph23Applicable")}
+          Subject to PPh 23 withholding (services — withhold from the vendor payment)
         </label>
         {pph23Applicable && (
           <div className="flex flex-col gap-1.5 sm:max-w-[200px]">
-            <Label htmlFor="pph23RateBps">{t("acctPurchases.bill.pph23Rate")}</Label>
+            <Label htmlFor="pph23RateBps">Withholding rate (%)</Label>
             <Input id="pph23RateBps" name="pph23RateBps" placeholder="2" defaultValue="2" />
-            <p className="text-xs text-muted-foreground">{t("acctPurchases.bill.pph23Hint")}</p>
+            <p className="text-xs text-muted-foreground">Standard rate is 2% of the subtotal — enter the rate as a whole percent (e.g. 2 for 2%).</p>
           </div>
         )}
       </div>
@@ -343,10 +330,10 @@ export function BillForm({
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "…" : t("acctPurchases.bill.enter")}
+        {pending ? "…" : "Enter bill"}
       </Button>
     </form>
   );

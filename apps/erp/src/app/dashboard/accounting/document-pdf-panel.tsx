@@ -4,15 +4,14 @@ import { useActionState, useState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Textarea } from "@nalara/ui/components/ui/textarea";
-import { useLanguage } from "@nalara/i18n";
 import { emailDocumentPdfAction, type DocumentPdfEmailState } from "./document-pdf-actions";
 
 type DocumentKind = "invoice" | "bill" | "expense-claim";
 
-const LABEL_KEYS: Record<DocumentKind, string> = {
-  invoice: "acctSales.document.invoice",
-  bill: "acctSales.document.bill",
-  "expense-claim": "acctSales.document.expenseClaim",
+const LABELS: Record<DocumentKind, string> = {
+  invoice: "invoice",
+  bill: "bill",
+  "expense-claim": "expense claim",
 };
 
 /**
@@ -44,21 +43,20 @@ export function DocumentPdfPanel({
   /** e.g. the customer/vendor/employee's name, for the "Email to X" prompt. */
   recipientLabel: string;
 }) {
-  const { t } = useLanguage();
   const [emailOpen, setEmailOpen] = useState(false);
-  const label = t(LABEL_KEYS[kind]);
+  const label = LABELS[kind];
   const downloadHref = `/api/documents/${kind}/${id}/pdf`;
 
   return (
     <div className="flex flex-wrap items-start gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <Button asChild type="button" size="sm" variant="outline">
         <a href={downloadHref} target="_blank" rel="noopener noreferrer">
-          {t("acctSales.document.downloadPdf")}
+          Download PDF
         </a>
       </Button>
       {!emailOpen && (
         <Button type="button" size="sm" variant="outline" onClick={() => setEmailOpen(true)}>
-          {t("acctSales.document.emailTo", { name: recipientLabel })}
+          Email to {recipientLabel}
         </Button>
       )}
       {emailOpen && (
@@ -81,7 +79,6 @@ function EmailForm({
   label: string;
   onClose: () => void;
 }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<DocumentPdfEmailState, FormData>(emailDocumentPdfAction, undefined);
 
   return (
@@ -94,19 +91,19 @@ function EmailForm({
           type="email"
           required
           defaultValue={defaultRecipientEmail ?? ""}
-          placeholder={t("acctSales.placeholder.recipientEmail")}
+          placeholder="recipient@example.com"
           className="h-8 w-56"
         />
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? t("acctSales.document.sending") : t("acctSales.document.send", { document: label })}
+          {pending ? "Sending…" : `Send ${label}`}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-          {t("coa.cancel")}
+          Cancel
         </Button>
       </div>
-      <Textarea name="message" placeholder={t("acctSales.placeholder.emailNote")} rows={2} className="w-full text-xs sm:w-80" />
+      <Textarea name="message" placeholder="Optional note to include in the email" rows={2} className="w-full text-xs sm:w-80" />
       {state?.error && <p className="text-xs text-destructive">{state.error}</p>}
-      {state?.success && <p className="text-xs text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-xs text-emerald-600">{state.success}</p>}
     </form>
   );
 }

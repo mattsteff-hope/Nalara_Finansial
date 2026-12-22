@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@nalara/db";
 import { actuals, auditLog, budgetLines, projects } from "@nalara/db/schema";
@@ -7,16 +8,11 @@ import { formatCents } from "@nalara/accounting-core";
 import { Tabs } from "@nalara/ui/components/ui/tabs";
 import { StatTile, CategoryProgressBar, BudgetVsActualChart, CategoryDonutChart, SpendTrendChart } from "@/components/budgeting/charts";
 import { CATEGORY_COLORS } from "@/lib/colors";
-import { DashboardPageHeader } from "@/components/dashboard-page-header";
 import { BudgetLinesTable, type BudgetLineRowData } from "./budget-lines-table";
 import { AddLineForm } from "./add-line-form";
 import { LogSpendForm } from "./log-spend-form";
 import { ImportPanel } from "./import-panel";
 import { AuditTrailTable } from "./audit-trail-table";
-import { getServerI18n } from "@/lib/lang-server";
-import { getCompanyEntitlements } from "@/lib/billing/server";
-import { hasFeature } from "@/lib/billing/entitlements";
-import { FeatureUnavailable } from "@/components/feature-unavailable";
 
 /**
  * The project workspace: Overview / Budget & Actuals / Audit Trail, per
@@ -26,7 +22,6 @@ import { FeatureUnavailable } from "@/components/feature-unavailable";
  */
 export default async function ProjectWorkspacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { t, lang } = await getServerI18n();
   const projectId = Number(id);
   if (!Number.isInteger(projectId)) notFound();
 
@@ -40,16 +35,6 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
     .where(and(eq(projects.id, projectId), eq(projects.companyId, companyId)))
     .limit(1);
   if (!project) notFound();
-
-  const entitlements = await getCompanyEntitlements(companyId);
-  if (!hasFeature(entitlements, "projects")) {
-    return (
-      <main className="flex flex-1 flex-col gap-6">
-        <DashboardPageHeader titleKey="page.projects.title" />
-        <FeatureUnavailable feature="projects" />
-      </main>
-    );
-  }
 
   const lines = await db
     .select()
@@ -78,7 +63,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
     .groupBy(sql`to_char(${actuals.spendDate}, 'YYYY-MM')`)
     .orderBy(sql`to_char(${actuals.spendDate}, 'YYYY-MM')`);
   const monthlyActuals = monthlyActualsRaw.map((row) => ({
-    label: formatMonthLabel(row.month, lang),
+    label: formatMonthLabel(row.month),
     amountCents: Number(row.total),
   }));
 
@@ -108,13 +93,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const remainingCents = totalBudgetCents - totalActualCents;
 
   const auditRows = await db
-    .select({
-      id: auditLog.id,
-      userName: auditLog.userName,
-      action: auditLog.action,
-      detail: auditLog.detail,
-      createdAt: auditLog.createdAt,
-    })
+    .select()
     .from(auditLog)
     .where(eq(auditLog.projectId, projectId))
     .orderBy(desc(auditLog.createdAt))
@@ -125,40 +104,43 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <DashboardPageHeader
-        title={project.name}
-        descriptionKey="page.projects.workspace.description"
-        values={{
-          period: project.periodLabel ? `${project.periodLabel} · ` : "",
-          currency: project.currency,
-          contingency: project.contingencyPercent,
-        }}
-      />
+      <div className="flex items-center justify-between">
+        <div>
+          <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+            ← Back to dashboard
+          </Link>
+          <h1 className="font-heading text-2xl font-semibold">{project.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {project.periodLabel ? `${project.periodLabel} · ` : ""}
+            {project.currency} · Contingency {project.contingencyPercent}%
+          </p>
+        </div>
+      </div>
 
       <Tabs
         defaultTab="overview"
         tabs={[
           {
             key: "overview",
-            label: t("coa.overview"),
+            label: "Overview",
             content: (
               <div className="flex flex-col gap-6">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <StatTile
                     variant="brand"
-                    label={t("coa.totalBudget")}
+                    label="Total budget"
                     value={formatCents(totalBudgetCents, project.currency)}
                   />
-                  <StatTile label={t("coa.totalActual")} value={formatCents(totalActualCents, project.currency)} />
+                  <StatTile label="Total actual" value={formatCents(totalActualCents, project.currency)} />
                   <StatTile
-                    label={t("coa.remaining")}
+                    label="Remaining"
                     value={formatCents(remainingCents, project.currency)}
-                    tone={remainingCents < 0 ? "var(--destructive)" : undefined}
+                    tone={remainingCents < 0 ? "#d03b3b" : undefined}
                   />
                 </div>
 
                 <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-                  <h3 className="font-heading font-semibold">{t("projectAdmin.workspace.byCategory")}</h3>
+                  <h3 className="font-heading font-semibold">By category</h3>
                   {categoryRows.map((row) => (
                     <CategoryProgressBar
                       key={row.category}
@@ -172,17 +154,13 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <div className="rounded-lg border border-border p-4">
-                    <h3 className="mb-4 font-heading font-semibold">
-                      {t("projectAdmin.workspace.budgetVsActual")}
-                    </h3>
+                    <h3 className="mb-4 font-heading font-semibold">Budget vs. actual</h3>
                     <BudgetVsActualChart rows={categoryRows} currency={project.currency} />
                   </div>
                   <div className="rounded-lg border border-border p-4">
-                    <h3 className="mb-4 font-heading font-semibold">
-                      {t("projectAdmin.workspace.budgetComposition")}
-                    </h3>
+                    <h3 className="mb-4 font-heading font-semibold">Budget composition</h3>
                     <CategoryDonutChart
-                      title={t("projectAdmin.workspace.budgetCompositionTitle")}
+                      title="Budget composition by category"
                       currency={project.currency}
                       segments={categoryRows.map((row) => ({
                         label: row.category,
@@ -192,14 +170,8 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
                     />
                   </div>
                   <div className="rounded-lg border border-border p-4 lg:col-span-2">
-                    <h3 className="mb-4 font-heading font-semibold">
-                      {t("projectAdmin.workspace.spendOverTime")}
-                    </h3>
-                    <SpendTrendChart
-                      title={t("projectAdmin.workspace.monthlySpendTitle")}
-                      currency={project.currency}
-                      points={monthlyActuals}
-                    />
+                    <h3 className="mb-4 font-heading font-semibold">Spend over time</h3>
+                    <SpendTrendChart title="Monthly actual spend" currency={project.currency} points={monthlyActuals} />
                   </div>
                 </div>
               </div>
@@ -207,7 +179,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
           },
           {
             key: "budget",
-            label: t("projectAdmin.workspace.tabBudget"),
+            label: "Budget & Actuals",
             content: (
               <div className="flex flex-col gap-6">
                 <BudgetLinesTable projectId={projectId} lines={lineRows} currency={project.currency} />
@@ -221,7 +193,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
           },
           {
             key: "audit",
-            label: t("accounting.nav.auditTrail"),
+            label: "Audit Trail",
             content: <AuditTrailTable rows={auditRows} />,
           },
         ]}
@@ -230,15 +202,14 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   );
 }
 
-const MONTH_ABBREVIATIONS: Record<"en" | "id", string[]> = {
-  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-  id: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
-};
+const MONTH_ABBREVIATIONS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 /** "2026-09" -> "Sep 2026", for the spend-trend chart's x-axis labels. */
-function formatMonthLabel(yyyyMm: string, lang: "en" | "id"): string {
+function formatMonthLabel(yyyyMm: string): string {
   const [year, month] = yyyyMm.split("-");
   const index = Number(month) - 1;
-  const abbrev = MONTH_ABBREVIATIONS[lang][index] ?? month;
+  const abbrev = MONTH_ABBREVIATIONS[index] ?? month;
   return `${abbrev} ${year}`;
 }

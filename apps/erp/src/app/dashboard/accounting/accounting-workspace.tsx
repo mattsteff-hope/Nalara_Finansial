@@ -24,7 +24,6 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { useLanguage } from "@nalara/i18n";
 import { AccountingSidebarNav, type NavEntry } from "./accounting-sidebar-nav";
 // "use client" file — points at the dependency-free "./accounting-access"
 // subpath export rather than the "@nalara/auth" barrel, same reasoning as
@@ -116,8 +115,6 @@ export function AccountingWorkspace({
   budgetVsActual,
   sakEmkmNotesText,
   currentUserRole,
-  canUsePayroll,
-  canUseIntegrations,
 }: {
   fiscalYear: string;
   accounts: AccountOption[];
@@ -171,10 +168,7 @@ export function AccountingWorkspace({
   budgetVsActual: BudgetVsActualRow[];
   sakEmkmNotesText: string;
   currentUserRole: string;
-  canUsePayroll: boolean;
-  canUseIntegrations: boolean;
 }) {
-  const { t } = useLanguage();
   const canWrite = canWriteAccounting(currentUserRole);
   const canApprove = canApproveAccounting(currentUserRole);
   // Grouped Xero-style: Sales / Purchases / Accounting / Reports each
@@ -184,12 +178,12 @@ export function AccountingWorkspace({
   const navEntries: NavEntry[] = [
     {
       key: "sales",
-      label: t("accounting.nav.sales"),
+      label: "Sales",
       icon: ShoppingCart,
       children: [
         {
           key: "invoices",
-          label: t("accounting.nav.invoices"),
+          label: "Invoices",
           icon: FileText,
           content: (
             <InvoicesView
@@ -204,7 +198,7 @@ export function AccountingWorkspace({
         },
         {
           key: "quotes",
-          label: t("accounting.nav.quotes"),
+          label: "Quotes",
           icon: FilePenLine,
           content: (
             <QuotesView customers={customers} quotes={quotes} revenueAccounts={revenueAccounts} items={inventoryItems} warehouses={warehouses} />
@@ -212,7 +206,7 @@ export function AccountingWorkspace({
         },
         {
           key: "credit-notes",
-          label: t("accounting.nav.creditNotes"),
+          label: "Credit Notes",
           icon: Undo2,
           content: (
             <CreditNotesView
@@ -227,7 +221,7 @@ export function AccountingWorkspace({
         },
         {
           key: "coretax-filing",
-          label: t("accounting.nav.coretaxFiling"),
+          label: "Coretax Filing",
           icon: Landmark,
           content: <CoretaxFilingView rows={coretaxFilings} />,
         },
@@ -235,12 +229,12 @@ export function AccountingWorkspace({
     },
     {
       key: "purchases",
-      label: t("accounting.nav.purchases"),
+      label: "Purchases",
       icon: ShoppingBag,
       children: [
         {
           key: "bills",
-          label: t("accounting.nav.bills"),
+          label: "Bills",
           icon: Receipt,
           content: (
             <BillsView
@@ -255,7 +249,7 @@ export function AccountingWorkspace({
         },
         {
           key: "purchase-orders",
-          label: t("accounting.nav.purchaseOrders"),
+          label: "Purchase Orders",
           icon: ClipboardList,
           content: (
             <PurchaseOrdersView vendors={vendors} purchaseOrders={purchaseOrders} expenseAccounts={expenseAccounts} items={inventoryItems} warehouses={warehouses} />
@@ -263,7 +257,7 @@ export function AccountingWorkspace({
         },
         {
           key: "expense-claims",
-          label: t("accounting.nav.expenseClaims"),
+          label: "Expense Claims",
           icon: Wallet,
           content: <ExpenseClaimsView employees={employees} expenseAccounts={expenseAccounts} paidFromAccounts={bankAccounts} claims={expenseClaims} />,
         },
@@ -271,12 +265,12 @@ export function AccountingWorkspace({
     },
     {
       key: "accounting",
-      label: t("accounting.nav.accounting"),
+      label: "Accounting",
       icon: BookOpen,
       children: [
         {
           key: "entries",
-          label: t("accounting.nav.journalEntries"),
+          label: "Journal Entries",
           icon: BookText,
           content: (
             <div className="flex flex-col gap-6">
@@ -287,13 +281,13 @@ export function AccountingWorkspace({
         },
         {
           key: "ledger",
-          label: t("accounting.nav.generalLedger"),
+          label: "General Ledger",
           icon: BookOpen,
           content: <GeneralLedgerView accounts={accounts} lines={ledgerLines} />,
         },
         {
           key: "reconciliation",
-          label: t("accounting.nav.bankReconciliation"),
+          label: "Bank Reconciliation",
           icon: Banknote,
           content: (
             <ReconciliationView
@@ -308,7 +302,7 @@ export function AccountingWorkspace({
         },
         {
           key: "recurring",
-          label: t("accounting.nav.recurring"),
+          label: "Recurring",
           icon: RefreshCw,
           content: (
             <RecurringView
@@ -323,19 +317,19 @@ export function AccountingWorkspace({
         },
         {
           key: "fixed-assets",
-          label: t("accounting.nav.fixedAssets"),
+          label: "Fixed Assets",
           icon: Building2,
           content: <FixedAssetsView accounts={accounts} assets={fixedAssets} />,
         },
         {
           key: "exchange-rates",
-          label: t("accounting.nav.exchangeRates"),
+          label: "Exchange Rates",
           icon: ArrowLeftRight,
           content: <ExchangeRatesView rates={exchangeRates} />,
         },
         {
           key: "audit-trail",
-          label: t("accounting.nav.auditTrail"),
+          label: "Audit Trail",
           icon: History,
           content: <AuditTrailView rows={auditLogRows} />,
         },
@@ -343,12 +337,12 @@ export function AccountingWorkspace({
     },
     {
       key: "reports",
-      label: t("accounting.nav.reports"),
+      label: "Reports",
       icon: ChartColumn,
       children: [
         {
           key: "reports",
-          label: t("accounting.nav.financialReports"),
+          label: "Financial Reports",
           icon: ChartColumn,
           content: (
             <ReportsView
@@ -369,7 +363,7 @@ export function AccountingWorkspace({
         },
         {
           key: "cashflow",
-          label: t("accounting.nav.cashFlow"),
+          label: "Cash Flow",
           icon: TrendingUp,
           content: <CashflowView currentCashCents={currentCashCents} buckets={cashflowBuckets} />,
         },
@@ -377,7 +371,7 @@ export function AccountingWorkspace({
     },
     {
       key: "inventory",
-      label: t("accounting.nav.inventory"),
+      label: "Inventory",
       icon: Package,
       content: (
         <InventoryView warehouses={warehouses} items={inventoryItems} stock={stock} movements={movements} accounts={accounts} />
@@ -385,13 +379,13 @@ export function AccountingWorkspace({
     },
     {
       key: "payroll",
-      label: t("accounting.nav.payroll"),
+      label: "Payroll",
       icon: Users,
       content: <PayrollView employees={employees} payRuns={payRuns} deductionsAccounts={accounts} paidFromAccounts={bankAccounts} />,
     },
     {
       key: "tax",
-      label: t("accounting.nav.taxPayments"),
+      label: "Tax & Payments",
       icon: Landmark,
       content: (
         <TaxView
@@ -404,7 +398,7 @@ export function AccountingWorkspace({
     },
     {
       key: "marketplace",
-      label: t("accounting.nav.marketplaceSync"),
+      label: "Marketplace Sync",
       icon: Store,
       content: (
         <MarketplaceView
@@ -417,7 +411,7 @@ export function AccountingWorkspace({
     },
     {
       key: "delivery",
-      label: t("accounting.nav.deliverySync"),
+      label: "Delivery Sync",
       icon: Bike,
       content: (
         <DeliveryView
@@ -430,11 +424,5 @@ export function AccountingWorkspace({
     },
   ];
 
-  const availableNavEntries = navEntries.filter((entry) => {
-    if (entry.key === "payroll") return canUsePayroll;
-    if (entry.key === "marketplace" || entry.key === "delivery") return canUseIntegrations;
-    return true;
-  });
-
-  return <AccountingSidebarNav entries={availableNavEntries} defaultActiveKey="entries" canWrite={canWrite} canApprove={canApprove} />;
+  return <AccountingSidebarNav entries={navEntries} defaultActiveKey="entries" canWrite={canWrite} canApprove={canApprove} />;
 }

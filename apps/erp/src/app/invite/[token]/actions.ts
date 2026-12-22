@@ -7,21 +7,13 @@ import { db } from "@nalara/db";
 import { invites, users } from "@nalara/db/schema";
 import { hashPassword } from "@nalara/auth";
 import { acceptInviteSchema } from "@nalara/auth";
-import { getServerI18n } from "@/lib/lang-server";
 
 export type AcceptInviteState = { error?: string } | undefined;
-
-const FIELD_ERROR_KEYS: Record<string, string> = {
-  token: "invite.invalid",
-  name: "authFlow.error.nameRequired",
-  password: "authFlow.error.passwordTooShort",
-};
 
 export async function acceptInviteAction(
   _prevState: AcceptInviteState,
   formData: FormData,
 ): Promise<AcceptInviteState> {
-  const { t } = await getServerI18n();
   const parsed = acceptInviteSchema.safeParse({
     token: formData.get("token"),
     name: formData.get("name"),
@@ -29,17 +21,15 @@ export async function acceptInviteAction(
   });
 
   if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0];
-    const key = typeof field === "string" ? FIELD_ERROR_KEYS[field] : undefined;
-    return { error: t(key ?? "authFlow.error.invalidInput") };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
 
   const { token, name, password } = parsed.data;
 
   const [invite] = await db.select().from(invites).where(eq(invites.token, token)).limit(1);
-  if (!invite) return { error: t("invite.invalid") };
-  if (invite.acceptedAt) return { error: t("invite.used") };
-  if (invite.expiresAt < new Date()) return { error: t("invite.expired") };
+  if (!invite) return { error: "This invite is invalid." };
+  if (invite.acceptedAt) return { error: "This invite has already been used." };
+  if (invite.expiresAt < new Date()) return { error: "This invite has expired." };
 
   const [existingUser] = await db
     .select({ id: users.id })
@@ -47,7 +37,7 @@ export async function acceptInviteAction(
     .where(eq(users.email, invite.email))
     .limit(1);
   if (existingUser) {
-    return { error: t("authFlow.invite.emailExists") };
+    return { error: "An account with that email already exists, sign in instead." };
   }
 
   const passwordHash = await hashPassword(password);
@@ -73,7 +63,7 @@ export async function acceptInviteAction(
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return { error: t("authFlow.error.autoSignInFailed") };
+      return { error: "Account created, but automatic sign-in failed. Please sign in manually." };
     }
     throw error;
   }

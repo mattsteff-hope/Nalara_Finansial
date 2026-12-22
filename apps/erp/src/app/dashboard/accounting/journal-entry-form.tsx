@@ -158,10 +158,10 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
               type="button"
               variant="ghost"
               size="icon"
-              className="text-muted-foreground transition-colors hover:text-foreground"
+              className="text-muted-foreground transition-transform active:scale-90"
               disabled={rows.length <= 2}
               onClick={() => removeRow(row.key)}
-              aria-label={t("je.removeLine")}
+              aria-label="Remove line"
             >
               ×
             </Button>
@@ -179,7 +179,7 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
         <span>
           {t("je.credits")}: <strong>{formatCents(totals.credit)}</strong>
         </span>
-        <span className={`font-medium transition-colors ${balanced ? "text-status-positive-fg" : "text-destructive"}`}>
+        <span className={`font-medium transition-colors ${balanced ? "text-emerald-600" : "text-destructive"}`}>
           {balanced ? t("je.balanced") : t("je.notBalanced")}
         </span>
       </div>
@@ -189,9 +189,9 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
           {state.error}
         </p>
       )}
-      {state?.success && <p className="text-sm text-status-positive-fg">{state.success}</p>}
+      {state?.success && <p className="text-sm text-emerald-600">{state.success}</p>}
 
-      <Button type="submit" disabled={pending} className="w-fit">
+      <Button type="submit" disabled={pending} className="w-fit transition-transform active:scale-[0.98]">
         {pending ? "…" : t("je.postEntry")}
       </Button>
     </form>

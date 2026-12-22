@@ -3,7 +3,6 @@
 import { useActionState } from "react";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
-import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { isBeaMeteraiRequired, BEA_METERAI_DUTY_CENTS, BEA_METERAI_THRESHOLD_CENTS } from "@/lib/bea-meterai";
 import { markStampDutyStampedAction, type StampDutyActionState } from "./stamp-duty-actions";
@@ -19,12 +18,11 @@ type StampDutyDocKind = "invoice" | "bill";
  * clutters the common case.
  */
 export function StampDutyBadge({ totalCents, stamped }: { totalCents: number; stamped: boolean }) {
-  const { t } = useLanguage();
   if (!isBeaMeteraiRequired(totalCents)) return null;
   return stamped ? (
-    <Badge className="bg-status-positive-bg text-status-positive-fg">{t("acctSales.stampDuty.badge.stamped")}</Badge>
+    <Badge className="bg-emerald-500/15 text-emerald-600">Meterai ✓</Badge>
   ) : (
-    <Badge className="bg-status-warning-bg text-status-warning-fg">{t("acctSales.stampDuty.badge.required")}</Badge>
+    <Badge className="bg-amber-500/15 text-amber-600">Meterai diperlukan</Badge>
   );
 }
 
@@ -41,28 +39,18 @@ export function StampDutyPanel({
   stamped: boolean;
   stampedAt: string | null;
 }) {
-  const { t, lang } = useLanguage();
   if (!isBeaMeteraiRequired(totalCents)) return null;
-  const stampedDate = stampedAt
-    ? new Date(stampedAt).toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-      })
-    : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-status-warning-fg/25 bg-status-warning-bg p-2 text-xs">
-      <span className="text-status-warning-fg">
-        {t("acctSales.stampDuty.panelText", {
-          amount: formatCents(totalCents),
-          threshold: formatCents(BEA_METERAI_THRESHOLD_CENTS),
-          duty: formatCents(BEA_METERAI_DUTY_CENTS),
-        })}
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs">
+      <span className="text-amber-700">
+        This document&apos;s value ({formatCents(totalCents)}) is above the {formatCents(BEA_METERAI_THRESHOLD_CENTS)} Bea Meterai
+        threshold — a {formatCents(BEA_METERAI_DUTY_CENTS)} stamp duty applies (UU No. 10/2020). Affix an e-meterai (via Peruri) or a
+        physical stamp, then mark it here.
       </span>
       {stamped ? (
-        <span className="font-medium text-status-positive-fg">
-          {stampedDate ? t("acctSales.stampDuty.stampedOn", { date: stampedDate }) : t("acctSales.stampDuty.stamped")} ✓
+        <span className="font-medium text-emerald-600">
+          Stamped{stampedAt ? ` on ${new Date(stampedAt).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })}` : ""} ✓
         </span>
       ) : (
         <MarkStampedForm kind={kind} id={id} />
@@ -72,17 +60,16 @@ export function StampDutyPanel({
 }
 
 function MarkStampedForm({ kind, id }: { kind: StampDutyDocKind; id: number }) {
-  const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<StampDutyActionState, FormData>(markStampDutyStampedAction, undefined);
   return (
     <form action={formAction} className="flex items-center gap-2">
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" size="sm" variant="outline" disabled={pending}>
-        {pending ? "…" : t("acctSales.stampDuty.markStamped")}
+        {pending ? "…" : "Mark as stamped"}
       </Button>
       {state?.error && <span className="text-destructive">{state.error}</span>}
-      {state?.success && <span className="text-status-positive-fg">{state.success}</span>}
+      {state?.success && <span className="text-emerald-600">{state.success}</span>}
     </form>
   );
 }

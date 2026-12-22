@@ -31,9 +31,6 @@
 
 :root {
   --radius: 0.375rem;
-  /* Native pickers (select menus, date fields, scrollbars) follow the page
-     theme instead of staying light while the app is dark. */
-  color-scheme: light;
 
   --background: #f5eee3; /* Paper */
   --foreground: #1c1915; /* Ink */
@@ -84,7 +81,6 @@
 
 
 .dark {
-  color-scheme: dark;
   /* Nalara Ink - the kitchen display and low-light rooms. */
   --background: #1c1915;
   --foreground: #f5eee3;
@@ -152,20 +148,6 @@ body {
   color: var(--foreground);
   font-family: var(--font-manrope), Arial, Helvetica, sans-serif;
   transition: background-color 0.35s ease, color 0.35s ease;
-}
-
-/* Native <select> menus are drawn by the operating system. Keep their popup
-   readable in both themes instead of inheriting light text onto a white list
-   when the rest of the app is dark. */
-select option,
-select optgroup {
-  background-color: var(--popover);
-  color: var(--popover-foreground);
-}
-
-select option:disabled {
-  color: var(--muted-foreground);
-  opacity: 1;
 }
 
 /*

@@ -1,6 +1,5 @@
 "use client";
 
-import { useLanguage } from "@nalara/i18n";
 import { createCustomerAction, toggleCustomerActiveAction } from "./contacts-actions";
 import { ContactsPanel, type ContactRow } from "./contacts-panel";
 import { InvoiceForm, type RevenueAccountOption } from "./invoice-form";
@@ -22,12 +21,11 @@ export function InvoicesView({
   items: ItemRow[];
   warehouses: WarehouseRow[];
 }) {
-  const { t } = useLanguage();
   return (
     <div className="flex flex-col gap-6">
       <ContactsPanel
-        title={t("acctSales.customers.title")}
-        emptyLabel={t("acctSales.customers.empty")}
+        title="Customers"
+        emptyLabel="No customers yet — add one above."
         contacts={customers}
         createAction={createCustomerAction}
         toggleAction={toggleCustomerActiveAction}

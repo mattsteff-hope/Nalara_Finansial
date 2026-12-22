@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { useLanguage } from "@nalara/i18n";
 
@@ -71,8 +72,13 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
 
   if (allDone) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md border border-status-positive-fg/25 bg-status-positive-bg px-4 py-2.5 text-sm">
-        <span className="text-status-positive-fg">{t("setup.complete")}</span>
+      <motion.div
+        initial={{ opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2 }}
+        className="flex items-center justify-between gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm"
+      >
+        <span className="text-emerald-700 dark:text-emerald-400">{t("setup.complete")}</span>
         <button
           type="button"
           onClick={dismiss}
@@ -80,12 +86,12 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
         >
           {t("setup.hide")}
         </button>
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div>
+    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
@@ -109,9 +115,7 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
               >
                 <span
                   className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs transition-colors ${
-                    step.complete
-                      ? "bg-status-positive-bg text-status-positive-fg"
-                      : "border border-border text-muted-foreground"
+                    step.complete ? "bg-emerald-500/15 text-emerald-600" : "border border-border text-muted-foreground"
                   }`}
                   aria-hidden
                 >
@@ -128,7 +132,7 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
                 {!step.complete && (
                   <Link
                     href={step.href}
-                    className="shrink-0 self-center text-xs font-medium text-primary transition-colors hover:underline"
+                    className="shrink-0 self-center text-xs font-medium text-brand transition-colors hover:underline"
                   >
                     {t("setup.go")}
                   </Link>
@@ -138,6 +142,6 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
           </ul>
         </CardContent>
       </Card>
-    </div>
+    </motion.div>
   );
 }

@@ -11,40 +11,15 @@ import { seedDefaultChartOfAccounts } from "@nalara/accounting-core";
 import { COA_TEMPLATE_OPTIONS, type CoaTemplateKey } from "@nalara/accounting-core";
 import { postJournalEntry } from "@nalara/accounting-core";
 import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
-import type { Lang } from "@nalara/i18n/messages";
-import { getServerI18n } from "@/lib/lang-server";
-import { companyHasFeature } from "@/lib/billing/server";
 
-type Translate = (key: string, params?: Record<string, string | number>) => string;
-
-function actorName(session: Awaited<ReturnType<typeof requireSession>>, unknownLabel: string) {
-  return session.user.name ?? session.user.email ?? unknownLabel;
+function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
+  return session.user.name ?? session.user.email ?? "Unknown";
 }
-
-function localizedAccountName(account: { nameEn: string; nameId: string }, lang: Lang) {
-  return lang === "id" ? account.nameId : account.nameEn;
-}
-
-/** Translates a Zod issue whose message was set to a message key; never leaks raw Zod copy. */
-function localizedIssue(t: Translate, issue: { message?: string } | undefined, fallbackKey: string) {
-  const message = issue?.message;
-  return message && message.startsWith("budgetOps.") ? t(message) : t(fallbackKey);
-}
-
-const DISPLAY_STATUSES = ["Approved", "Pending", "Review", "Rejected"];
-
-/** Stored status values stay untouched; only the display label is translated. */
-function localizedStatus(t: Translate, status: string) {
-  return DISPLAY_STATUSES.includes(status) ? t(`budgetOps.status.${status}`) : status;
-}
-
-/** Marker so callers can tell a missing company link apart from an auth failure. */
-class CompanyLinkError extends Error {}
 
 async function requireCompanyId() {
   const session = await requireSession();
   const companyId = session.user.companyId;
-  if (!companyId) throw new CompanyLinkError();
+  if (!companyId) throw new Error("Your account isn't linked to a company.");
   return { session, companyId };
 }
 
@@ -60,10 +35,9 @@ export async function seedChartOfAccountsAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, tCount, lang } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: t("pos.notLinked") };
+  if (!companyId) return { error: "Your account isn't linked to a company." };
 
   const templateRaw = formData.get("coaTemplate");
   const templateKey: CoaTemplateKey = COA_TEMPLATE_OPTIONS.some((opt) => opt.key === templateRaw)
@@ -73,17 +47,12 @@ export async function seedChartOfAccountsAction(
   await db.transaction(async (tx) => {
     const count = await seedDefaultChartOfAccounts(tx, companyId, templateKey);
     if (count > 0) {
-      const templateOption = COA_TEMPLATE_OPTIONS.find((opt) => opt.key === templateKey);
-      const templateLabel = templateOption
-        ? lang === "id"
-          ? templateOption.labelId
-          : templateOption.labelEn
-        : t("budgetOps.coaTemplateFallback");
+      const templateLabel = COA_TEMPLATE_OPTIONS.find((opt) => opt.key === templateKey)?.labelEn ?? "General";
       await logAudit(tx, {
         companyId,
-        userName: actorName(session, t("budgetOps.unknownUser")),
-        action: t("budgetOps.audit.coaSeeded"),
-        detail: tCount("budgetOps.audit.coaSeededDetail", count, { template: templateLabel }),
+        userName: actorName(session),
+        action: "Chart of Accounts seeded",
+        detail: `${count} account(s) created from the "${templateLabel}" Indonesian PSAK/tax template.`,
       });
     }
   });
@@ -94,33 +63,21 @@ export async function seedChartOfAccountsAction(
 // ---------- Add a budget line for a Chart of Accounts account ----------
 
 const addLineSchema = z.object({
-  fiscalYear: z
-    .string({ error: "budgetOps.error.fiscalYear" })
-    .trim()
-    .regex(/^\d{4}$/, "budgetOps.error.fiscalYear"),
-  coaAccountId: z.coerce.number({ error: "budgetOps.error.invalidInput" }).int("budgetOps.error.invalidInput"),
-  budget: z.string({ error: "budgetOps.error.invalidInput" }),
-  notes: z
-    .string({ error: "budgetOps.error.invalidInput" })
-    .trim()
-    .max(500, "budgetOps.error.notesTooLong")
-    .optional(),
+  fiscalYear: z.string().trim().regex(/^\d{4}$/, "Enter a 4-digit fiscal year, e.g. 2027."),
+  coaAccountId: z.coerce.number().int(),
+  budget: z.string(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export async function addCompanyBudgetLineAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
-  }
-
-  if (!(await companyHasFeature(companyId, "budgets"))) {
-    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const parsed = addLineSchema.safeParse({
@@ -129,17 +86,17 @@ export async function addCompanyBudgetLineAction(
     budget: formData.get("budget"),
     notes: formData.get("notes") || undefined,
   });
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   const budgetCents = parseAmountToCents(parsed.data.budget);
-  if (budgetCents === null || budgetCents < 0) return { error: t("budgetOps.error.nonNegativeAmount") };
+  if (budgetCents === null || budgetCents < 0) return { error: "Enter a valid, non-negative amount." };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, parsed.data.coaAccountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: t("budgetOps.error.accountNotFound") };
+  if (!account) return { error: "Account not found." };
 
   const [existingLine] = await db
     .select({ id: companyBudgetLines.id })
@@ -153,12 +110,7 @@ export async function addCompanyBudgetLineAction(
     )
     .limit(1);
   if (existingLine) {
-    return {
-      error: t("budgetOps.error.duplicateLine", {
-        account: localizedAccountName(account, lang),
-        year: parsed.data.fiscalYear,
-      }),
-    };
+    return { error: `"${account.nameEn}" already has a budget line for FY${parsed.data.fiscalYear}, edit it instead of adding another.` };
   }
 
   await db.transaction(async (tx) => {
@@ -171,14 +123,9 @@ export async function addCompanyBudgetLineAction(
     });
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.lineAdded"),
-      detail: t("budgetOps.audit.lineAddedDetail", {
-        code: account.code,
-        account: localizedAccountName(account, lang),
-        amount: formatCents(budgetCents),
-        year: parsed.data.fiscalYear,
-      }),
+      userName: actorName(session),
+      action: "Annual budget line added",
+      detail: `${account.code} ${account.nameEn} budgeted at ${formatCents(budgetCents)} for FY${parsed.data.fiscalYear}.`,
     });
   });
 
@@ -188,30 +135,21 @@ export async function addCompanyBudgetLineAction(
 // ---------- Edit an existing company budget line ----------
 
 const updateLineSchema = z.object({
-  lineId: z.coerce.number({ error: "budgetOps.error.invalidInput" }).int("budgetOps.error.invalidInput"),
-  budget: z.string({ error: "budgetOps.error.invalidInput" }),
-  status: z.enum(["Approved", "Pending", "Review", "Rejected"], { error: "budgetOps.error.invalidInput" }),
-  notes: z
-    .string({ error: "budgetOps.error.invalidInput" })
-    .trim()
-    .max(500, "budgetOps.error.notesTooLong")
-    .optional(),
+  lineId: z.coerce.number().int(),
+  budget: z.string(),
+  status: z.enum(["Approved", "Pending", "Review", "Rejected"]),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export async function updateCompanyBudgetLineAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
-  }
-
-  if (!(await companyHasFeature(companyId, "budgets"))) {
-    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const parsed = updateLineSchema.safeParse({
@@ -220,17 +158,17 @@ export async function updateCompanyBudgetLineAction(
     status: formData.get("status"),
     notes: formData.get("notes") || undefined,
   });
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   const budgetCents = parseAmountToCents(parsed.data.budget);
-  if (budgetCents === null || budgetCents < 0) return { error: t("budgetOps.error.nonNegativeAmount") };
+  if (budgetCents === null || budgetCents < 0) return { error: "Enter a valid, non-negative amount." };
 
   const [line] = await db
     .select()
     .from(companyBudgetLines)
     .where(and(eq(companyBudgetLines.id, parsed.data.lineId), eq(companyBudgetLines.companyId, companyId)))
     .limit(1);
-  if (!line) return { error: t("budgetOps.error.lineNotFound") };
+  if (!line) return { error: "Budget line not found." };
 
   const [account] = await db.select().from(chartOfAccounts).where(eq(chartOfAccounts.id, line.coaAccountId)).limit(1);
 
@@ -241,16 +179,9 @@ export async function updateCompanyBudgetLineAction(
       .where(eq(companyBudgetLines.id, line.id));
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.lineUpdated"),
-      detail: t("budgetOps.audit.lineUpdatedDetail", {
-        code: account?.code ?? "",
-        account: account ? localizedAccountName(account, lang) : t("coa.account"),
-        oldAmount: formatCents(line.budgetCents),
-        newAmount: formatCents(budgetCents),
-        oldStatus: localizedStatus(t, line.status),
-        newStatus: localizedStatus(t, parsed.data.status),
-      }),
+      userName: actorName(session),
+      action: "Annual budget line updated",
+      detail: `${account?.code ?? ""} ${account?.nameEn ?? "Account"}: ${formatCents(line.budgetCents)} → ${formatCents(budgetCents)}, status: ${line.status} → ${parsed.data.status}.`,
     });
   });
 
@@ -263,27 +194,22 @@ export async function removeCompanyBudgetLineAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
-  }
-
-  if (!(await companyHasFeature(companyId, "budgets"))) {
-    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   const lineId = Number(formData.get("lineId"));
-  if (!Number.isInteger(lineId)) return { error: t("budgetOps.error.invalidRequest") };
+  if (!Number.isInteger(lineId)) return { error: "Invalid request." };
 
   const [line] = await db
     .select()
     .from(companyBudgetLines)
     .where(and(eq(companyBudgetLines.id, lineId), eq(companyBudgetLines.companyId, companyId)))
     .limit(1);
-  if (!line) return { error: t("budgetOps.error.lineNotFound") };
+  if (!line) return { error: "Budget line not found." };
 
   const [account] = await db.select().from(chartOfAccounts).where(eq(chartOfAccounts.id, line.coaAccountId)).limit(1);
 
@@ -291,14 +217,9 @@ export async function removeCompanyBudgetLineAction(
     await tx.delete(companyBudgetLines).where(eq(companyBudgetLines.id, lineId));
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.lineRemoved"),
-      detail: t("budgetOps.audit.lineRemovedDetail", {
-        code: account?.code ?? "",
-        account: account ? localizedAccountName(account, lang) : t("coa.account"),
-        amount: formatCents(line.budgetCents),
-        year: line.fiscalYear,
-      }),
+      userName: actorName(session),
+      action: "Annual budget line removed",
+      detail: `${account?.code ?? ""} ${account?.nameEn ?? "Account"} (${formatCents(line.budgetCents)}, FY${line.fiscalYear}) removed.`,
     });
   });
 
@@ -320,29 +241,20 @@ export async function removeCompanyBudgetLineAction(
 const ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Revenue", "Expense"] as const;
 
 const createAccountSchema = z.object({
-  code: z
-    .string({ error: "budgetOps.error.codeRequired" })
-    .trim()
-    .min(1, "budgetOps.error.codeRequired")
-    .max(20, "budgetOps.error.codeTooLong"),
-  nameEn: z.string({ error: "budgetOps.error.nameEnMin" }).trim().min(2, "budgetOps.error.nameEnMin"),
-  nameId: z.string({ error: "budgetOps.error.nameIdMin" }).trim().min(2, "budgetOps.error.nameIdMin"),
-  accountType: z.enum(ACCOUNT_TYPES, { error: "budgetOps.error.invalidInput" }),
-  category: z
-    .string({ error: "budgetOps.error.categoryRequired" })
-    .trim()
-    .min(2, "budgetOps.error.categoryRequired")
-    .max(100, "budgetOps.error.categoryTooLong"),
+  code: z.string().trim().min(1, "Code is required.").max(20),
+  nameEn: z.string().trim().min(2, "English name must be at least 2 characters."),
+  nameId: z.string().trim().min(2, "Indonesian name must be at least 2 characters."),
+  accountType: z.enum(ACCOUNT_TYPES),
+  category: z.string().trim().min(2, "Category is required.").max(100),
 });
 
 export async function createCoaAccountAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: t("pos.notLinked") };
+  if (!companyId) return { error: "Your account isn't linked to a company." };
 
   const parsed = createAccountSchema.safeParse({
     code: formData.get("code"),
@@ -351,14 +263,14 @@ export async function createCoaAccountAction(
     accountType: formData.get("accountType"),
     category: formData.get("category"),
   });
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   const [existing] = await db
     .select({ id: chartOfAccounts.id })
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, parsed.data.code)))
     .limit(1);
-  if (existing) return { error: t("budgetOps.error.codeInUse", { code: parsed.data.code }) };
+  if (existing) return { error: `Account code "${parsed.data.code}" is already in use.` };
 
   const existingAccounts = await db
     .select({ sortOrder: chartOfAccounts.sortOrder })
@@ -378,13 +290,9 @@ export async function createCoaAccountAction(
     });
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.accountAdded"),
-      detail: t("budgetOps.audit.accountAddedDetail", {
-        code: parsed.data.code,
-        account: lang === "id" ? parsed.data.nameId : parsed.data.nameEn,
-        type: t(`accountType.${parsed.data.accountType}`),
-      }),
+      userName: actorName(session),
+      action: "Chart of Accounts account added",
+      detail: `${parsed.data.code} ${parsed.data.nameEn} (${parsed.data.accountType}) added.`,
     });
   });
 
@@ -392,30 +300,21 @@ export async function createCoaAccountAction(
 }
 
 const updateAccountSchema = z.object({
-  accountId: z.coerce.number({ error: "budgetOps.error.invalidInput" }).int("budgetOps.error.invalidInput"),
-  code: z
-    .string({ error: "budgetOps.error.codeRequired" })
-    .trim()
-    .min(1, "budgetOps.error.codeRequired")
-    .max(20, "budgetOps.error.codeTooLong"),
-  nameEn: z.string({ error: "budgetOps.error.nameEnMin" }).trim().min(2, "budgetOps.error.nameEnMin"),
-  nameId: z.string({ error: "budgetOps.error.nameIdMin" }).trim().min(2, "budgetOps.error.nameIdMin"),
-  accountType: z.enum(ACCOUNT_TYPES, { error: "budgetOps.error.invalidInput" }),
-  category: z
-    .string({ error: "budgetOps.error.categoryRequired" })
-    .trim()
-    .min(2, "budgetOps.error.categoryRequired")
-    .max(100, "budgetOps.error.categoryTooLong"),
+  accountId: z.coerce.number().int(),
+  code: z.string().trim().min(1, "Code is required.").max(20),
+  nameEn: z.string().trim().min(2, "English name must be at least 2 characters."),
+  nameId: z.string().trim().min(2, "Indonesian name must be at least 2 characters."),
+  accountType: z.enum(ACCOUNT_TYPES),
+  category: z.string().trim().min(2, "Category is required.").max(100),
 });
 
 export async function updateCoaAccountAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: t("pos.notLinked") };
+  if (!companyId) return { error: "Your account isn't linked to a company." };
 
   const parsed = updateAccountSchema.safeParse({
     accountId: formData.get("accountId"),
@@ -425,14 +324,14 @@ export async function updateCoaAccountAction(
     accountType: formData.get("accountType"),
     category: formData.get("category"),
   });
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidInput") };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, parsed.data.accountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: t("budgetOps.error.accountNotFound") };
+  if (!account) return { error: "Account not found." };
 
   if (parsed.data.code !== account.code) {
     const [clash] = await db
@@ -440,7 +339,7 @@ export async function updateCoaAccountAction(
       .from(chartOfAccounts)
       .where(and(eq(chartOfAccounts.companyId, companyId), eq(chartOfAccounts.code, parsed.data.code)))
       .limit(1);
-    if (clash) return { error: t("budgetOps.error.codeInUse", { code: parsed.data.code }) };
+    if (clash) return { error: `Account code "${parsed.data.code}" is already in use.` };
   }
 
   await db.transaction(async (tx) => {
@@ -456,11 +355,9 @@ export async function updateCoaAccountAction(
       .where(eq(chartOfAccounts.id, account.id));
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.accountUpdated"),
-      detail: `${account.code} ${localizedAccountName(account, lang)} → ${parsed.data.code} ${
-        lang === "id" ? parsed.data.nameId : parsed.data.nameEn
-      }.`,
+      userName: actorName(session),
+      action: "Chart of Accounts account updated",
+      detail: `${account.code} ${account.nameEn} → ${parsed.data.code} ${parsed.data.nameEn}.`,
     });
   });
 
@@ -471,20 +368,19 @@ export async function toggleCoaAccountActiveAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t, lang } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: t("pos.notLinked") };
+  if (!companyId) return { error: "Your account isn't linked to a company." };
 
   const accountId = Number(formData.get("accountId"));
-  if (!Number.isInteger(accountId)) return { error: t("budgetOps.error.invalidRequest") };
+  if (!Number.isInteger(accountId)) return { error: "Invalid request." };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, accountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: t("budgetOps.error.accountNotFound") };
+  if (!account) return { error: "Account not found." };
 
   const nextActive = !account.isActive;
 
@@ -492,9 +388,9 @@ export async function toggleCoaAccountActiveAction(
     await tx.update(chartOfAccounts).set({ isActive: nextActive }).where(eq(chartOfAccounts.id, account.id));
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t(nextActive ? "budgetOps.audit.accountReactivated" : "budgetOps.audit.accountDeactivated"),
-      detail: `${account.code} ${localizedAccountName(account, lang)}.`,
+      userName: actorName(session),
+      action: nextActive ? "Chart of Accounts account reactivated" : "Chart of Accounts account deactivated",
+      detail: `${account.code} ${account.nameEn}.`,
     });
   });
 
@@ -502,31 +398,30 @@ export async function toggleCoaAccountActiveAction(
 }
 
 const moveAccountSchema = z.object({
-  accountId: z.coerce.number({ error: "budgetOps.error.invalidRequest" }).int("budgetOps.error.invalidRequest"),
-  direction: z.enum(["up", "down"], { error: "budgetOps.error.invalidRequest" }),
+  accountId: z.coerce.number().int(),
+  direction: z.enum(["up", "down"]),
 });
 
 export async function moveCoaAccountAction(
   _prevState: CompanyBudgetLineFormState,
   formData: FormData,
 ): Promise<CompanyBudgetLineFormState> {
-  const { t } = await getServerI18n();
   const session = await requireClientAdmin();
   const companyId = session.user.companyId;
-  if (!companyId) return { error: t("pos.notLinked") };
+  if (!companyId) return { error: "Your account isn't linked to a company." };
 
   const parsed = moveAccountSchema.safeParse({
     accountId: formData.get("accountId"),
     direction: formData.get("direction"),
   });
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidRequest") };
+  if (!parsed.success) return { error: "Invalid request." };
 
   const [account] = await db
     .select()
     .from(chartOfAccounts)
     .where(and(eq(chartOfAccounts.id, parsed.data.accountId), eq(chartOfAccounts.companyId, companyId)))
     .limit(1);
-  if (!account) return { error: t("budgetOps.error.accountNotFound") };
+  if (!account) return { error: "Account not found." };
 
   const siblings = await db
     .select({ id: chartOfAccounts.id, sortOrder: chartOfAccounts.sortOrder })
@@ -561,26 +456,23 @@ export async function moveCoaAccountAction(
 const importRowSchema = z.discriminatedUnion("targetType", [
   z.object({
     targetType: z.literal("existing"),
-    companyBudgetLineId: z.number({ error: "budgetOps.error.invalidImportData" }).int("budgetOps.error.invalidImportData"),
-    description: z.string({ error: "budgetOps.error.invalidImportData" }),
-    amount: z.string({ error: "budgetOps.error.invalidImportData" }),
-    date: z.string({ error: "budgetOps.error.invalidImportData" }),
+    companyBudgetLineId: z.number().int(),
+    description: z.string(),
+    amount: z.string(),
+    date: z.string(),
   }),
   z.object({
     targetType: z.literal("new"),
-    coaAccountId: z.number({ error: "budgetOps.error.invalidImportData" }).int("budgetOps.error.invalidImportData"),
-    description: z.string({ error: "budgetOps.error.invalidImportData" }),
-    amount: z.string({ error: "budgetOps.error.invalidImportData" }),
-    date: z.string({ error: "budgetOps.error.invalidImportData" }),
+    coaAccountId: z.number().int(),
+    description: z.string(),
+    amount: z.string(),
+    date: z.string(),
   }),
 ]);
 
 const importCompanyActualsSchema = z.object({
-  fiscalYear: z
-    .string({ error: "budgetOps.error.fiscalYear" })
-    .trim()
-    .regex(/^\d{4}$/, "budgetOps.error.fiscalYear"),
-  rows: z.array(importRowSchema, { error: "budgetOps.error.invalidImportData" }).min(1, "budgetOps.error.noRowsToImport"),
+  fiscalYear: z.string().trim().regex(/^\d{4}$/, "Enter a 4-digit fiscal year, e.g. 2027."),
+  rows: z.array(importRowSchema).min(1, "No rows to import."),
 });
 
 export type ImportCompanyActualsState = { error?: string; success?: string } | undefined;
@@ -589,27 +481,22 @@ export async function importCompanyBudgetActualsAction(
   _prevState: ImportCompanyActualsState,
   formData: FormData,
 ): Promise<ImportCompanyActualsState> {
-  const { t, tCount } = await getServerI18n();
   let session, companyId;
   try {
     ({ session, companyId } = await requireCompanyId());
   } catch (error) {
-    return { error: error instanceof CompanyLinkError ? t("pos.notLinked") : t("budgetOps.error.notAuthorized") };
-  }
-
-  if (!(await companyHasFeature(companyId, "budgets"))) {
-    return { error: t("billing.error.featureNotIncluded", { feature: t("billing.feature.budgets") }) };
+    return { error: error instanceof Error ? error.message : "Not authorized." };
   }
 
   let payload: unknown;
   try {
     payload = JSON.parse(String(formData.get("payload") ?? "{}"));
   } catch {
-    return { error: t("budgetOps.error.malformedImport") };
+    return { error: "Malformed import payload." };
   }
 
   const parsed = importCompanyActualsSchema.safeParse(payload);
-  if (!parsed.success) return { error: localizedIssue(t, parsed.error.issues[0], "budgetOps.error.invalidImportData") };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid import data." };
 
   // CSV rows have no "paid from" column, so imported spend posts against
   // one default disbursement account (Bank Accounts, falling back to
@@ -623,7 +510,8 @@ export async function importCompanyBudgetActualsAction(
     .limit(1);
   if (!defaultCashAccount) {
     return {
-      error: t("budgetOps.error.noCashAccount"),
+      error:
+        'No "Bank Accounts" or "Cash" account (codes 1102/1101) found on your Chart of Accounts to post imported spend against.',
     };
   }
 
@@ -696,14 +584,14 @@ export async function importCompanyBudgetActualsAction(
       await postJournalEntry(tx, {
         companyId,
         entryDate: row.date,
-        memo: row.description?.trim() || t("budgetOps.memo.importedSpend", { id: companyBudgetLineId }),
+        memo: row.description?.trim() || `Imported spend (budget line #${companyBudgetLineId})`,
         lines: [
           { coaAccountId: debitAccountId, direction: "debit", amountCents, memo: row.description || null },
           { coaAccountId: defaultCashAccount.id, direction: "credit", amountCents, memo: null },
         ],
         source: "manual",
         createdByUserId: session.user.id,
-        actorName: actorName(session, t("budgetOps.unknownUser")),
+        actorName: actorName(session),
       });
 
       postedCount++;
@@ -712,15 +600,12 @@ export async function importCompanyBudgetActualsAction(
 
     await logAudit(tx, {
       companyId,
-      userName: actorName(session, t("budgetOps.unknownUser")),
-      action: t("budgetOps.audit.importAction"),
-      detail: `${tCount("budgetOps.audit.importPosted", postedCount, {
-        total: formatCents(postedTotalCents),
-        year: parsed.data.fiscalYear,
-      })}${newLineCount > 0 ? ` ${tCount("budgetOps.audit.importNewLines", newLineCount)}` : ""}`,
+      userName: actorName(session),
+      action: "Annual budget Import Data",
+      detail: `${postedCount} transaction(s) posted, totaling ${formatCents(postedTotalCents)}${newLineCount > 0 ? `, ${newLineCount} new line item(s) created` : ""} for FY${parsed.data.fiscalYear}.`,
     });
   });
 
   revalidatePath("/dashboard/annual-budget");
-  return { success: tCount("budgetOps.import.success", postedCount) };
+  return { success: `Imported ${postedCount} transaction(s).` };
 }

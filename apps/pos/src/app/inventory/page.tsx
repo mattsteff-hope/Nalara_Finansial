@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@nalara/db";
 import {
   chartOfAccounts,
@@ -12,10 +12,10 @@ import {
   posStockReceiptLines,
   posStockTakes,
   vendors,
+  warehouses,
 } from "@nalara/db/schema";
 import { isKitchenOnlyRole, canManageInventory } from "@nalara/auth";
 import { requireSession } from "@nalara/auth";
-import { getActiveOutlets } from "@/lib/outlets";
 import { InventoryWorkspace } from "./inventory-workspace";
 
 export default async function InventoryPage({ searchParams }: PageProps<"/inventory">) {
@@ -34,7 +34,11 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
   }
   if (!canManageInventory(session.user.role)) redirect("/?tab=floor");
 
-  const allOutlets = (await getActiveOutlets(companyId)).map((outlet) => ({ id: outlet.id, name: outlet.name }));
+  const allOutlets = await db
+    .select({ id: warehouses.id, name: warehouses.name })
+    .from(warehouses)
+    .where(and(eq(warehouses.companyId, companyId), eq(warehouses.isActive, true)))
+    .orderBy(warehouses.name);
   if (allOutlets.length === 0) {
     return (
       <main className="flex flex-col gap-2 p-6">
@@ -87,12 +91,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
         .where(and(eq(posStockReceipts.companyId, companyId), eq(posStockReceipts.warehouseId, warehouseId)))
         .orderBy(desc(posStockReceipts.id))
         .limit(10),
-      db
-        .select({ receiptId: posStockReceiptLines.receiptId, lines: sql<number>`count(*)` })
-        .from(posStockReceiptLines)
-        .innerJoin(posStockReceipts, eq(posStockReceipts.id, posStockReceiptLines.receiptId))
-        .where(and(eq(posStockReceipts.companyId, companyId), eq(posStockReceipts.warehouseId, warehouseId)))
-        .groupBy(posStockReceiptLines.receiptId),
+      db.select({ receiptId: posStockReceiptLines.receiptId }).from(posStockReceiptLines),
       db
         .select({ id: posStockTakes.id, memo: posStockTakes.memo, netVarianceCents: posStockTakes.netVarianceCents, createdAt: posStockTakes.createdAt })
         .from(posStockTakes)
@@ -130,7 +129,10 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
     ]);
 
   const stockByItemId = new Map(stockRows.map((row) => [row.itemId, row]));
-  const receiptLineCount = new Map(receiptLineRows.map((row) => [row.receiptId, Number(row.lines)]));
+  const receiptLineCount = new Map<number, number>();
+  for (const line of receiptLineRows) {
+    receiptLineCount.set(line.receiptId, (receiptLineCount.get(line.receiptId) ?? 0) + 1);
+  }
 
   const recipeByMenuItem = new Map<number, typeof recipeRows>();
   for (const recipe of recipeRows) {

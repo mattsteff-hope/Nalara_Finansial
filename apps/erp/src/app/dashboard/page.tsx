@@ -7,8 +7,6 @@ import { accountBalances, signedBalanceCents } from "@nalara/accounting-core";
 import { formatCents } from "@nalara/accounting-core";
 import { DashboardHub, type HubFeature } from "./dashboard-hub";
 import { SetupChecklist, type SetupStep } from "./setup-checklist";
-import { posAppUrl } from "@/lib/app-urls";
-import { getServerI18n } from "@/lib/lang-server";
 
 /**
  * Post-login hub (Phase 9, "after login, users face several options
@@ -37,7 +35,6 @@ import { getServerI18n } from "@/lib/lang-server";
 export default async function DashboardPage() {
   const session = await requireSession();
   const { companyId, role } = session.user;
-  const { t } = await getServerI18n();
   const currentFiscalYear = String(new Date().getFullYear());
 
   const company = companyId
@@ -102,29 +99,29 @@ export default async function DashboardPage() {
   const setupSteps: SetupStep[] = [
     {
       key: "profile",
-      label: t("setup.step.profile.label"),
-      description: t("setup.step.profile.desc"),
+      label: "Add your company address",
+      description: "Shown on every invoice and bill PDF you send out.",
       href: "/dashboard/settings",
       complete: !!company?.address,
     },
     {
       key: "coa",
-      label: t("setup.step.coa.label"),
-      description: t("setup.step.coa.desc"),
+      label: "Your Chart of Accounts is ready",
+      description: "Seeded automatically for you — review or customize it anytime.",
       href: "/dashboard/accounting",
       complete: coaAccountCount > 0,
     },
     {
       key: "teammate",
-      label: t("setup.step.teammate.label"),
-      description: t("setup.step.teammate.desc"),
+      label: "Invite your team",
+      description: "Bring in an Accountant, Bookkeeper, or Viewer to work alongside you.",
       href: "/dashboard/settings",
       complete: teammateCount > 1,
     },
     {
       key: "invoice",
-      label: t("setup.step.invoice.label"),
-      description: t("setup.step.invoice.desc"),
+      label: "Issue your first invoice",
+      description: "See the whole flow — from customer to PDF to payment — end to end.",
       href: "/dashboard/accounting",
       complete: invoiceCount > 0,
     },
@@ -155,9 +152,8 @@ export default async function DashboardPage() {
       stat: { kind: "count", countKey: "journalEntry", count: journalEntryCount },
     },
     {
-      href: posAppUrl("/"),
+      href: "/dashboard/pos",
       key: "pos",
-      external: true,
       stat: { kind: "count", countKey: "posOrder", count: posOrderCount },
     },
     {
@@ -176,12 +172,10 @@ export default async function DashboardPage() {
     });
   }
 
-  const firstName = session.user.name?.trim().split(/\s+/)[0] || session.user.email?.split("@")[0] || "Nalara";
-
   return (
     <main className="flex flex-1 flex-col gap-6">
       <DashboardHub
-        userName={firstName}
+        email={session.user.email ?? ""}
         companyName={company?.name ?? null}
         role={role}
         features={features}
