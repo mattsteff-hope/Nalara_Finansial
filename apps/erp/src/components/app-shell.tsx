@@ -26,6 +26,7 @@ import { useLanguage } from "@nalara/i18n";
 import { cn } from "@nalara/ui/utils";
 import { CompassLogo } from "@/components/compass-mark";
 import { LanguageSwitch } from "@/components/language-switch";
+import { QuickCreateMenu } from "@/components/quick-create-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { posAppUrl } from "@/lib/app-urls";
 
@@ -329,6 +330,7 @@ export function AppShell({
               </kbd>
             </button>
 
+            <QuickCreateMenu />
             <LanguageSwitch className="hidden sm:inline-flex" />
             <ThemeToggle />
 

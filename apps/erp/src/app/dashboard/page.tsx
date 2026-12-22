@@ -156,7 +156,7 @@ export default async function DashboardPage() {
       key: "invoice",
       label: t("setup.step.invoice.label"),
       description: t("setup.step.invoice.desc"),
-      href: "/dashboard/accounting",
+      href: "/dashboard/accounting#invoices",
       complete: invoiceCount > 0,
     },
   ];

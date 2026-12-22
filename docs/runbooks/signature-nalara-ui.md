@@ -157,3 +157,23 @@ paper N, clay dot).
   journal composer, invoice composer, `/erp` landing and `/pricing`. No body
   mojibake or horizontal overflow. The apex `/` marketing page keeps its
   separate blue/red Signal story palette for now.
+
+## Simpler paths — quick create and first-run flow
+
+- **Global `Buat` menu** in the shell topbar: opens a keyboard-accessible
+  menu with `Jurnal baru`, `Faktur baru`, `Tagihan baru` and `Anggaran
+  perusahaan`. It closes on action, outside click or Escape and is icon-only
+  on narrow screens. Each accounting action deep-links to the right tab
+  (`#entries`, `#invoices`, `#bills`), so the destination opens directly on
+  the composer instead of the list or journal.
+- **Dashboard** now has a `Buat faktur` shortcut beside `Catat jurnal` and
+  `Atur anggaran`. The setup checklist's `Terbitkan faktur pertama Anda`
+  step now also opens `#invoices` rather than the default journal tab.
+- **First customer/vendor:** the Pelanggan/Pemasok panel starts open when its
+  list is empty. Enter a customer and submit; the invoice composer appears
+  once the customer exists, with no extra panel click required.
+- **Same-page deep links:** Next's hash link appended fragments when already
+  on Accounting (`#invoices#entries`). Quick actions now replace the URL
+  cleanly and dispatch `hashchange`; the accounting nav listens to that event
+  and switches the active tab and open group. Verified Faktur -> Jurnal ->
+  Tagihan -> Faktur without a reload, plus from the dashboard shortcut.

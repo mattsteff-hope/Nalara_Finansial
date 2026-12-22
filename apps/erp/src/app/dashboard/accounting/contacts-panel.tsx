@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
@@ -46,13 +46,18 @@ export function ContactsPanel({
   showTaxIdFields?: boolean;
 }) {
   const { t } = useLanguage();
+  const [open, setOpen] = useState(contacts.length === 0);
   const [createState, createFormAction, createPending] = useActionState<ContactFormState, FormData>(
     createAction,
     undefined,
   );
 
   return (
-    <details className="rounded-lg border border-border p-4">
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-lg border border-border p-4"
+    >
       <summary className="cursor-pointer font-heading font-semibold transition-opacity hover:opacity-70">{title}</summary>
       <div className="mt-4 flex flex-col gap-4">
         <form id={`${idFieldName}-create-form`} action={createFormAction} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:items-end">

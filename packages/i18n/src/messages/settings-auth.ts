@@ -511,7 +511,10 @@ export const settingsAuth: Dict = {
     id: "Inilah gambaran pembukuan Anda hari ini — apa yang bergerak, apa yang sudah beres, dan apa yang perlu dilihat lebih dekat.",
   },
   "desk.quickJournal": { en: "Record a journal", id: "Catat jurnal" },
+  "desk.quickInvoice": { en: "Create invoice", id: "Buat faktur" },
   "desk.quickBudget": { en: "Set a budget", id: "Atur anggaran" },
+  "quickCreate.button": { en: "Create", id: "Buat" },
+  "quickCreate.title": { en: "Quick create", id: "Buat cepat" },
   "desk.today": { en: "Today", id: "Hari ini" },
   "desk.todaySummary": {
     en: "{open} invoices open · {overdue} overdue",

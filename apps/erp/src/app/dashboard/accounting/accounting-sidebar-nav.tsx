@@ -66,16 +66,20 @@ export function AccountingSidebarNav({
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(initialOpenGroup ? [initialOpenGroup] : []));
 
   useEffect(() => {
-    const hash = window.location.hash.slice(1);
-    if (!hash) return;
-    const exists = entries.some((entry) =>
-      isGroup(entry) ? entry.children.some((child) => child.key === hash) : entry.key === hash,
-    );
-    if (!exists) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActiveKey(hash);
-    const parent = findGroupKeyFor(entries, hash);
-    if (parent) setOpenGroups((prev) => new Set(prev).add(parent));
+    function syncFromHash() {
+      const hash = window.location.hash.slice(1);
+      if (!hash) return;
+      const exists = entries.some((entry) =>
+        isGroup(entry) ? entry.children.some((child) => child.key === hash) : entry.key === hash,
+      );
+      if (!exists) return;
+      setActiveKey(hash);
+      const parent = findGroupKeyFor(entries, hash);
+      if (parent) setOpenGroups((prev) => new Set(prev).add(parent));
+    }
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
   }, [entries]);
 
   const activeLeaf = useMemo(() => {

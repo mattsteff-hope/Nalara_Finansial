@@ -218,6 +218,13 @@ export function DashboardHub({
                   {t("desk.quickJournal")}
                 </Link>
                 <Link
+                  href="/dashboard/accounting#invoices"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-border/80 bg-background/45 px-4 text-sm font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-muted"
+                >
+                  <ReceiptText className="size-4 text-primary" aria-hidden />
+                  {t("desk.quickInvoice")}
+                </Link>
+                <Link
                   href="/dashboard/annual-budget"
                   className="inline-flex h-10 items-center gap-2 rounded-full border border-border/80 bg-background/45 px-4 text-sm font-medium text-foreground backdrop-blur-sm transition-colors hover:bg-muted"
                 >
