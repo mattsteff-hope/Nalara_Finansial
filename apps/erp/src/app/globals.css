@@ -31,6 +31,9 @@
 
 :root {
   --radius: 0.5rem;
+  /* Native pickers (select menus, date fields, scrollbars) follow the page
+     theme instead of staying light while the app is dark. */
+  color-scheme: light;
 
   --background: #f3f7f4; /* Fern Mist — 60%: sidebar, top bar, dashboard framing, card backgrounds */
   --foreground: #101c18; /* Forest Ink — 15.4:1 on Fern Mist */
@@ -101,6 +104,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Brand Book Vol. 02 §08 "Color: Dark" — "Low glare. High clarity."
      Unlike the old Brand Bible, this IS a ratified dark-mode palette,
      not an interim placeholder. */
@@ -221,6 +225,22 @@ body {
   font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
   font-variant-numeric: tabular-nums;
   transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+/* Native <select> menus are drawn by the operating system, not by Tailwind.
+   In dark mode a transparent select inherited the light text while Windows
+   drew the option list white, making every account/direction/status option
+   nearly invisible. Theme the native control and give options/optgroups the
+   popover pair explicitly so both light and dark lists stay readable. */
+select option,
+select optgroup {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+select option:disabled {
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 ::selection {
