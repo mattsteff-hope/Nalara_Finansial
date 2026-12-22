@@ -8,9 +8,8 @@ structure.
 
 ## D — Signature Nalara foundation
 
-- **Atmosphere:** a soft radial canvas, layered paper-like cards, the existing
-  Sora / IBM Plex Sans / Fern-Mist-and-Spruce-Jade palette, and a rounded
-  workspace sheet. No company colours or brand typefaces were changed.
+- **Atmosphere:** a soft radial canvas, layered paper-like cards, the new
+  Nalara Brand Book Edition 01 palette, and a rounded workspace sheet.
 - **Shell:** the desktop sidebar carries a calm gradient, the active item has a
   jade inset ring, the top bar is translucent and sticky, and route changes
   enter with a short fade. The global ERP card primitive now uses the same
@@ -128,3 +127,33 @@ flow, **Faktur / Invoices**, without changing its server contract:
   confirmed it through the review sheet, saw the success notice and invoice
   card, filtered to it, saved a view, reloaded on `#invoices`, reapplied the
   view, and checked the Paid-empty / Overdue filters.
+
+## New Nalara brand identity applied — Edition 01
+
+The new brand direction is the warm **Composed Paper** system used by the
+current POS identity: **Paper, Ink, Clay, Jade and Sand**, with **Fraunces**
+for display and **Manrope** for interface copy, and the new N mark (ink field,
+paper N, clay dot).
+
+- **ERP tokens:** `:root`, `.dark` and `.data-dense` now map to Paper
+  `#f5eee3`, Ink `#1c1915`, Chalk `#fffdf8`, Clay `#b24a2f`, Jade `#2e5b4e`,
+  Sand `#efe6d8`, with warm dark surfaces. Status, chart and brand aliases
+  follow the same palette. Clay is the primary action, Jade is success/accent.
+- **Typography:** added self-hosted Fraunces and Manrope to the ERP; `font-heading`
+  maps to Fraunces and the body/UI font to Manrope. Instrument Serif remains for
+  the marketing story layer.
+- **Mark:** ERP `CompassMark`/`CompassLogo` now use the new N app mark and a
+  Fraunces lowercase `nalara` wordmark with a Manrope `FINANSIAL` descriptor.
+  The ERP favicon is the new PNG mark. The mark flows through the shell, auth,
+  `/erp` landing and pricing page.
+- **Signature surfaces:** the dashboard hero now has the four-column paper rule
+  grid, geometric clay/jade/gold markers, a Fraunces greeting with the name in
+  clay, and warm directional gradients; cards, drawers, journal composer and
+  invoice composer inherit the new tokens and typography.
+- **Auth shell:** updated its literal dark panel and light ledger-preview token
+  objects to the same Paper/Ink/Clay/Jade palette; footer copy now says
+  **Edition 01** instead of The Ledger Edition.
+- Verified in local Chromium at 1440px and 390px: login, dashboard light/dark,
+  journal composer, invoice composer, `/erp` landing and `/pricing`. No body
+  mojibake or horizontal overflow. The apex `/` marketing page keeps its
+  separate blue/red Signal story palette for now.

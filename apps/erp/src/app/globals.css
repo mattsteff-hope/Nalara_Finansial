@@ -30,131 +30,100 @@
  */
 
 :root {
-  --radius: 0.5rem;
-  /* Native pickers (select menus, date fields, scrollbars) follow the page
-     theme instead of staying light while the app is dark. */
+  /* Nalara Brand Book Edition 01: Paper / Ink / Clay / Jade / Sand. */
+  --radius: 0.375rem;
   color-scheme: light;
-
-  --background: #f3f7f4; /* Fern Mist — 60%: sidebar, top bar, dashboard framing, card backgrounds */
-  --foreground: #101c18; /* Forest Ink — 15.4:1 on Fern Mist */
-
-  --card: #ffffff; /* Pure Ledger White — 25%: active ledger rows, reconciliation grids, reports */
-  --card-foreground: #101c18;
-
-  --popover: #ffffff;
-  --popover-foreground: #101c18;
-
-  --primary: #165b49; /* Spruce Jade — 10%: primary buttons, mark ring, focus rings, headers */
-  --primary-foreground: #f3f7f4;
-  --primary-hover: #0f4335; /* Deep Spruce — pressed primary actions and links */
-
-  --secondary: #c88a2e; /* Warm Amber Gold — 5%: needle, pending approvals, subtle highlights */
-  --secondary-foreground: #101c18;
-
-  --muted: #e7efea; /* Soft Dew */
-  --muted-foreground: #4a5d56; /* Muted Pine — column labels, captions, timestamps, helper text */
-
-  --accent: #e7efea; /* Soft Dew — quiet hover/selected surface (amber is reserved for highlights) */
-  --accent-foreground: #101c18;
-
-  --destructive: #9e2a2b; /* Critical/Error/Overdue semantic token, not Signal Red (System layer never uses Signal Red) */
-  --destructive-foreground: #fdf2f2;
-
-  --border: #d4e0d9; /* Sage Hairline — 1px ledger borders, card dividers, input outlines */
-  --input: #d4e0d9;
-  --ring: #165b49;
-
-  /* Semantic status tokens (§08 "Light and dark pairings" — "Meaning
-     stays constant" between modes). Used for badges/pills, not large
-     fills. */
-  --status-positive-bg: #e6f4ee;
-  --status-positive-fg: #15694b;
-  --status-warning-bg: #fef5e7;
-  --status-warning-fg: #9a5b13;
-  --status-critical-bg: #fdf2f2;
-  --status-critical-fg: #9e2a2b;
-  --status-neutral-bg: #e7efea;
-  --status-neutral-fg: #4a5d56;
-
-  /* Chart marks are drawn only from Option 24; dark mode swaps to the
-     luminous equivalents so a chart stays legible on a dark surface. */
-  --chart-1: #165b49;
-  --chart-2: #c88a2e;
-  --chart-3: #4a5d56;
-  --mark-pivot: #0f4335;
-
-  /* Compatibility aliases for existing `brand-*` classes. These are
-     deliberately static: Option 24 does not allow a per-company accent. */
+  --background: #f5eee3;
+  --foreground: #1c1915;
+  --card: #fffdf8;
+  --card-foreground: #1c1915;
+  --popover: #fffdf8;
+  --popover-foreground: #1c1915;
+  --primary: #b24a2f;
+  --primary-foreground: #fffdf8;
+  --primary-hover: #9c3f28;
+  --secondary: #2e5b4e;
+  --secondary-foreground: #fffdf8;
+  --muted: #efe6d8;
+  --muted-foreground: #5f5951;
+  --accent: #efe6d8;
+  --accent-foreground: #1c1915;
+  --destructive: #a32a2a;
+  --destructive-foreground: #fffdf8;
+  --border: #d8c5ad;
+  --input: #d8c5ad;
+  --ring: #b24a2f;
+  --status-positive-bg: #e6efe8;
+  --status-positive-fg: #2e5b4e;
+  --status-warning-bg: #fbf0d9;
+  --status-warning-fg: #8a5a12;
+  --status-critical-bg: #f9e7e2;
+  --status-critical-fg: #a32a2a;
+  --status-neutral-bg: #efe6d8;
+  --status-neutral-fg: #5f5951;
+  --chart-1: #2e5b4e;
+  --chart-2: #b24a2f;
+  --chart-3: #c8a45c;
+  --mark-pivot: #1c1915;
   --brand: var(--primary);
   --brand-hover: var(--primary-hover);
   --brand-light: var(--muted);
   --brand-foreground: var(--primary-foreground);
 }
 
+
 .data-dense {
-  --background: #ffffff;
-  --foreground: #101c18;
-  --card: #ffffff;
-  --card-foreground: #101c18;
-  --border: #e5e5e5;
-  --muted: #f3f7f4;
-  --muted-foreground: #4a5d56;
-  /* Amber/status colors stay reserved for badges/pills in this mode,
-     never applied as a background or large fill, see file header. */
+  --background: #fffdf8;
+  --foreground: #1c1915;
+  --card: #fffdf8;
+  --card-foreground: #1c1915;
+  --border: #d8c5ad;
+  --muted: #efe6d8;
+  --muted-foreground: #5f5951;
 }
+
 
 .dark {
   color-scheme: dark;
-  /* Brand Book Vol. 02 §08 "Color: Dark" — "Low glare. High clarity."
-     Unlike the old Brand Bible, this IS a ratified dark-mode palette,
-     not an interim placeholder. */
-  --background: #0b1411; /* Abyssal Pine — canvas */
-  --foreground: #edf3f0; /* Mist White — 14.8:1, no pure black/white */
-
-  --card: #121f1b; /* Deep Forest Slate — surface */
-  --card-foreground: #edf3f0;
-
-  --popover: #192b25; /* Canopy Charcoal — elevated */
-  --popover-foreground: #edf3f0;
-
-  --primary: #2aa382; /* Luminous Jade — action */
-  --primary-foreground: #0b1411;
-  --primary-hover: #38bd98; /* Bright Mint Jade — hover */
-
-  --secondary: #e0a343; /* Sunlit Ochre — accent */
-  --secondary-foreground: #0b1411;
-
-  --muted: #192b25;
-  --muted-foreground: #8fa39b; /* Silver Sage */
-
-  --accent: #192b25; /* Canopy Charcoal — quiet hover/selected surface */
-  --accent-foreground: #0b1411;
-
-  --destructive: #f87171;
-  --destructive-foreground: #2d1416;
-
-  --border: #22362f; /* Shadow Moss */
-  --input: #22362f;
-  --ring: #2aa382;
-
-  --status-positive-bg: #112a20;
-  --status-positive-fg: #4ade80;
-  --status-warning-bg: #2b2111;
-  --status-warning-fg: #fbbf24;
-  --status-critical-bg: #2d1416;
-  --status-critical-fg: #f87171;
-  --status-neutral-bg: #192b25;
-  --status-neutral-fg: #8fa39b;
-  --chart-1: #2aa382;
-  --chart-2: #e0a343;
-  --chart-3: #8fa39b;
-  --mark-pivot: #edf3f0;
-
+  /* Nalara Ink, the low-light side of Edition 01. */
+  --background: #1c1915;
+  --foreground: #f5eee3;
+  --card: #241f1a;
+  --card-foreground: #f5eee3;
+  --popover: #241f1a;
+  --popover-foreground: #f5eee3;
+  --primary: #c25a3c;
+  --primary-foreground: #fffdf8;
+  --primary-hover: #d06a4a;
+  --secondary: #6fa392;
+  --secondary-foreground: #1c1915;
+  --muted: #2a241d;
+  --muted-foreground: #c9bdac;
+  --accent: #2a241d;
+  --accent-foreground: #f5eee3;
+  --destructive: #e07a6a;
+  --destructive-foreground: #1c1915;
+  --border: #3a3128;
+  --input: #3a3128;
+  --ring: #c25a3c;
+  --status-positive-bg: #20342c;
+  --status-positive-fg: #8fc4b4;
+  --status-warning-bg: #352b1c;
+  --status-warning-fg: #e0b85a;
+  --status-critical-bg: #3a1f19;
+  --status-critical-fg: #e68a7b;
+  --status-neutral-bg: #2a241d;
+  --status-neutral-fg: #c9bdac;
+  --chart-1: #6fa392;
+  --chart-2: #c25a3c;
+  --chart-3: #e0b85a;
+  --mark-pivot: #f5eee3;
   --brand: var(--primary);
   --brand-hover: var(--primary-hover);
   --brand-light: var(--muted);
   --brand-foreground: var(--primary-foreground);
 }
+
 
 @theme inline {
   --color-background: var(--background);
@@ -201,8 +170,8 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-plex-sans);
-  --font-heading: var(--font-sora);
+  --font-sans: var(--font-manrope);
+  --font-heading: var(--font-fraunces);
   /* Editorial display only (§09 Typography: "Literature, not interface
      ... Never in product UI"). Not used anywhere under /dashboard or
      /login — only by the marketing page's own display headlines. */
@@ -222,7 +191,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-plex-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-manrope), Arial, Helvetica, sans-serif;
   font-variant-numeric: tabular-nums;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
@@ -436,19 +405,33 @@ select option:disabled {
 .desk-hero {
   isolation: isolate;
   background:
-    radial-gradient(110% 150% at 100% 0%, color-mix(in srgb, var(--primary) 24%, transparent), transparent 56%),
-    linear-gradient(135deg, color-mix(in srgb, var(--card) 91%, var(--primary) 9%), var(--card) 68%);
+    radial-gradient(96% 135% at 96% 4%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 56%),
+    linear-gradient(135deg, var(--card), color-mix(in srgb, var(--card) 89%, var(--primary) 11%));
+}
+
+.desk-hero::before {
+  position: absolute;
+  z-index: -1;
+  top: -7rem;
+  right: 8%;
+  width: 20rem;
+  height: 20rem;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 20%, transparent);
+  border-radius: 9999px;
+  content: "";
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 .desk-hero::after {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 17%, transparent) 1px, transparent 0);
-  background-size: 18px 18px;
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--foreground) 11%, transparent) 1px, transparent 1px);
+  background-size: 25% 100%;
   content: "";
-  opacity: 0.55;
-  mask-image: linear-gradient(120deg, transparent 52%, #000 100%);
+  opacity: 0.6;
+  mask-image: linear-gradient(110deg, transparent 38%, #000 100%);
   pointer-events: none;
 }
 
@@ -522,7 +505,7 @@ select option:disabled {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sora), var(--font-plex-sans), sans-serif;
+  font-family: var(--font-fraunces), Georgia, serif;
 }
 
 /*

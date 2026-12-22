@@ -588,7 +588,7 @@ function SidebarContent({
             </div>
           </div>
         </div>
-        <p className="mt-3 px-1 text-[10px] text-muted-foreground">The Ledger Edition · Vol. 02</p>
+        <p className="mt-3 px-1 text-[10px] text-muted-foreground">Nalara Brand Book · Edition 01</p>
       </div>
     </>
   );

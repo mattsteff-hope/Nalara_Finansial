@@ -12,25 +12,21 @@ import { LanguageProvider } from "@nalara/i18n";
 // so a new visitor always sees Nalara's actual brand surface first.
 const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("nalara-theme")==="dark"){document.documentElement.classList.add("dark");}}catch(e){}})();`;
 
-// Brand Book Vol. 02 ("The Ledger Edition") typography, §09 Typography.
-// Self-hosted (apps/erp/src/app/fonts) so `next build` never depends on
-// the Google Fonts download, which is flaky on this machine.
-const sora = localFont({
-  src: [
-    { path: "./fonts/sora-latin-600.woff2", weight: "600" },
-    { path: "./fonts/sora-latin-700.woff2", weight: "700" },
-  ],
-  variable: "--font-sora",
+// Nalara Brand Book Edition 01 typography: Fraunces for display, Manrope
+// for the interface. Self-hosted (apps/erp/src/app/fonts) so `next build`
+// never depends on a flaky Google Fonts download at build time.
+const fraunces = localFont({
+  src: "./fonts/fraunces-latin-full-normal.woff2",
+  variable: "--font-fraunces",
   display: "swap",
+  weight: "100 900",
 });
 
-const plexSans = localFont({
-  src: [
-    { path: "./fonts/ibm-plex-sans-latin-400.woff2", weight: "400" },
-    { path: "./fonts/ibm-plex-sans-latin-500.woff2", weight: "500" },
-  ],
-  variable: "--font-plex-sans",
+const manrope = localFont({
+  src: "./fonts/manrope-latin-wght-normal.woff2",
+  variable: "--font-manrope",
   display: "swap",
+  weight: "200 800",
 });
 
 // Editorial display face — §09: "Covers, long-form stories and campaign
@@ -58,7 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${sora.variable} ${plexSans.variable} ${instrumentSerif.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${manrope.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Script id="nalara-theme-init" strategy="beforeInteractive">

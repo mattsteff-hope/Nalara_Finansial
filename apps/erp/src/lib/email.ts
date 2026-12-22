@@ -78,7 +78,7 @@ function emailShell({
         <tr>
           <td style="border-top:1px solid #D4E0D9;padding:16px 28px 18px 28px;font-size:12px;line-height:1.55;color:#4A5D56;">
             ${footerText}
-            <p style="margin:8px 0 0 0;color:#4A5D56;">Nalara Finansial · The Ledger Edition</p>
+            <p style="margin:8px 0 0 0;color:#4A5D56;">Nalara Finansial · Edition 01</p>
           </td>
         </tr>
       </table>

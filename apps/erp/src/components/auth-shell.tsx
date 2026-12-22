@@ -22,33 +22,33 @@ import { ThemeToggle } from "@/components/theme-toggle";
  */
 
 const DARK_PANEL_TOKENS = {
-  "--background": "#0B1411",
-  "--foreground": "#EDF3F0",
-  "--card": "#121F1B",
-  "--card-foreground": "#EDF3F0",
-  "--border": "#22362F",
-  "--muted": "#192B25",
-  "--muted-foreground": "#8FA39B",
-  "--primary": "#2AA382",
-  "--primary-foreground": "#0B1411",
-  "--ring": "#2AA382",
+  "--background": "#1C1915",
+  "--foreground": "#F5EEE3",
+  "--card": "#241F1A",
+  "--card-foreground": "#F5EEE3",
+  "--border": "#3A3128",
+  "--muted": "#2A241D",
+  "--muted-foreground": "#C9BDAC",
+  "--primary": "#C25A3C",
+  "--primary-foreground": "#FFFDF8",
+  "--ring": "#C25A3C",
 } as CSSProperties;
 
 const LIGHT_PREVIEW_TOKENS = {
-  "--background": "#F3F7F4",
-  "--foreground": "#101C18",
-  "--card": "#FFFFFF",
-  "--card-foreground": "#101C18",
-  "--border": "#D4E0D9",
-  "--muted": "#E7EFEA",
-  "--muted-foreground": "#4A5D56",
-  "--primary": "#165B49",
-  "--primary-foreground": "#F3F7F4",
-  "--secondary": "#C88A2E",
-  "--status-positive-bg": "#E6F4EE",
-  "--status-positive-fg": "#15694B",
-  "--status-warning-bg": "#FEF5E7",
-  "--status-warning-fg": "#9A5B13",
+  "--background": "#F5EEE3",
+  "--foreground": "#1C1915",
+  "--card": "#FFFDF8",
+  "--card-foreground": "#1C1915",
+  "--border": "#D8C5AD",
+  "--muted": "#EFE6D8",
+  "--muted-foreground": "#5F5951",
+  "--primary": "#B24A2F",
+  "--primary-foreground": "#FFFDF8",
+  "--secondary": "#2E5B4E",
+  "--status-positive-bg": "#E6EFE8",
+  "--status-positive-fg": "#2E5B4E",
+  "--status-warning-bg": "#FBF0D9",
+  "--status-warning-fg": "#8A5A12",
 } as CSSProperties;
 
 function LedgerPreviewCard() {
@@ -178,7 +178,7 @@ export function AuthShell({
         </div>
 
         <p className="relative z-10 text-[11px] text-muted-foreground">
-          © {new Date().getFullYear()} Nalara Finansial · The Ledger Edition
+          © {new Date().getFullYear()} Nalara Finansial · Edition 01
         </p>
       </aside>
 
@@ -211,7 +211,7 @@ export function AuthShell({
         </div>
 
         <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground lg:hidden">
-          © {new Date().getFullYear()} Nalara Finansial · The Ledger Edition
+          © {new Date().getFullYear()} Nalara Finansial · Edition 01
         </div>
       </section>
     </main>

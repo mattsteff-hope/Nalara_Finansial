@@ -194,11 +194,17 @@ export function DashboardHub({
           <div className="flex flex-col gap-8 xl:flex-row xl:items-end xl:justify-between">
             <div className="max-w-2xl">
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary">
+                <span className="mr-2 inline-flex items-center gap-1.5 align-middle" aria-hidden>
+                  <span className="size-2 rounded-full bg-primary" />
+                  <span className="size-2 rounded-[2px] bg-secondary" />
+                  <span className="h-0 w-0 border-x-[4px] border-x-transparent border-b-[7px] border-b-[#c8a45c]" />
+                </span>
                 {t("desk.eyebrow")} <span className="text-muted-foreground">/</span>{" "}
                 <span className="normal-case tracking-normal text-muted-foreground">{companyLine}</span>
               </p>
-              <h1 className="mt-3 max-w-xl font-heading text-3xl font-semibold leading-[1.08] tracking-[-0.035em] sm:text-5xl">
-                {t("hub.welcomeName", { name: userName })}
+              <h1 className="mt-3 max-w-xl font-heading text-4xl font-medium leading-[1.01] tracking-[-0.035em] sm:text-5xl">
+                <span className="block">{t("desk.greetingLead")}</span>
+                <em className="font-normal not-italic text-primary">{userName}.</em>
               </h1>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
                 {t("desk.heroDescription")}

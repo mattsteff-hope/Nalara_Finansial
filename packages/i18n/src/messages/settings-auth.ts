@@ -505,6 +505,7 @@ export const settingsAuth: Dict = {
   },
   "auth.viewPricing": { en: "See plans and pricing", id: "Lihat paket dan harga" },
   "desk.eyebrow": { en: "Your operating desk", id: "Meja kerja Anda" },
+  "desk.greetingLead": { en: "Welcome back,", id: "Selamat datang kembali," },
   "desk.heroDescription": {
     en: "Here is the shape of your books today — what is moving, what is clear, and what deserves a closer look.",
     id: "Inilah gambaran pembukuan Anda hari ini — apa yang bergerak, apa yang sudah beres, dan apa yang perlu dilihat lebih dekat.",

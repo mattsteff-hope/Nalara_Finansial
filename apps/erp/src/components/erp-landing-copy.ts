@@ -361,7 +361,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
         },
       ],
       builtIn: "Dibangun di Indonesia.",
-      rights: "© 2026 Nalara Finansial. The Ledger Edition.",
+      rights: "© 2026 Nalara Finansial. Edition 01.",
     },
   },
   en: {
@@ -524,7 +524,7 @@ export const ERP_LANDING_COPY: Record<Lang, ErpLandingCopy> = {
         },
       ],
       builtIn: "Built in Indonesia.",
-      rights: "© 2026 Nalara Finansial. The Ledger Edition.",
+      rights: "© 2026 Nalara Finansial. Edition 01.",
     },
   },
 };
