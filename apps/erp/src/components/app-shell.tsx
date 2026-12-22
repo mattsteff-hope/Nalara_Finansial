@@ -252,9 +252,9 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="desk-canvas min-h-screen bg-background">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[252px] flex-col border-r border-border bg-background lg:flex">
+      <aside className="desk-sidebar fixed inset-y-0 left-0 z-40 hidden w-[252px] flex-col border-r border-border/70 lg:flex">
         <SidebarContent
           sections={sections}
           pathname={pathname}
@@ -276,7 +276,7 @@ export function AppShell({
             className="absolute inset-0 bg-black/25"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-border bg-background shadow-2xl">
+          <aside className="desk-sidebar absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-border bg-background shadow-2xl">
             <SidebarContent
               sections={sections}
               pathname={pathname}
@@ -293,7 +293,7 @@ export function AppShell({
       )}
 
       <div className="flex min-h-screen flex-col lg:pl-[252px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur-xl sm:gap-3 sm:px-6">
           <button
             type="button"
             aria-label={t("shell.nav.open")}
@@ -391,7 +391,10 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-3 sm:p-4 xl:p-5">
-          <div className="workspace-sheet mx-auto min-h-[calc(100vh-6.5rem)] w-full max-w-[1680px] rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6 xl:p-8">
+          <div
+            key={pathname ?? "dashboard"}
+            className="workspace-sheet desk-page-enter signature-sheet mx-auto min-h-[calc(100vh-6.5rem)] w-full max-w-[1680px] rounded-[1.6rem] border border-border bg-card p-4 text-card-foreground sm:p-6 xl:p-8"
+          >
             {children}
           </div>
         </main>
@@ -400,7 +403,7 @@ export function AppShell({
       {quickOpen && (
         <div
           role="presentation"
-          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/25 p-4 pt-[10vh]"
+          className="desk-drawer-backdrop fixed inset-0 z-[70] flex items-start justify-center bg-black/30 p-4 pt-[10vh] backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setQuickOpen(false);
           }}
@@ -409,7 +412,7 @@ export function AppShell({
             role="dialog"
             aria-modal="true"
             aria-label={t("shell.quickFind.title")}
-            className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
+            className="desk-drawer-panel w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl"
           >
             <div className="flex items-center gap-2 border-b border-border px-4">
               <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -451,7 +454,7 @@ export function AppShell({
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors",
                         index === activeIndex
-                          ? "bg-muted text-foreground"
+                          ? "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                       )}
                     >
@@ -544,7 +547,7 @@ function SidebarContent({
                     className={cn(
                       "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors duration-[120ms]",
                       active
-                        ? "bg-muted font-medium text-primary"
+                        ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/10"
                         : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >

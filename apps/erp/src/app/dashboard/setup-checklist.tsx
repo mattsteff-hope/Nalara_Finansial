@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@nalara/ui/components/ui/card";
 import { useLanguage } from "@nalara/i18n";
 
@@ -86,11 +87,17 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
 
   return (
     <div>
-      <Card>
+      <Card className="desk-card">
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle>{t("setup.title")}</CardTitle>
             <p className="text-sm text-muted-foreground">{t("setup.progress", { done: doneCount, total: steps.length })}</p>
+            <div className="mt-3 h-1.5 w-44 max-w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out"
+                style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
+              />
+            </div>
           </div>
           <button
             type="button"
@@ -105,7 +112,9 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
             {steps.map((step) => (
               <li
                 key={step.key}
-                className="flex items-start gap-3 rounded-md border border-border/60 p-2.5 transition-colors hover:border-border"
+                className={`flex items-start gap-3 rounded-xl border p-2.5 transition-colors ${
+                  step.complete ? "border-border/40 bg-muted/15" : "border-border/60 bg-background/35 hover:border-primary/30"
+                }`}
               >
                 <span
                   className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-xs transition-colors ${
@@ -115,10 +124,10 @@ export function SetupChecklist({ companyId, steps }: { companyId: number; steps:
                   }`}
                   aria-hidden
                 >
-                  {step.complete ? "✓" : ""}
+                  {step.complete ? <Check className="size-3" aria-hidden /> : ""}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`text-sm font-medium ${step.complete ? "text-muted-foreground line-through" : ""}`}>
+                  <p className={`text-sm font-medium ${step.complete ? "text-muted-foreground" : ""}`}>
                     {t(`setup.step.${step.key}.label`) !== `setup.step.${step.key}.label` ? t(`setup.step.${step.key}.label`) : step.label}
                   </p>
                   <p className="text-xs text-muted-foreground">

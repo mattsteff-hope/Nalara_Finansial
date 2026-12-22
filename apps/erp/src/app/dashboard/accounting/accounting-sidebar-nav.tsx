@@ -94,10 +94,10 @@ export function AccountingSidebarNav({
   }
 
   return (
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
+    <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:gap-6">
       <nav
         aria-label={t("accounting.nav.sectionsAria")}
-        className="flex w-full shrink-0 flex-col gap-0.5 sm:sticky sm:top-4 sm:w-52 sm:self-start"
+        className="flex w-full shrink-0 flex-col gap-0.5 xl:sticky xl:top-4 xl:w-52 xl:self-start"
       >
         {entries.map((entry) => {
           if (!isGroup(entry)) {
@@ -111,7 +111,9 @@ export function AccountingSidebarNav({
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] font-medium transition-colors duration-[120ms]",
-                  active ? "bg-muted text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                  active
+                    ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/10"
+                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
@@ -152,7 +154,7 @@ export function AccountingSidebarNav({
                         className={cn(
                           "rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors duration-[120ms]",
                           active
-                            ? "bg-muted font-medium text-primary"
+                            ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/10"
                             : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                         )}
                       >
@@ -167,7 +169,7 @@ export function AccountingSidebarNav({
         })}
       </nav>
 
-      <div className="min-w-0 flex-1 border-border sm:border-l sm:pl-6">
+      <div className="min-w-0 flex-1 border-border xl:border-l xl:pl-6">
         {!canWrite && (
           <p className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             {t("accounting.nav.viewerNotice")}

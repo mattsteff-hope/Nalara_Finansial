@@ -24,9 +24,12 @@ export function PageHeader({
     <header className={cn("flex flex-wrap items-start justify-between gap-4", className)}>
       <div className="min-w-0 max-w-3xl">
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p>
+          <p className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            <span className="h-px w-5 rounded-full bg-primary/70" aria-hidden />
+            {eyebrow}
+          </p>
         )}
-        <h1 className="font-heading mt-1 text-2xl font-semibold leading-tight tracking-[-0.01em] text-foreground">
+        <h1 className="font-heading mt-1.5 text-[1.75rem] font-semibold leading-tight tracking-[-0.03em] text-foreground sm:text-[2.1rem]">
           {title}
         </h1>
         {description && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>}
