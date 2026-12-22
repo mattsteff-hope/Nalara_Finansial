@@ -202,3 +202,43 @@ paper N, clay dot).
   Akuntansi navigates and returns to 68; pin 252 with 252 padding persists
   across reload and unpins back to 68; Tab focus expands and closes on leaving.
   At 390px the drawer opens and both states have zero horizontal overflow.
+
+## Simple journal mode — routine transactions without debit/credit decisions
+
+- The journal composer now defaults to **Sederhana / Simple** with an
+  **Akuntan / Accountant** toggle. The manual mode is the previous full
+  multi-line debit/credit editor and is unchanged.
+- Simple mode asks what happened, takes **one amount**, and automatically
+  posts equal debit and credit lines. The amount writes both hidden
+  `lineAmount` values; account ids, directions and memos remain aligned with
+  the existing `createJournalEntryAction` contract and server-side balance
+  validation. No schema or action changes were needed.
+- Six optional presets are built from the company's own chart of accounts
+  (matched by account type, name and standard codes, and only shown when the
+  needed accounts exist): receive a customer payment, receive sales/service
+  income, add owner capital, pay rent, pay utilities, buy office supplies.
+  Each card shows the actual account pair it will use. Selecting one fills
+  both accounts and offers a localized memo when the memo is still empty or
+  is the previous auto suggestion; a custom memo is preserved.
+- `Ubah akun` opens the two searchable account pickers with plain labels
+  (Money goes into / Source of funds for incoming money; Used for / Paid
+  from for outgoing money), and `Selesai ubah akun` collapses them while
+  leaving the hidden form fields submitted. Without a preset, the summary
+  uses Destination account / Source account labels.
+- **Recent pairs:** the workspace aggregates posted, non-reversal two-line
+  journals in the loaded fiscal year, ranks the most-used account pairs and
+  passes up to eight to the form. The form hides pairs already represented
+  by a preset, shows up to three with a usage count, and selects one with
+  its latest memo (still editable) and an editable amount.
+- **Safe mode switch:** switching manual -> simple is allowed only when the
+  manual editor has exactly two lines, one debit and one credit, with equal
+  amounts. Otherwise a warning explains what to adjust and the form stays in
+  Accountant mode. A simple-mode preset/account edit can be reviewed in the
+  same sheet before posting, and a successful post resets to Simple.
+- Browser verified in the seeded preview: selected **Bayar sewa**
+  (Beban Sewa -> Bank), entered Rp1.500.000, checked plain labels and two
+  visible account pickers, reviewed and posted (success notice, form reset,
+  still in Simple). Then selected the recent **Persediaan -> Utang Usaha**
+  pair (2x used, latest memo prefilled), posted Rp1.000.000, and verified
+  the manual-mode guard after adding an extra line. 189 tests, tsc, ESLint
+  and production build pass.

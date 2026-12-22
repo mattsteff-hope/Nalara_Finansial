@@ -2,7 +2,23 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useActionState } from "react";
-import { ArrowRight, BookOpen, CheckCircle2, CircleAlert, Eye, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  CircleAlert,
+  Eye,
+  HandCoins,
+  House,
+  Package,
+  PiggyBank,
+  Plus,
+  ReceiptText,
+  Sparkles,
+  Trash2,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
@@ -20,7 +36,28 @@ export type AccountOption = {
   accountType: "Asset" | "Liability" | "Equity" | "Revenue" | "Expense";
 };
 
+export type RecentJournalPair = {
+  debitAccountId: number;
+  creditAccountId: number;
+  count: number;
+  memo: string;
+};
+
 type Row = { key: number; accountId: string; direction: "debit" | "credit"; amount: string; memo: string };
+type SimplePreset = {
+  id: string;
+  kind: "in" | "out";
+  labelKey: string;
+  memoKey: string;
+  icon: LucideIcon;
+  debitAccount: AccountOption;
+  creditAccount: AccountOption;
+};
+type SimpleRecentPair = RecentJournalPair & {
+  key: string;
+  debitAccount: AccountOption;
+  creditAccount: AccountOption;
+};
 
 let rowKeySeq = 0;
 function newRow(direction: "debit" | "credit" = "debit"): Row {
@@ -30,6 +67,56 @@ function newRow(direction: "debit" | "credit" = "debit"): Row {
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function pickPresetAccount(
+  accounts: AccountOption[],
+  accountType: AccountOption["accountType"],
+  namePattern: RegExp,
+  preferredCodes: string[],
+): AccountOption | undefined {
+  const ofType = accounts.filter((account) => account.accountType === accountType);
+  const named = ofType.find((account) => namePattern.test(`${account.nameEn} ${account.nameId}`));
+  if (named) return named;
+  for (const code of preferredCodes) {
+    const byCode = ofType.find((account) => account.code === code);
+    if (byCode) return byCode;
+  }
+  return undefined;
+}
+
+function buildSimplePresets(accounts: AccountOption[]): SimplePreset[] {
+  const bank = pickPresetAccount(accounts, "Asset", /bank|rekening/i, ["1102"]);
+  const cash = pickPresetAccount(accounts, "Asset", /kas|cash|tunai/i, ["1101"]);
+  const cashBank = bank ?? cash;
+  const receivable = pickPresetAccount(accounts, "Asset", /receivable|piutang/i, ["1103"]);
+  const revenue = pickPresetAccount(accounts, "Revenue", /revenue|pendapatan|income|penghasilan/i, ["4101", "4102"]);
+  const capital = pickPresetAccount(accounts, "Equity", /paid.?in capital|modal disetor|capital|modal|setoran/i, ["3101"]);
+  const rent = pickPresetAccount(accounts, "Expense", /rent|sewa/i, ["6103"]);
+  const utilities = pickPresetAccount(accounts, "Expense", /utilities|listrik|electric|water|telepon|phone/i, ["6104"]);
+  const supplies = pickPresetAccount(accounts, "Expense", /office supplies|perlengkapan|supplies/i, ["6105"]);
+  const presets: SimplePreset[] = [];
+
+  function add(
+    id: string,
+    kind: SimplePreset["kind"],
+    labelKey: string,
+    memoKey: string,
+    icon: LucideIcon,
+    debitAccount: AccountOption | undefined,
+    creditAccount: AccountOption | undefined,
+  ) {
+    if (!debitAccount || !creditAccount) return;
+    presets.push({ id, kind, labelKey, memoKey, icon, debitAccount, creditAccount });
+  }
+
+  add("collection", "in", "journalSimple.preset.collection", "journalSimple.memo.collection", HandCoins, cashBank, receivable);
+  add("income", "in", "journalSimple.preset.income", "journalSimple.memo.income", ReceiptText, cashBank, revenue);
+  add("capital", "in", "journalSimple.preset.capital", "journalSimple.memo.capital", PiggyBank, cashBank, capital);
+  add("rent", "out", "journalSimple.preset.rent", "journalSimple.memo.rent", House, rent, cashBank);
+  add("utilities", "out", "journalSimple.preset.utilities", "journalSimple.memo.utilities", Zap, utilities, cashBank);
+  add("supplies", "out", "journalSimple.preset.supplies", "journalSimple.memo.supplies", Package, supplies, cashBank);
+  return presets;
 }
 
 /**
@@ -43,7 +130,13 @@ function todayIso() {
  * with a large balance-first summary, and the journal is reviewed in a
  * contextual sheet before posting.
  */
-export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
+export function JournalEntryForm({
+  accounts,
+  recentPairs = [],
+}: {
+  accounts: AccountOption[];
+  recentPairs?: RecentJournalPair[];
+}) {
   const { lang, t } = useLanguage();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -57,6 +150,11 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [clientError, setClientError] = useState<"incomplete" | "unbalanced" | null>(null);
+  const [mode, setMode] = useState<"simple" | "accountant">("simple");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [showSimpleAccounts, setShowSimpleAccounts] = useState(false);
+  const [simpleModeNotice, setSimpleModeNotice] = useState(false);
+  const simplePresets = useMemo(() => buildSimplePresets(accounts), [accounts]);
 
   const parsedRows = useMemo(
     () => rows.map((row) => ({ ...row, cents: parseAmountToCents(row.amount || "0") ?? 0 })),
@@ -75,6 +173,22 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
   const balanced = totals.debit > 0 && totals.debit === totals.credit;
   const difference = Math.abs(totals.debit - totals.credit);
   const incomplete = !entryDate || memo.trim().length === 0 || parsedRows.some((row) => !row.accountId || row.cents <= 0);
+  const resolvedRecentPairs = useMemo(() => {
+    const accountsById = new Map(accounts.map((account) => [account.id, account]));
+    const presetPairs = new Set(
+      simplePresets.map((preset) => `${preset.debitAccount.id}:${preset.creditAccount.id}`),
+    );
+    return recentPairs
+      .flatMap((pair) => {
+        const debitAccount = accountsById.get(pair.debitAccountId);
+        const creditAccount = accountsById.get(pair.creditAccountId);
+        if (!debitAccount || !creditAccount) return [];
+        const key = `${pair.debitAccountId}:${pair.creditAccountId}`;
+        if (presetPairs.has(key)) return [];
+        return [{ ...pair, key, debitAccount, creditAccount }];
+      })
+      .slice(0, 3);
+  }, [accounts, recentPairs, simplePresets]);
 
   const clientErrorMessage =
     clientError === "incomplete"
@@ -95,12 +209,18 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
       setMemo("");
       setReviewOpen(false);
       setClientError(null);
+      setMode("simple");
+      setSelectedTemplateId(null);
+      setShowSimpleAccounts(false);
+      setSimpleModeNotice(false);
     }
   }, [state]);
 
   function updateRow(key: number, patch: Partial<Row>) {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
     setClientError(null);
+    setSelectedTemplateId(null);
+    setSimpleModeNotice(false);
   }
 
   function addRow() {
@@ -108,11 +228,76 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
     const direction = totals.debit < totals.credit ? "debit" : totals.credit < totals.debit ? "credit" : "debit";
     setRows((prev) => [...prev, newRow(direction)]);
     setClientError(null);
+    setSelectedTemplateId(null);
+    setSimpleModeNotice(false);
   }
 
   function removeRow(key: number) {
     setRows((prev) => (prev.length <= 2 ? prev : prev.filter((row) => row.key !== key)));
     setClientError(null);
+    setSelectedTemplateId(null);
+    setSimpleModeNotice(false);
+  }
+
+  function applySimplePair(debitAccountId: number, creditAccountId: number) {
+    setRows((prev) => {
+      const first = prev[0] ?? newRow("debit");
+      const second = prev[1] ?? newRow("credit");
+      return [
+        { ...first, direction: "debit", accountId: String(debitAccountId) },
+        { ...second, direction: "credit", accountId: String(creditAccountId) },
+      ];
+    });
+    setClientError(null);
+    setSimpleModeNotice(false);
+  }
+
+  function applyPreset(preset: SimplePreset) {
+    const previousPreset = simplePresets.find((item) => item.id === selectedTemplateId);
+    const previousRecent = resolvedRecentPairs.find((pair) => `recent-${pair.key}` === selectedTemplateId);
+    const previousMemo = previousPreset ? t(previousPreset.memoKey) : (previousRecent?.memo ?? "");
+    applySimplePair(preset.debitAccount.id, preset.creditAccount.id);
+    setSelectedTemplateId(preset.id);
+    setMemo((prev) => (prev.trim() === "" || prev === previousMemo ? t(preset.memoKey) : prev));
+    setShowSimpleAccounts(false);
+  }
+
+  function applyRecentPair(pair: SimpleRecentPair) {
+    const previousPreset = simplePresets.find((item) => item.id === selectedTemplateId);
+    const previousRecent = resolvedRecentPairs.find((item) => `recent-${item.key}` === selectedTemplateId);
+    const previousMemo = previousPreset ? t(previousPreset.memoKey) : (previousRecent?.memo ?? "");
+    applySimplePair(pair.debitAccountId, pair.creditAccountId);
+    setSelectedTemplateId(`recent-${pair.key}`);
+    setMemo((prev) => (prev.trim() === "" || prev === previousMemo ? pair.memo : prev));
+    setShowSimpleAccounts(false);
+  }
+
+  function updateSimpleAmount(value: string) {
+    setRows((prev) => prev.map((row) => ({ ...row, amount: value })));
+    setClientError(null);
+  }
+
+  function switchToSimpleMode() {
+    setClientError(null);
+    setSimpleModeNotice(false);
+    const debitRow = rows.find((row) => row.direction === "debit");
+    const creditRow = rows.find((row) => row.direction === "credit");
+    const debitCents = parseAmountToCents(debitRow?.amount || "0") ?? 0;
+    const creditCents = parseAmountToCents(creditRow?.amount || "0") ?? 0;
+    if (rows.length !== 2 || !debitRow || !creditRow || debitCents !== creditCents) {
+      setSimpleModeNotice(true);
+      return;
+    }
+    setRows([debitRow, creditRow]);
+    setMode("simple");
+    setShowSimpleAccounts(false);
+  }
+
+  function switchToAccountantMode() {
+    setClientError(null);
+    setSimpleModeNotice(false);
+    setMode("accountant");
+    setShowSimpleAccounts(false);
   }
 
   function openReview() {
@@ -141,6 +326,34 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
   }
 
   const selectedAccountForRow = (row: Row) => accounts.find((account) => String(account.id) === row.accountId);
+  const selectedPreset = simplePresets.find((preset) => preset.id === selectedTemplateId);
+  const simpleDebitRow = rows[0];
+  const simpleCreditRow = rows[1];
+  const simpleDebitAccount = simpleDebitRow ? selectedAccountForRow(simpleDebitRow) : undefined;
+  const simpleCreditAccount = simpleCreditRow ? selectedAccountForRow(simpleCreditRow) : undefined;
+  const defaultCashBankId =
+    simplePresets.find((preset) => preset.kind === "in")?.debitAccount.id ??
+    simplePresets.find((preset) => preset.kind === "out")?.creditAccount.id;
+  const simpleKind: "in" | "out" | undefined =
+    selectedPreset?.kind ??
+    (Number(simpleDebitRow?.accountId) === defaultCashBankId && simpleDebitRow?.direction === "debit"
+      ? "in"
+      : Number(simpleCreditRow?.accountId) === defaultCashBankId && simpleCreditRow?.direction === "credit"
+        ? "out"
+        : undefined);
+  const simpleDebitLabel =
+    simpleKind === "in"
+      ? t("journalSimple.debitIn")
+      : simpleKind === "out"
+        ? t("journalSimple.debitOut")
+        : t("journalSimple.debitOther");
+  const simpleCreditLabel =
+    simpleKind === "in"
+      ? t("journalSimple.creditIn")
+      : simpleKind === "out"
+        ? t("journalSimple.creditOut")
+        : t("journalSimple.creditOther");
+  const simpleAmount = simpleDebitRow?.amount ?? "";
 
   return (
     <>
@@ -169,6 +382,49 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
             <Sparkles className="size-3.5 text-primary" aria-hidden />
             {t("journalFlow.guideButton")}
           </button>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/35 p-1.5">
+            <div
+              role="group"
+              aria-label={t("journalSimple.modeLabel")}
+              className="inline-flex h-8 items-center rounded-xl border border-border/70 bg-background/55 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={mode === "simple"}
+                onClick={switchToSimpleMode}
+                className={`h-7 rounded-[0.55rem] px-3 text-xs font-medium transition-colors ${
+                  mode === "simple" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t("journalSimple.simple")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "accountant"}
+                onClick={switchToAccountantMode}
+                className={`h-7 rounded-[0.55rem] px-3 text-xs font-medium transition-colors ${
+                  mode === "accountant" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t("journalSimple.accountant")}
+              </button>
+            </div>
+            <p className="px-2 text-[11px] leading-snug text-muted-foreground">
+              {mode === "simple" ? t("journalSimple.simpleHint") : t("journalSimple.accountantHint")}
+            </p>
+          </div>
+          {simpleModeNotice && (
+            <p
+              role="status"
+              className="flex items-start gap-2 rounded-2xl border border-status-warning-fg/20 bg-status-warning-bg px-4 py-3 text-xs leading-relaxed text-status-warning-fg"
+            >
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t("journalSimple.simpleUnavailable")}
+            </p>
+          )}
         </div>
 
         <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_312px]">
@@ -217,6 +473,187 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
               </div>
             </section>
 
+            {mode === "simple" ? (
+              <section className="rounded-[1.25rem] border border-border/70 bg-background/35 p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    02
+                  </span>
+                  <div>
+                    <h4 className="text-sm font-semibold">{t("journalSimple.chooseTransaction")}</h4>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                      {t("journalSimple.chooseTransactionHint")}
+                    </p>
+                  </div>
+                </div>
+
+                {simplePresets.length > 0 && (
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {simplePresets.map((preset) => {
+                      const Icon = preset.icon;
+                      const selected = selectedTemplateId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => applyPreset(preset)}
+                          className={`flex items-start gap-2.5 rounded-2xl border p-3 text-left transition-[border-color,background-color] duration-200 ${
+                            selected
+                              ? "border-primary/40 bg-primary/10"
+                              : "border-border/70 bg-background/45 hover:bg-muted"
+                          }`}
+                        >
+                          <span
+                            className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                              preset.kind === "in"
+                                ? "bg-status-positive-bg text-status-positive-fg"
+                                : "bg-primary/10 text-primary"
+                            }`}
+                          >
+                            <Icon className="size-3.5" aria-hidden />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[12.5px] font-medium leading-snug">{t(preset.labelKey)}</span>
+                            <span className="mt-0.5 block truncate text-[10.5px] leading-snug text-muted-foreground">
+                              {accountDisplayName(preset.debitAccount, lang)}
+                              {" \u2192 "}
+                              {accountDisplayName(preset.creditAccount, lang)}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {resolvedRecentPairs.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-[11px] font-medium text-muted-foreground">{t("journalSimple.recent")}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {resolvedRecentPairs.map((pair) => {
+                        const templateId = `recent-${pair.key}`;
+                        const selected = selectedTemplateId === templateId;
+                        return (
+                          <button
+                            key={pair.key}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => applyRecentPair(pair)}
+                            aria-label={t("journalSimple.recentAria", {
+                              debit: accountDisplayName(pair.debitAccount, lang),
+                              credit: accountDisplayName(pair.creditAccount, lang),
+                              count: pair.count,
+                            })}
+                            className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] transition-colors ${
+                              selected ? "border-primary/40 bg-primary/10" : "border-border/70 bg-background/45 hover:bg-muted"
+                            }`}
+                          >
+                            <span className="max-w-[12rem] truncate font-medium">
+                              {accountDisplayName(pair.debitAccount, lang)}
+                            </span>
+                            <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="max-w-[12rem] truncate font-medium">
+                              {accountDisplayName(pair.creditAccount, lang)}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] tabular-nums text-muted-foreground">
+                              {t("journalSimple.recentCount", { count: pair.count })}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+                  <div>
+                    <Label htmlFor={`${formId}-simple-amount`}>{t("journalSimple.amount")}</Label>
+                    <div className="relative mt-1.5">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
+                        Rp
+                      </span>
+                      <Input
+                        id={`${formId}-simple-amount`}
+                        value={simpleAmount}
+                        onChange={(event) => updateSimpleAmount(event.target.value)}
+                        inputMode="decimal"
+                        placeholder="0"
+                        aria-label={t("journalSimple.amount")}
+                        className="h-12 rounded-xl bg-background/55 pl-9 text-lg font-medium tabular-nums"
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                      {t("journalSimple.amountHint")}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/45 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-medium text-muted-foreground">{t("journalSimple.accounts")}</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowSimpleAccounts((value) => !value)}
+                        aria-expanded={showSimpleAccounts}
+                        className="text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline"
+                      >
+                        {showSimpleAccounts ? t("journalSimple.hideAccounts") : t("journalSimple.chooseAccounts")}
+                      </button>
+                    </div>
+                    {!showSimpleAccounts && (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <div className="min-w-0 rounded-xl border border-border/60 bg-background/45 px-3 py-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                            {simpleDebitLabel}
+                          </p>
+                          <p className="mt-0.5 truncate text-sm font-medium">
+                            {simpleDebitAccount
+                              ? accountDisplayName(simpleDebitAccount, lang)
+                              : t("journalSimple.noAccount")}
+                          </p>
+                        </div>
+                        <div className="min-w-0 rounded-xl border border-border/60 bg-background/45 px-3 py-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                            {simpleCreditLabel}
+                          </p>
+                          <p className="mt-0.5 truncate text-sm font-medium">
+                            {simpleCreditAccount
+                              ? accountDisplayName(simpleCreditAccount, lang)
+                              : t("journalSimple.noAccount")}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    <div className={showSimpleAccounts ? "mt-3 flex flex-col gap-3" : "hidden"}>
+                      {rows.map((row, index) => (
+                        <div key={row.key} className="flex flex-col gap-1.5">
+                          <p className="text-[11px] font-medium text-foreground">
+                            {index === 0 ? simpleDebitLabel : simpleCreditLabel}
+                          </p>
+                          <JournalAccountPicker
+                            accounts={accounts}
+                            value={row.accountId}
+                            onChange={(accountId) => updateRow(row.key, { accountId })}
+                            inputName="lineAccountId"
+                            ariaLabel={index === 0 ? simpleDebitLabel : simpleCreditLabel}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {rows.map((row) => (
+                  <input key={`simple-amount-${row.key}`} type="hidden" name="lineAmount" value={row.amount} />
+                ))}
+                {rows.map((row) => (
+                  <input key={`simple-memo-${row.key}`} type="hidden" name="lineMemo" value={row.memo} />
+                ))}
+                {rows.map((row) => (
+                  <input key={`simple-direction-${row.key}`} type="hidden" name="lineDirection" value={row.direction} />
+                ))}
+              </section>
+            ) : (
             <section className="rounded-[1.25rem] border border-border/70 bg-background/35 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
@@ -336,6 +773,7 @@ export function JournalEntryForm({ accounts }: { accounts: AccountOption[] }) {
                 {t("je.addLine")}
               </button>
             </section>
+            )}
 
             {clientErrorMessage && (
               <p

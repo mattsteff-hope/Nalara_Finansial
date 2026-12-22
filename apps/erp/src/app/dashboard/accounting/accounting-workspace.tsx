@@ -63,6 +63,45 @@ import type { InvoiceRow } from "./invoices-table";
 import type { ExpenseAccountOption } from "./bill-form";
 import type { BillRow } from "./bills-table";
 
+function computeRecentJournalPairs(entries: JournalEntryRow[]) {
+  const counts = new Map<
+    string,
+    { debitAccountId: number; creditAccountId: number; count: number; memo: string; lastDate: string }
+  >();
+  for (const entry of entries) {
+    if (entry.status !== "Posted" || entry.source === "reversal" || entry.lines.length !== 2) continue;
+    const debitLine = entry.lines.find((line) => line.debitCents > 0);
+    const creditLine = entry.lines.find((line) => line.creditCents > 0);
+    if (!debitLine || !creditLine || debitLine === creditLine) continue;
+    const key = `${debitLine.coaAccountId}:${creditLine.coaAccountId}`;
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (entry.entryDate >= existing.lastDate) {
+        existing.memo = entry.memo;
+        existing.lastDate = entry.entryDate;
+      }
+    } else {
+      counts.set(key, {
+        debitAccountId: debitLine.coaAccountId,
+        creditAccountId: creditLine.coaAccountId,
+        count: 1,
+        memo: entry.memo,
+        lastDate: entry.entryDate,
+      });
+    }
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8)
+    .map((pair) => ({
+      debitAccountId: pair.debitAccountId,
+      creditAccountId: pair.creditAccountId,
+      count: pair.count,
+      memo: pair.memo,
+    }));
+}
+
 export function AccountingWorkspace({
   fiscalYear,
   accounts,
@@ -280,7 +319,7 @@ export function AccountingWorkspace({
           icon: BookText,
           content: (
             <div className="flex flex-col gap-6">
-              <JournalEntryForm accounts={accounts} />
+            <JournalEntryForm accounts={accounts} recentPairs={computeRecentJournalPairs(entries)} />
               <JournalEntriesTable entries={entries} />
             </div>
           ),
