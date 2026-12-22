@@ -15,6 +15,7 @@ export function JournalAccountPicker({
   inputName,
   id,
   ariaLabel,
+  invalid = false,
 }: {
   accounts: AccountOption[];
   value: string;
@@ -22,6 +23,7 @@ export function JournalAccountPicker({
   inputName: string;
   id?: string;
   ariaLabel?: string;
+  invalid?: boolean;
 }) {
   const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -112,6 +114,7 @@ export function JournalAccountPicker({
         className={cn(
           "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/55 px-3 text-left text-sm outline-none transition-[border-color,box-shadow,background-color] duration-150 hover:border-primary/40 hover:bg-background focus-visible:ring-2 focus-visible:ring-ring",
           open && "border-primary/60 bg-background ring-2 ring-primary/15",
+          invalid && "border-destructive/70 ring-1 ring-destructive/20",
           !selected && "text-muted-foreground",
         )}
       >

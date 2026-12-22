@@ -645,6 +645,35 @@ export const settingsAuth: Dict = {
     en: "Debits and credits must be equal before you can review and post.",
     id: "Debit dan kredit harus sama sebelum Anda dapat meninjau dan memposting.",
   },
+  "journalValidation.title": {
+    en: "Please complete these fields before reviewing:",
+    id: "Lengkapi kolom berikut sebelum meninjau:",
+  },
+  "journalValidation.entryDate": { en: "Choose a journal date.", id: "Pilih tanggal jurnal." },
+  "journalValidation.memo": {
+    en: "Add a description for this journal.",
+    id: "Tambahkan keterangan untuk jurnal ini.",
+  },
+  "journalValidation.amount": {
+    en: "Enter an amount greater than zero.",
+    id: "Masukkan nominal lebih dari nol.",
+  },
+  "journalValidation.amountLine": {
+    en: "Line {line}: enter an amount greater than zero.",
+    id: "Baris {line}: masukkan nominal lebih dari nol.",
+  },
+  "journalValidation.account": {
+    en: "Line {line}: choose an account.",
+    id: "Baris {line}: pilih akun.",
+  },
+  "journalValidation.accountNamed": {
+    en: "{label}: choose an account.",
+    id: "{label}: pilih akun.",
+  },
+  "journalValidation.unbalanced": {
+    en: "Debits {debit} and credits {credit} differ by {difference}. Adjust the amounts so they match.",
+    id: "Debit {debit} dan kredit {credit} berselisih {difference}. Sesuaikan nominal agar seimbang.",
+  },
   "journalFlow.reviewEyebrow": { en: "Review before posting", id: "Tinjau sebelum posting" },
   "journalFlow.reviewTitle": {
     en: "Ready to post this journal?",
@@ -891,6 +920,61 @@ export const settingsAuth: Dict = {
   "invoiceFlow.foreignNote": {
     en: "Foreign-currency amounts are converted to IDR when the invoice is issued.",
     id: "Nominal mata uang asing dikonversi ke IDR saat faktur diterbitkan.",
+  },
+  "invoiceFlow.dueDateHint": {
+    en: "Shown on the invoice. It becomes overdue after this date.",
+    id: "Tercantum di faktur. Faktur dianggap lewat jatuh tempo setelah tanggal ini.",
+  },
+  "invoiceFlow.ppnHint": {
+    en: "PPN is calculated from the subtotal at this rate.",
+    id: "PPN dihitung dari subtotal dengan tarif ini.",
+  },
+  "invoiceFlow.rateHint": {
+    en: "Line prices stay in the chosen currency. IDR totals use the rate effective on this date.",
+    id: "Harga baris tetap dalam mata uang pilihan. Total IDR memakai kurs yang berlaku pada tanggal ini.",
+  },
+  "invoiceValidation.title": {
+    en: "Please complete these fields before reviewing:",
+    id: "Lengkapi kolom berikut sebelum meninjau:",
+  },
+  "invoiceValidation.customer": { en: "Choose a customer.", id: "Pilih pelanggan." },
+  "invoiceValidation.issueDate": { en: "Choose an issue date.", id: "Pilih tanggal terbit." },
+  "invoiceValidation.dueDate": { en: "Choose a due date.", id: "Pilih tanggal jatuh tempo." },
+  "invoiceValidation.dueDateAfterIssue": {
+    en: "The due date cannot be earlier than the issue date.",
+    id: "Tanggal jatuh tempo tidak boleh lebih awal dari tanggal terbit.",
+  },
+  "invoiceValidation.ppnRate": {
+    en: "Enter a PPN rate greater than 0 and no more than 100.",
+    id: "Masukkan tarif PPN lebih dari 0 dan tidak lebih dari 100.",
+  },
+  "invoiceValidation.noLines": {
+    en: "Add at least one invoice line.",
+    id: "Tambahkan minimal satu baris faktur.",
+  },
+  "invoiceValidation.description": {
+    en: "Line {line}: add a description.",
+    id: "Baris {line}: isi deskripsi.",
+  },
+  "invoiceValidation.quantity": {
+    en: "Line {line}: quantity must be a whole number greater than zero.",
+    id: "Baris {line}: jumlah harus bilangan bulat lebih dari nol.",
+  },
+  "invoiceValidation.unitPrice": {
+    en: "Line {line}: enter a unit price greater than zero.",
+    id: "Baris {line}: masukkan harga satuan lebih dari nol.",
+  },
+  "invoiceValidation.revenueAccount": {
+    en: "Line {line}: choose a revenue account.",
+    id: "Baris {line}: pilih akun pendapatan.",
+  },
+  "invoiceValidation.item": {
+    en: "Line {line}: choose an inventory item.",
+    id: "Baris {line}: pilih barang persediaan.",
+  },
+  "invoiceValidation.warehouse": {
+    en: "Line {line}: choose a warehouse.",
+    id: "Baris {line}: pilih gudang.",
   },
   "acctSales.reminder.send": { en: "Send reminder", id: "Kirim pengingat" },
   "acctSales.reminder.sending": { en: "Sending...", id: "Mengirim..." },

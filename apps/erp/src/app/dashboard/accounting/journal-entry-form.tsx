@@ -53,6 +53,7 @@ export type RecentJournalPair = {
 };
 
 type Row = { key: number; accountId: string; direction: "debit" | "credit"; amount: string; memo: string };
+type JournalFieldError = { key: string; fieldId: string; message: string };
 type SimplePreset = {
   id: string;
   kind: "in" | "out";
@@ -163,6 +164,7 @@ export function JournalEntryForm({
   const { lang, t } = useLanguage();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const validationSummaryRef = useRef<HTMLDivElement>(null);
   const [state, formAction, pending] = useActionState<AccountingFormState, FormData>(
     createJournalEntryAction,
     undefined,
@@ -172,7 +174,7 @@ export function JournalEntryForm({
   const [memo, setMemo] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [clientError, setClientError] = useState<"incomplete" | "unbalanced" | null>(null);
+  const [showValidation, setShowValidation] = useState(false);
   const [mode, setMode] = useState<"simple" | "accountant">("simple");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [showSimpleAccounts, setShowSimpleAccounts] = useState(false);
@@ -198,7 +200,6 @@ export function JournalEntryForm({
   }, [parsedRows]);
   const balanced = totals.debit > 0 && totals.debit === totals.credit;
   const difference = Math.abs(totals.debit - totals.credit);
-  const incomplete = !entryDate || memo.trim().length === 0 || parsedRows.some((row) => !row.accountId || row.cents <= 0);
   const resolvedRecentPairs = useMemo(() => {
     const accountsById = new Map(accounts.map((account) => [account.id, account]));
     const presetPairs = new Set(
@@ -216,13 +217,6 @@ export function JournalEntryForm({
       .slice(0, 3);
   }, [accounts, recentPairs, simplePresets]);
 
-  const clientErrorMessage =
-    clientError === "incomplete"
-      ? t("journalFlow.error.incomplete")
-      : clientError === "unbalanced"
-        ? t("journalFlow.error.unbalanced")
-        : null;
-
   // React 19 resets a <form action> to its uncontrolled defaults after a
   // successful action. Explicitly mirror that reset for the controlled
   // composer so rows, date and memo never desync from the submitted action.
@@ -235,7 +229,7 @@ export function JournalEntryForm({
       setEntryDate(today);
       setMemo("");
       setReviewOpen(false);
-      setClientError(null);
+      setShowValidation(false);
       setMode("simple");
       setSelectedTemplateId(null);
       setShowSimpleAccounts(false);
@@ -248,7 +242,6 @@ export function JournalEntryForm({
 
   function updateRow(key: number, patch: Partial<Row>) {
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-    setClientError(null);
     setSelectedTemplateId(null);
     setSimpleModeNotice(false);
   }
@@ -257,14 +250,12 @@ export function JournalEntryForm({
     // Add a line on the lighter side so the next amount naturally closes the gap.
     const direction = totals.debit < totals.credit ? "debit" : totals.credit < totals.debit ? "credit" : "debit";
     setRows((prev) => [...prev, newRow(direction)]);
-    setClientError(null);
     setSelectedTemplateId(null);
     setSimpleModeNotice(false);
   }
 
   function removeRow(key: number) {
     setRows((prev) => (prev.length <= 2 ? prev : prev.filter((row) => row.key !== key)));
-    setClientError(null);
     setSelectedTemplateId(null);
     setSimpleModeNotice(false);
   }
@@ -278,7 +269,6 @@ export function JournalEntryForm({
         { ...second, direction: "credit", accountId: String(creditAccountId) },
       ];
     });
-    setClientError(null);
     setSimpleModeNotice(false);
   }
 
@@ -304,7 +294,6 @@ export function JournalEntryForm({
 
   function updateSimpleAmount(value: string) {
     setRows((prev) => prev.map((row) => ({ ...row, amount: value })));
-    setClientError(null);
   }
 
   function discardJournalDraft() {
@@ -319,13 +308,12 @@ export function JournalEntryForm({
     setSelectedTemplateId(null);
     setShowSimpleAccounts(false);
     setSimpleModeNotice(false);
-    setClientError(null);
+    setShowValidation(false);
     setReviewOpen(false);
     setDraftRestored(false);
   }
 
   function switchToSimpleMode() {
-    setClientError(null);
     setSimpleModeNotice(false);
     const debitRow = rows.find((row) => row.direction === "debit");
     const creditRow = rows.find((row) => row.direction === "credit");
@@ -341,22 +329,20 @@ export function JournalEntryForm({
   }
 
   function switchToAccountantMode() {
-    setClientError(null);
     setSimpleModeNotice(false);
     setMode("accountant");
     setShowSimpleAccounts(false);
   }
 
   function openReview() {
-    if (incomplete) {
-      setClientError("incomplete");
+    if (journalFieldErrors.length > 0) {
+      setShowValidation(true);
+      window.setTimeout(() => {
+        validationSummaryRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 0);
       return;
     }
-    if (!balanced) {
-      setClientError("unbalanced");
-      return;
-    }
-    setClientError(null);
+    setShowValidation(false);
     setReviewOpen(true);
   }
 
@@ -401,6 +387,83 @@ export function JournalEntryForm({
         ? t("journalSimple.creditOut")
         : t("journalSimple.creditOther");
   const simpleAmount = simpleDebitRow?.amount ?? "";
+  const journalFieldErrors: JournalFieldError[] = [];
+  if (!entryDate) {
+    journalFieldErrors.push({ key: "entryDate", fieldId: "entryDate", message: t("journalValidation.entryDate") });
+  }
+  if (memo.trim().length === 0) {
+    journalFieldErrors.push({ key: "memo", fieldId: "memo", message: t("journalValidation.memo") });
+  }
+  if (mode === "simple") {
+    if (parsedRows.some((row) => row.cents <= 0)) {
+      journalFieldErrors.push({
+        key: "simpleAmount",
+        fieldId: "journal-simple-amount",
+        message: t("journalValidation.amount"),
+      });
+    }
+    parsedRows.forEach((row, index) => {
+      if (row.accountId) return;
+      journalFieldErrors.push({
+        key: `simpleAccount-${row.key}`,
+        fieldId: `journal-account-${row.key}`,
+        message: t("journalValidation.accountNamed", {
+          label: index === 0 ? simpleDebitLabel : simpleCreditLabel,
+        }),
+      });
+    });
+  } else {
+    parsedRows.forEach((row, index) => {
+      const line = index + 1;
+      if (!row.accountId) {
+        journalFieldErrors.push({
+          key: `account-${row.key}`,
+          fieldId: `journal-account-${row.key}`,
+          message: t("journalValidation.account", { line }),
+        });
+      }
+      if (row.cents <= 0) {
+        journalFieldErrors.push({
+          key: `amount-${row.key}`,
+          fieldId: `journal-amount-${row.key}`,
+          message: t("journalValidation.amountLine", { line }),
+        });
+      }
+    });
+  }
+  if (journalFieldErrors.length === 0 && !balanced) {
+    const firstAmountRow = parsedRows.find((row) => row.cents > 0) ?? parsedRows[0];
+    journalFieldErrors.push({
+      key: "unbalanced",
+      fieldId: mode === "simple" ? "journal-simple-amount" : `journal-amount-${firstAmountRow?.key ?? ""}`,
+      message: t("journalValidation.unbalanced", {
+        debit: formatCents(totals.debit),
+        credit: formatCents(totals.credit),
+        difference: formatCents(difference),
+      }),
+    });
+  }
+  const journalErrorFieldIds = new Set(journalFieldErrors.map((error) => error.fieldId));
+  function journalFieldInvalid(fieldId: string) {
+    return journalErrorFieldIds.has(fieldId);
+  }
+  function journalFieldErrorClass(fieldId: string) {
+    return journalFieldInvalid(fieldId) ? "border-destructive/70 ring-1 ring-destructive/20" : "";
+  }
+  function focusJournalErrorField(fieldId: string) {
+    const focus = () => {
+      const field = document.getElementById(fieldId);
+      if (!field) return;
+      field.scrollIntoView({ behavior: "smooth", block: "center" });
+      field.focus({ preventScroll: true });
+    };
+    if (fieldId.startsWith("journal-account-") && mode === "simple" && !showSimpleAccounts) {
+      setShowSimpleAccounts(true);
+      window.setTimeout(focus, 100);
+    } else {
+      focus();
+    }
+  }
   const journalDraftData = useMemo<JournalDraftData>(
     () => ({
       rows: rows.map((row) => ({
@@ -505,6 +568,37 @@ export function JournalEntryForm({
           </div>
         )}
 
+        {showValidation && journalFieldErrors.length > 0 && (
+          <div
+            ref={validationSummaryRef}
+            role="alert"
+            className="rounded-2xl border border-status-critical-fg/20 bg-status-critical-bg px-4 py-3 text-status-critical-fg"
+          >
+            <div className="flex items-start gap-2">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{t("journalValidation.title")}</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[12.5px] leading-relaxed">
+                  {journalFieldErrors.map((error) => (
+                    <li key={error.key}>
+                      <a
+                        href={`#${error.fieldId}`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          focusJournalErrorField(error.fieldId);
+                        }}
+                        className="underline decoration-current/30 underline-offset-2 transition-colors hover:decoration-current"
+                      >
+                        {error.message}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/35 p-1.5">
             <div
@@ -570,10 +664,10 @@ export function JournalEntryForm({
                     value={entryDate}
                     onChange={(event) => {
                       setEntryDate(event.target.value);
-                      setClientError(null);
                     }}
                     required
-                    className="h-10 rounded-xl bg-background/55"
+                    aria-invalid={journalFieldInvalid("entryDate") || undefined}
+                    className={`h-10 rounded-xl bg-background/55 ${journalFieldErrorClass("entryDate")}`}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -585,10 +679,10 @@ export function JournalEntryForm({
                     value={memo}
                     onChange={(event) => {
                       setMemo(event.target.value);
-                      setClientError(null);
                     }}
                     required
-                    className="h-10 rounded-xl bg-background/55"
+                    aria-invalid={journalFieldInvalid("memo") || undefined}
+                    className={`h-10 rounded-xl bg-background/55 ${journalFieldErrorClass("memo")}`}
                   />
                 </div>
               </div>
@@ -689,19 +783,20 @@ export function JournalEntryForm({
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
                   <div>
-                    <Label htmlFor={`${formId}-simple-amount`}>{t("journalSimple.amount")}</Label>
+                    <Label htmlFor="journal-simple-amount">{t("journalSimple.amount")}</Label>
                     <div className="relative mt-1.5">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">
                         Rp
                       </span>
                       <Input
-                        id={`${formId}-simple-amount`}
+                        id="journal-simple-amount"
                         value={simpleAmount}
                         onChange={(event) => updateSimpleAmount(event.target.value)}
                         inputMode="decimal"
                         placeholder="0"
                         aria-label={t("journalSimple.amount")}
-                        className="h-12 rounded-xl bg-background/55 pl-9 text-lg font-medium tabular-nums"
+                        aria-invalid={journalFieldInvalid("journal-simple-amount") || undefined}
+                        className={`h-12 rounded-xl bg-background/55 pl-9 text-lg font-medium tabular-nums ${journalFieldErrorClass("journal-simple-amount")}`}
                       />
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
@@ -723,7 +818,13 @@ export function JournalEntryForm({
                     </div>
                     {!showSimpleAccounts && (
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <div className="min-w-0 rounded-xl border border-border/60 bg-background/45 px-3 py-2">
+                        <div
+                          className={`min-w-0 rounded-xl border bg-background/45 px-3 py-2 ${
+                            journalFieldInvalid(`journal-account-${simpleDebitRow?.key}`)
+                              ? "border-destructive/70 ring-1 ring-destructive/20"
+                              : "border-border/60"
+                          }`}
+                        >
                           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                             {simpleDebitLabel}
                           </p>
@@ -733,7 +834,13 @@ export function JournalEntryForm({
                               : t("journalSimple.noAccount")}
                           </p>
                         </div>
-                        <div className="min-w-0 rounded-xl border border-border/60 bg-background/45 px-3 py-2">
+                        <div
+                          className={`min-w-0 rounded-xl border bg-background/45 px-3 py-2 ${
+                            journalFieldInvalid(`journal-account-${simpleCreditRow?.key}`)
+                              ? "border-destructive/70 ring-1 ring-destructive/20"
+                              : "border-border/60"
+                          }`}
+                        >
                           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                             {simpleCreditLabel}
                           </p>
@@ -752,11 +859,13 @@ export function JournalEntryForm({
                             {index === 0 ? simpleDebitLabel : simpleCreditLabel}
                           </p>
                           <JournalAccountPicker
+                            id={`journal-account-${row.key}`}
                             accounts={accounts}
                             value={row.accountId}
                             onChange={(accountId) => updateRow(row.key, { accountId })}
                             inputName="lineAccountId"
                             ariaLabel={index === 0 ? simpleDebitLabel : simpleCreditLabel}
+                            invalid={journalFieldInvalid(`journal-account-${row.key}`)}
                           />
                         </div>
                       ))}
@@ -812,11 +921,13 @@ export function JournalEntryForm({
                       <input type="hidden" name="lineDirection" value={row.direction} />
                       <div className="min-w-0 md:col-span-4">
                         <JournalAccountPicker
+                          id={`journal-account-${row.key}`}
                           accounts={accounts}
                           value={row.accountId}
                           onChange={(accountId) => updateRow(row.key, { accountId })}
                           inputName="lineAccountId"
                           ariaLabel={t("je.account")}
+                          invalid={journalFieldInvalid(`journal-account-${row.key}`)}
                         />
                       </div>
                       <div
@@ -854,13 +965,15 @@ export function JournalEntryForm({
                           Rp
                         </span>
                         <Input
+                          id={`journal-amount-${row.key}`}
                           name="lineAmount"
                           value={row.amount}
                           onChange={(event) => updateRow(row.key, { amount: event.target.value })}
                           inputMode="decimal"
                           placeholder="0"
                           aria-label={t("je.amount")}
-                          className="h-10 rounded-xl bg-background/55 pl-9 text-right tabular-nums"
+                          aria-invalid={journalFieldInvalid(`journal-amount-${row.key}`) || undefined}
+                          className={`h-10 rounded-xl bg-background/55 pl-9 text-right tabular-nums ${journalFieldErrorClass(`journal-amount-${row.key}`)}`}
                         />
                       </div>
                       <Input
@@ -896,15 +1009,6 @@ export function JournalEntryForm({
             </section>
             )}
 
-            {clientErrorMessage && (
-              <p
-                role="alert"
-                className="flex items-start gap-2 rounded-2xl border border-status-critical-fg/20 bg-status-critical-bg px-4 py-3 text-sm text-status-critical-fg"
-              >
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {clientErrorMessage}
-              </p>
-            )}
             {state?.error && (
               <p
                 role="alert"

@@ -405,3 +405,47 @@ paper N, clay dot).
   query showed the dedicated empty message. The palette fit at 390px with no
   horizontal overflow. 189 tests, TypeScript, ESLint and production build
   pass.
+
+## Helpful invoice and journal validation
+
+- Both guided composers now derive field-specific error lists while typing
+  rather than showing only one generic message at the bottom. After an
+  invalid **Tinjau faktur** / **Tinjau jurnal**, a `role="alert"` summary
+  appears at the top of the form and scrolls into view. Every item is a link
+  that scrolls to and focuses the exact field by id. The summary stays visible
+  and recomputes as fields are corrected; it disappears when no errors remain.
+- **Invoice field checks:** customer selection, issue date, due date, a due
+  date before the issue date, at least one effective line, line description,
+  positive whole quantity, positive unit price, revenue account, inventory
+  item and warehouse when selling inventory, and a valid PPN rate (0-100)
+  when PPN is included. Invalid fields receive a destructive border/ring and
+  `aria-invalid`; line fields use stable `invoice-line-<key>-*` ids.
+- **Invoice hints beside the fields:** due date explains that it is shown on
+  the invoice and drives overdue status; the PPN control explains that PPN is
+  calculated from the subtotal at that rate; foreign currency explains that
+  line prices stay in the chosen currency while IDR totals use the rate
+  effective on the selected rate date. Existing rate-date guidance remains.
+- **Journal field checks:** journal date, description, positive amount on
+  each line, account on each line (with the simple-mode destination/source
+  labels), and a balanced journal. The unbalanced message states debit,
+  credit and the exact difference (e.g. Rp90.000 vs Rp100.000 differ by
+  Rp10.000) and links to the first amount field. Simple-mode missing-account
+  links open the hidden account pickers and then focus the exact picker;
+  collapsed account cards also show the destructive border. The account
+  picker accepts an `invalid` prop for its border/ring and no unsupported
+  ARIA is placed on the button.
+- Browser verified: empty invoice review listed customer and no-line errors;
+  after selecting the customer the summary stayed live; entering a line
+  without price/account showed both exact line errors and only those inputs
+  had `aria-invalid`; clicking the account link focused
+  `invoice-line-1-revenueAccountId`; fixing fields cleared the summary.
+  Invoice due-date, PPN and foreign-rate helpers were all rendered. Clearing
+  PPN rate or due date produced their specific links and focused
+  `ppnRatePercent` / `dueDate`; with valid fields the review drawer opened.
+  Empty journal review listed memo, amount, destination account and source
+  account; its account link revealed the picker and focused
+  `journal-account-3`; choosing a preset and filling the amount cleared the
+  summary. In accountant mode, changing the debit from 100000 to 90000 showed
+  the Rp10.000 imbalance and focused `journal-amount-3`; restoring balance
+  cleared the summary and opened the review drawer. 189 tests, TypeScript,
+  ESLint and production build pass.

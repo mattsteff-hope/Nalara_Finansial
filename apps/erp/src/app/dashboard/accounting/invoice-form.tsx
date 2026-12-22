@@ -70,6 +70,12 @@ type Row = {
   warehouseId: string;
 };
 
+type InvoiceFieldError = {
+  key: string;
+  fieldId: string;
+  message: string;
+};
+
 let rowKeySeq = 0;
 function newRow(): Row {
   rowKeySeq += 1;
@@ -110,6 +116,13 @@ function amountInputFromCents(cents: number) {
   const whole = Math.floor(cents / 100);
   const fraction = cents % 100;
   return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
+}
+
+function focusInvoiceField(fieldId: string) {
+  const field = document.getElementById(fieldId);
+  if (!field) return;
+  field.scrollIntoView({ behavior: "smooth", block: "center" });
+  field.focus({ preventScroll: true });
 }
 
 function cleanInvoiceDraftData(defaults: InvoiceDefaults, issueDate = todayIso()): InvoiceDraftData {
@@ -228,6 +241,7 @@ export function InvoiceForm({
   const handledCustomerState = useRef<ContactFormState>(undefined);
   const [invoiceDraftBaseline, setInvoiceDraftBaseline] = useState<string | null>(null);
   const issuedInvoiceRef = useRef<HTMLDivElement>(null);
+  const validationSummaryRef = useRef<HTMLDivElement>(null);
 
   const activeCustomers = useMemo(() => {
     const active = customers.filter((customer) => customer.isActive);
@@ -289,16 +303,87 @@ export function InvoiceForm({
   const ppnCents = includePpn ? Math.round(subtotalCents * ppnFraction) : 0;
   const totalCents = subtotalCents + ppnCents;
 
-  const invalidRows = effectiveRows.some(
-    (row) =>
-      !row.description.trim() ||
-      !Number.isInteger(row.quantityNumber) ||
-      row.quantityNumber <= 0 ||
-      row.unitPriceCents <= 0 ||
-      !row.revenueAccountId ||
-      (row.sellsInventory && (!row.itemId || !row.warehouseId)),
-  );
-  const canReview = Boolean(customerId && issueDate && dueDate) && effectiveRows.length > 0 && !invalidRows;
+  const invoiceFieldErrors: InvoiceFieldError[] = [];
+  if (!activeCustomers.some((customer) => String(customer.id) === customerId)) {
+    invoiceFieldErrors.push({ key: "customer", fieldId: "customerId", message: t("invoiceValidation.customer") });
+  }
+  if (!issueDate) {
+    invoiceFieldErrors.push({ key: "issueDate", fieldId: "issueDate", message: t("invoiceValidation.issueDate") });
+  }
+  if (!dueDate) {
+    invoiceFieldErrors.push({ key: "dueDate", fieldId: "dueDate", message: t("invoiceValidation.dueDate") });
+  } else if (issueDate && dueDate < issueDate) {
+    invoiceFieldErrors.push({
+      key: "dueDateAfterIssue",
+      fieldId: "dueDate",
+      message: t("invoiceValidation.dueDateAfterIssue"),
+    });
+  }
+  if (includePpn) {
+    const rate = Number(ppnRatePercent);
+    if (!ppnRatePercent.trim() || !Number.isFinite(rate) || rate <= 0 || rate > 100) {
+      invoiceFieldErrors.push({ key: "ppnRate", fieldId: "ppnRatePercent", message: t("invoiceValidation.ppnRate") });
+    }
+  }
+  if (effectiveRows.length === 0) {
+    invoiceFieldErrors.push({ key: "noLines", fieldId: "invoice-add-line", message: t("invoiceValidation.noLines") });
+  } else {
+    previewRows.forEach((row, index) => {
+      if (!effectiveRows.includes(row)) return;
+      const line = index + 1;
+      const base = `invoice-line-${row.key}`;
+      if (!row.description.trim()) {
+        invoiceFieldErrors.push({
+          key: `${base}-description`,
+          fieldId: `${base}-description`,
+          message: t("invoiceValidation.description", { line }),
+        });
+      }
+      if (!Number.isInteger(row.quantityNumber) || row.quantityNumber <= 0) {
+        invoiceFieldErrors.push({
+          key: `${base}-quantity`,
+          fieldId: `${base}-quantity`,
+          message: t("invoiceValidation.quantity", { line }),
+        });
+      }
+      if (row.unitPriceCents <= 0) {
+        invoiceFieldErrors.push({
+          key: `${base}-unitPrice`,
+          fieldId: `${base}-unitPrice`,
+          message: t("invoiceValidation.unitPrice", { line }),
+        });
+      }
+      if (!row.revenueAccountId) {
+        invoiceFieldErrors.push({
+          key: `${base}-revenueAccountId`,
+          fieldId: `${base}-revenueAccountId`,
+          message: t("invoiceValidation.revenueAccount", { line }),
+        });
+      }
+      if (row.sellsInventory && !row.itemId) {
+        invoiceFieldErrors.push({
+          key: `${base}-itemId`,
+          fieldId: `${base}-itemId`,
+          message: t("invoiceValidation.item", { line }),
+        });
+      }
+      if (row.sellsInventory && !row.warehouseId) {
+        invoiceFieldErrors.push({
+          key: `${base}-warehouseId`,
+          fieldId: `${base}-warehouseId`,
+          message: t("invoiceValidation.warehouse", { line }),
+        });
+      }
+    });
+  }
+  const canReview = invoiceFieldErrors.length === 0;
+  const invoiceErrorFieldIds = new Set(invoiceFieldErrors.map((error) => error.fieldId));
+  function invoiceFieldInvalid(fieldId: string) {
+    return invoiceErrorFieldIds.has(fieldId);
+  }
+  function invoiceFieldErrorClass(fieldId: string) {
+    return invoiceFieldInvalid(fieldId) ? "border-destructive/70 ring-1 ring-destructive/20" : "";
+  }
 
   const lastHandledState = useRef<InvoiceFormState>(undefined);
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -368,7 +453,6 @@ export function InvoiceForm({
         setCustomerId(String(customerState.createdCustomerId));
         setCustomerDrawerOpen(false);
         setNewCustomerName("");
-        setClientError(false);
         router.refresh();
       }
     }
@@ -376,7 +460,6 @@ export function InvoiceForm({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   function clearFeedback() {
-    setClientError(false);
     setIssuedInvoice(null);
   }
 
@@ -473,6 +556,9 @@ export function InvoiceForm({
   function openReview() {
     if (!canReview) {
       setClientError(true);
+      window.setTimeout(() => {
+        validationSummaryRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 0);
       return;
     }
     setClientError(false);
@@ -681,6 +767,37 @@ export function InvoiceForm({
           </div>
         )}
 
+        {clientError && invoiceFieldErrors.length > 0 && (
+          <div
+            ref={validationSummaryRef}
+            role="alert"
+            className="rounded-2xl border border-status-critical-fg/20 bg-status-critical-bg px-4 py-3 text-status-critical-fg"
+          >
+            <div className="flex items-start gap-2">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{t("invoiceValidation.title")}</p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[12.5px] leading-relaxed">
+                  {invoiceFieldErrors.map((error) => (
+                    <li key={error.key}>
+                      <a
+                        href={`#${error.fieldId}`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          focusInvoiceField(error.fieldId);
+                        }}
+                        className="underline decoration-current/30 underline-offset-2 transition-colors hover:decoration-current"
+                      >
+                        {error.message}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_312px]">
           <div className="flex min-w-0 flex-col gap-4">
             <section className="rounded-[1.25rem] border border-border/70 bg-background/35 p-4 sm:p-5">
@@ -711,12 +828,13 @@ export function InvoiceForm({
                     id="customerId"
                     name="customerId"
                     required
+                    aria-invalid={invoiceFieldInvalid("customerId") || undefined}
                     value={customerId}
                     onChange={(event) => {
                       setCustomerId(event.target.value);
                       clearFeedback();
                     }}
-                    className="h-10 rounded-xl bg-background/55"
+                    className={`h-10 rounded-xl bg-background/55 ${invoiceFieldErrorClass("customerId")}`}
                   >
                     <option value="" disabled>
                       {t("acctSales.placeholder.chooseCustomer")}
@@ -742,7 +860,8 @@ export function InvoiceForm({
                       clearFeedback();
                     }}
                     required
-                    className="h-10 rounded-xl bg-background/55"
+                    aria-invalid={invoiceFieldInvalid("issueDate") || undefined}
+                    className={`h-10 rounded-xl bg-background/55 ${invoiceFieldErrorClass("issueDate")}`}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -758,7 +877,8 @@ export function InvoiceForm({
                       clearFeedback();
                     }}
                     required
-                    className="h-10 rounded-xl bg-background/55"
+                    aria-invalid={invoiceFieldInvalid("dueDate") || undefined}
+                    className={`h-10 rounded-xl bg-background/55 ${invoiceFieldErrorClass("dueDate")}`}
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] text-muted-foreground">{t("invoiceFlow.termLabel")}</span>
@@ -781,6 +901,7 @@ export function InvoiceForm({
                       <span className="text-[10px] text-muted-foreground">{t("invoiceFlow.customDueDate")}</span>
                     )}
                   </div>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">{t("invoiceFlow.dueDateHint")}</p>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="currency">{t("acctSales.field.currency")}</Label>
@@ -816,6 +937,7 @@ export function InvoiceForm({
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
                       {t("acctSales.placeholder.rateDateHint")}
                     </p>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t("invoiceFlow.rateHint")}</p>
                   </div>
                 )}
                 <div className="flex flex-col gap-1.5 md:col-span-2">
@@ -901,43 +1023,51 @@ export function InvoiceForm({
                     </div>
                     <div className="grid items-center gap-2 md:grid-cols-[minmax(0,2fr)_86px_minmax(0,1fr)_minmax(0,1.2fr)_32px]">
                       <Input
+                        id={`invoice-line-${row.key}-description`}
                         name="lineDescription"
                         aria-label={t("acctSales.field.description")}
+                        aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-description`) || undefined}
                         placeholder={t("acctSales.placeholder.invoiceLine")}
                         value={row.description}
                         onChange={(event) => updateRow(row.key, { description: event.target.value })}
-                        className="h-10 rounded-xl bg-background/55"
+                        className={`h-10 rounded-xl bg-background/55 ${invoiceFieldErrorClass(`invoice-line-${row.key}-description`)}`}
                       />
                       <Input
+                        id={`invoice-line-${row.key}-quantity`}
                         name="lineQuantity"
                         aria-label={t("acctSales.field.qty")}
+                        aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-quantity`) || undefined}
                         inputMode="numeric"
                         placeholder="1"
                         value={row.quantity}
                         onChange={(event) => updateRow(row.key, { quantity: event.target.value })}
-                        className="h-10 rounded-xl bg-background/55 text-right tabular-nums"
+                        className={`h-10 rounded-xl bg-background/55 text-right tabular-nums ${invoiceFieldErrorClass(`invoice-line-${row.key}-quantity`)}`}
                       />
                       <div className="relative">
                         <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted-foreground">
                           {selectedCurrency === "IDR" ? "Rp" : selectedCurrency}
                         </span>
                         <Input
+                          id={`invoice-line-${row.key}-unitPrice`}
                           name="lineUnitPrice"
                           aria-label={t("acctSales.field.unitPrice")}
+                          aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-unitPrice`) || undefined}
                           inputMode="decimal"
                           placeholder="0"
                           value={row.unitPrice}
                           onChange={(event) => updateRow(row.key, { unitPrice: event.target.value })}
-                          className="h-10 rounded-xl bg-background/55 pl-10 text-right tabular-nums"
+                          className={`h-10 rounded-xl bg-background/55 pl-10 text-right tabular-nums ${invoiceFieldErrorClass(`invoice-line-${row.key}-unitPrice`)}`}
                         />
                       </div>
                       <Select
+                        id={`invoice-line-${row.key}-revenueAccountId`}
                         name="lineRevenueAccountId"
                         required
                         aria-label={t("acctSales.field.revenueAccount")}
+                        aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-revenueAccountId`) || undefined}
                         value={row.revenueAccountId}
                         onChange={(event) => updateRow(row.key, { revenueAccountId: event.target.value })}
-                        className="h-10 rounded-xl bg-background/55"
+                        className={`h-10 rounded-xl bg-background/55 ${invoiceFieldErrorClass(`invoice-line-${row.key}-revenueAccountId`)}`}
                       >
                         <option value="" disabled>
                           {t("je.chooseAccount")}
@@ -978,10 +1108,12 @@ export function InvoiceForm({
                         {row.sellsInventory && (
                           <>
                             <Select
+                              id={`invoice-line-${row.key}-itemId`}
                               aria-label={t("acctSales.placeholder.item")}
+                              aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-itemId`) || undefined}
                               value={row.itemId}
                               onChange={(event) => updateRow(row.key, { itemId: event.target.value })}
-                              className="h-8 w-auto max-w-full text-xs"
+                              className={`h-8 w-auto max-w-full text-xs ${invoiceFieldErrorClass(`invoice-line-${row.key}-itemId`)}`}
                             >
                               <option value="" disabled>
                                 {t("acctSales.placeholder.item")}
@@ -993,10 +1125,12 @@ export function InvoiceForm({
                               ))}
                             </Select>
                             <Select
+                              id={`invoice-line-${row.key}-warehouseId`}
                               aria-label={t("acctSales.placeholder.warehouse")}
+                              aria-invalid={invoiceFieldInvalid(`invoice-line-${row.key}-warehouseId`) || undefined}
                               value={row.warehouseId}
                               onChange={(event) => updateRow(row.key, { warehouseId: event.target.value })}
-                              className="h-8 w-auto max-w-full text-xs"
+                              className={`h-8 w-auto max-w-full text-xs ${invoiceFieldErrorClass(`invoice-line-${row.key}-warehouseId`)}`}
                             >
                               <option value="" disabled>
                                 {t("acctSales.placeholder.warehouse")}
@@ -1023,9 +1157,10 @@ export function InvoiceForm({
                 ))}
               </div>
 
-              <button
-                type="button"
-                onClick={addRow}
+                      <button
+                        type="button"
+                        id="invoice-add-line"
+                        onClick={addRow}
                 className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-border/80 bg-background/35 px-3 text-xs font-medium text-primary transition-colors hover:bg-muted"
               >
                 <Plus className="size-3.5" aria-hidden />
@@ -1033,15 +1168,6 @@ export function InvoiceForm({
               </button>
             </section>
 
-            {clientError && (
-              <p
-                role="alert"
-                className="flex items-start gap-2 rounded-2xl border border-status-critical-fg/20 bg-status-critical-bg px-4 py-3 text-sm text-status-critical-fg"
-              >
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {t("invoiceFlow.error.incomplete")}
-              </p>
-            )}
             {state?.error && (
               <p
                 role="alert"
@@ -1084,15 +1210,17 @@ export function InvoiceForm({
                     <Input
                       id="ppnRatePercent"
                       name="ppnRatePercent"
+                      aria-invalid={invoiceFieldInvalid("ppnRatePercent") || undefined}
                       value={ppnRatePercent}
                       onChange={(event) => setPpnRatePercent(event.target.value)}
                       inputMode="decimal"
-                      className="h-8 w-16 rounded-lg text-right tabular-nums"
+                      className={`h-8 w-16 rounded-lg text-right tabular-nums ${invoiceFieldErrorClass("ppnRatePercent")}`}
                     />
                     <span className="text-xs text-muted-foreground">%</span>
                   </div>
                 </div>
               )}
+              <p className="-mt-1 text-[10.5px] leading-relaxed text-muted-foreground">{t("invoiceFlow.ppnHint")}</p>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-muted-foreground">{t("invoiceFlow.ppn")}</span>
                 <strong className="font-medium tabular-nums">{formatInvoiceMoney(ppnCents)}</strong>
