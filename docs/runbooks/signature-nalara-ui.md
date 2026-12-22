@@ -325,3 +325,41 @@ paper N, clay dot).
   dismissed the panel and focused the customer. Journal autosave/restored
   Simple preset + amount + memo, then posting cleared both the draft and
   banner. 189 tests, TypeScript, ESLint and production build pass.
+
+## Collecting payments from the invoice list
+
+- Every open invoice (`Unpaid` / `PartiallyPaid`, including overdue) now has
+  top-level row actions beside the summary: **Catat pembayaran**, **Tandai
+  lunas**, **Kirim pengingat** and the existing **Batalkan** where permitted.
+  Clicking **Catat pembayaran** opens a focused payment form directly under
+  the invoice header, without expanding the full invoice detail.
+- Quick payment reuses `PaymentForm` and `recordInvoicePaymentAction` with
+  the same fields and ledger posting. **Tandai lunas** opens the same small
+  form with the remaining balance prefilled and the first deposit account
+  available for confirmation; nothing posts until the user submits it.
+  Quick forms use `pay-quick-*` field ids so they can coexist with the
+  detailed form's `pay-*` ids. Partial and full payments revalidate the list;
+  a paid invoice hides its payment actions and no longer shows `Sisa Rp 0`.
+- **Row reminder:** `sendInvoiceReminderAction` takes one or more invoice ids,
+  requires accounting-write access and company ownership, checks open status
+  and a valid customer email, rebuilds the invoice PDF, and sends it through
+  the existing Resend/PDF pipeline with a localized reminder message. Each
+  send writes an `Invoice reminder sent` audit row. Customers without a valid
+  email disable the row button (with a tooltip) and are skipped by the server.
+- **Overdue bulk reminder:** when any invoice is overdue, a warning bar above
+  the list shows the count and a **Kirim pengingat ke semua** action. It asks
+  for confirmation, sends only the skipped/eligible processing through the
+  same server action, and reports sent and skipped counts. The count and
+  action update after a payment marks an invoice paid.
+- **Detail controls stay:** clicking the invoice summary still expands the
+  original lines, payment history/form, QRIS, e-Faktur, PDF, stamp-duty and
+  attachments panels. The quick actions are additive, not replacements.
+- Browser verified: partial payment Rp500.000 on the Rp2.000.000 PT Sinar
+  Nusantara invoice -> Sisa Rp1.500.000; **Tandai lunas** prefilled
+  1.500.000 and then showed Lunas with no payment actions; overdue count went
+  from 3 to 2; no-email row reminder was disabled; bulk confirm/cancel and
+  accept worked. With Resend mocked locally (no real email sent), single and
+  bulk reminder results showed sent 1 and skipped 1, with the Invoice PDF
+  attachment logged for `hello@bumi.example`. The same flows produced zero
+  horizontal overflow at 390px. 189 tests, TypeScript, ESLint and production
+  build pass.

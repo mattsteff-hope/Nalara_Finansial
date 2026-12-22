@@ -3,7 +3,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@nalara/db";
-import { chartOfAccounts, creditNoteApplications, customers, inventoryItems, inventoryStock, invoiceLines, invoicePayments, invoices } from "@nalara/db/schema";
+import { auditLog, chartOfAccounts, creditNoteApplications, customers, inventoryItems, inventoryStock, invoiceLines, invoicePayments, invoices } from "@nalara/db/schema";
 import { requireSession } from "@nalara/auth";
 import { canApproveAccounting, requireAccountingWrite } from "@nalara/auth";
 import { logAudit } from "@nalara/accounting-core";
@@ -14,6 +14,9 @@ import { invoicePaidCents } from "@nalara/accounting-core";
 import { applyStockMovement } from "./inventory-actions";
 import { getServerI18n } from "@/lib/lang-server";
 import { salesAuthErrorKey } from "./auth-error-key";
+import { buildDocumentPdf } from "@/lib/document-pdf";
+import { loadDocumentPdfData } from "@/lib/document-pdf-data";
+import { sendDocumentPdfEmail } from "@/lib/email";
 
 /**
  * Invoices (Accounts Receivable, Phase 11). Issuing an invoice posts
@@ -29,6 +32,12 @@ import { salesAuthErrorKey } from "./auth-error-key";
 export type InvoiceFormState =
   | { error?: string; success?: string; createdInvoiceId?: number; createdInvoiceNumber?: string }
   | undefined;
+
+export type InvoiceReminderState =
+  | { error?: string; success?: string; sentCount?: number; skippedCount?: number }
+  | undefined;
+
+const REMINDER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -447,6 +456,118 @@ export async function recordInvoicePaymentAction(
 
   revalidateAccounting();
   return { success: t("acctSales.invoice.success.paymentRecorded") };
+}
+
+/**
+ * Sends an invoice PDF with a payment reminder message. Used both by the
+ * row-level reminder button (one invoiceId) and by the overdue bulk action
+ * (one hidden invoiceId per overdue row). Only open invoices belonging to
+ * the signed-in company with a valid customer email are sent; the rest are
+ * counted as skipped so the UI can tell the user.
+ */
+export async function sendInvoiceReminderAction(
+  _prevState: InvoiceReminderState,
+  formData: FormData,
+): Promise<InvoiceReminderState> {
+  const { t, lang } = await getServerI18n();
+  let session, companyId;
+  try {
+    ({ session, companyId } = await requireCompanyId());
+  } catch (error) {
+    return { error: t(salesAuthErrorKey(error)) };
+  }
+
+  const invoiceIds = Array.from(
+    new Set(
+      formData
+        .getAll("invoiceId")
+        .map((value) => Number(value))
+        .filter((value) => Number.isInteger(value) && value > 0),
+    ),
+  );
+  if (invoiceIds.length === 0) {
+    return { error: t("acctSales.reminder.error.noInvoices") };
+  }
+
+  const rows = await db
+    .select({ invoice: invoices, customerEmail: customers.email })
+    .from(invoices)
+    .innerJoin(customers, eq(invoices.customerId, customers.id))
+    .where(and(eq(invoices.companyId, companyId), eq(customers.companyId, companyId), inArray(invoices.id, invoiceIds)));
+
+  let sentCount = 0;
+  let skippedCount = 0;
+  const dueDateFormat = new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    dateStyle: "long",
+    timeZone: "Asia/Jakarta",
+  });
+
+  for (const { invoice, customerEmail } of rows) {
+    if (invoice.status === "Voided" || invoice.status === "Paid") {
+      skippedCount += 1;
+      continue;
+    }
+    const email = customerEmail?.trim();
+    if (!email || !REMINDER_EMAIL_RE.test(email)) {
+      skippedCount += 1;
+      continue;
+    }
+    const paidSoFar = await invoicePaidCents(db, invoice.id);
+    const remainingCents = invoice.totalCents - paidSoFar;
+    if (remainingCents <= 0) {
+      skippedCount += 1;
+      continue;
+    }
+    const source = await loadDocumentPdfData("invoice", invoice.id, companyId);
+    if (!source) {
+      skippedCount += 1;
+      continue;
+    }
+    let pdfBytes: Uint8Array;
+    try {
+      pdfBytes = await buildDocumentPdf({ ...source.input, lang });
+    } catch {
+      skippedCount += 1;
+      continue;
+    }
+    const dueDateValue = new Date(`${invoice.dueDate}T00:00:00+07:00`);
+    const dueDateLabel = Number.isNaN(dueDateValue.getTime()) ? invoice.dueDate : dueDateFormat.format(dueDateValue);
+    const message = t("acctSales.reminder.message", {
+      number: invoice.invoiceNumber,
+      amount: formatCents(remainingCents),
+      dueDate: dueDateLabel,
+    });
+    try {
+      await sendDocumentPdfEmail({
+        to: email,
+        companyName: source.input.company.name,
+        docLabel: "Invoice",
+        docNumber: invoice.invoiceNumber,
+        message,
+        pdfBytes,
+        fileName: source.suggestedFileName,
+        lang,
+      });
+      await db.insert(auditLog).values({
+        companyId,
+        userName: actorName(session),
+        action: "Invoice reminder sent",
+        detail: `${invoice.invoiceNumber} to ${email}.`,
+      });
+      sentCount += 1;
+    } catch {
+      skippedCount += 1;
+    }
+  }
+
+  if (sentCount === 0) {
+    return { error: t("acctSales.reminder.noneSent"), skippedCount };
+  }
+  return {
+    success: t("acctSales.reminder.sent", { count: sentCount }),
+    sentCount,
+    skippedCount,
+  };
 }
 
 export async function voidInvoiceAction(_prevState: InvoiceFormState, formData: FormData): Promise<InvoiceFormState> {

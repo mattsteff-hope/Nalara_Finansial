@@ -9,7 +9,12 @@ import { Label } from "@nalara/ui/components/ui/label";
 import { Select } from "@nalara/ui/components/ui/select";
 import { accountDisplayName, useLanguage, type Lang } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
-import { recordInvoicePaymentAction, voidInvoiceAction, type InvoiceFormState } from "./invoices-actions";
+import {
+  recordInvoicePaymentAction,
+  sendInvoiceReminderAction,
+  voidInvoiceAction,
+  type InvoiceFormState,
+} from "./invoices-actions";
 import type { RevenueAccountOption } from "./invoice-form";
 import { useCanApprove } from "./role-context";
 import { AttachmentsPanel } from "./attachments-panel";
@@ -96,6 +101,12 @@ function displayStatus(invoice: InvoiceRow): string {
   return invoice.status;
 }
 
+function amountInputFromCents(cents: number) {
+  const whole = Math.floor(cents / 100);
+  const fraction = cents % 100;
+  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
+}
+
 type InvoiceStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
 type InvoiceSavedView = { id: string; name: string; query: string; status: InvoiceStatusFilter };
 const INVOICE_VIEWS_KEY = "nalara.invoice-list.views.v1";
@@ -120,6 +131,10 @@ export function InvoicesTable({
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [viewName, setViewName] = useState("");
   const [viewsLoaded, setViewsLoaded] = useState(false);
+  const [bulkReminderState, bulkReminderAction, bulkReminderPending] = useActionState(
+    sendInvoiceReminderAction,
+    undefined,
+  );
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -217,6 +232,7 @@ export function InvoicesTable({
 
   const hasFilters = query.trim().length > 0 || statusFilter !== "all";
   const activeSavedView = savedViews.find((view) => view.query === query.trim() && view.status === statusFilter);
+  const overdueInvoices = invoices.filter((invoice) => displayStatus(invoice) === "Overdue");
 
   return (
     <div className="flex flex-col gap-4">
@@ -256,6 +272,52 @@ export function InvoicesTable({
           ))}
         </div>
       </div>
+
+      {overdueInvoices.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-status-warning-fg/20 bg-status-warning-bg/70 px-3 py-3 text-status-warning-fg">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold">
+              {t("invoiceList.overdueReminder.title", { count: overdueInvoices.length })}
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed opacity-80">
+              {t("invoiceList.overdueReminder.hint")}
+            </p>
+          </div>
+          <form
+            action={bulkReminderAction}
+            onSubmit={(event) => {
+              if (!window.confirm(t("invoiceList.overdueReminder.confirm", { count: overdueInvoices.length }))) {
+                event.preventDefault();
+              }
+            }}
+            className="flex flex-col items-end gap-1"
+          >
+            {overdueInvoices.map((invoice) => (
+              <input key={invoice.id} type="hidden" name="invoiceId" value={invoice.id} />
+            ))}
+            <button
+              type="submit"
+              disabled={bulkReminderPending}
+              className="inline-flex h-8 items-center rounded-lg border border-border/80 bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {bulkReminderPending ? t("acctSales.reminder.sending") : t("invoiceList.overdueReminder.sendAll")}
+            </button>
+            {bulkReminderState?.error && (
+              <p role="alert" className="max-w-[300px] text-right text-[11px]">
+                {bulkReminderState.error}
+              </p>
+            )}
+            {bulkReminderState?.success && (
+              <p role="status" className="max-w-[300px] text-right text-[11px]">
+                {bulkReminderState.success}
+                {bulkReminderState.skippedCount
+                  ? ` ${t("acctSales.reminder.skipped", { count: bulkReminderState.skippedCount })}`
+                  : ""}
+              </p>
+            )}
+          </form>
+        </div>
+      )}
 
       {(savedViews.length > 0 || showSaveForm) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -381,6 +443,7 @@ function InvoiceCard({
 }) {
   const { lang, t } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [quickAction, setQuickAction] = useState<"payment" | "full" | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const paidCents = invoice.payments.reduce((sum, p) => sum + p.amountCents, 0) + invoice.creditedCents;
   const remainingCents = invoice.totalCents - paidCents;
@@ -442,11 +505,63 @@ function InvoiceCard({
             {invoice.currency !== "IDR" && invoice.foreignTotalCents !== null && ` (${formatCents(invoice.foreignTotalCents, invoice.currency)})`}
             {paidCents > 0 &&
               invoice.status !== "Voided" &&
+              remainingCents > 0 &&
               ` · ${t("acctSales.invoice.remaining", { amount: formatCents(remainingCents) })}`}
           </p>
         </div>
-        {canVoid && <VoidButton invoiceId={invoice.id} />}
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {canPay && depositAccounts.length > 0 && (
+            <>
+              <button
+                type="button"
+                aria-expanded={quickAction === "payment"}
+                onClick={() => setQuickAction((value) => (value === "payment" ? null : "payment"))}
+                className="inline-flex h-8 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                {t("acctSales.invoice.pay")}
+              </button>
+              <button
+                type="button"
+                aria-expanded={quickAction === "full"}
+                onClick={() => setQuickAction((value) => (value === "full" ? null : "full"))}
+                className="inline-flex h-8 items-center rounded-md border border-border/80 bg-background/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                {t("invoiceList.markPaid")}
+              </button>
+            </>
+          )}
+          {canPay && <ReminderButton invoiceId={invoice.id} disabled={!invoice.customerEmail} />}
+          {canVoid && <VoidButton invoiceId={invoice.id} />}
+        </div>
       </div>
+
+      {quickAction && canPay && depositAccounts.length > 0 && (
+        <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold">
+              {quickAction === "full"
+                ? t("invoiceList.quickMarkPaidTitle", { number: invoice.invoiceNumber })
+                : t("invoiceList.quickPayTitle")}
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuickAction(null)}
+              className="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:underline hover:text-foreground"
+            >
+              {t("invoiceList.cancel")}
+            </button>
+          </div>
+          <PaymentForm
+            key={quickAction}
+            invoiceId={invoice.id}
+            remainingCents={remainingCents}
+            depositAccounts={depositAccounts}
+            lang={lang}
+            initialAmount={quickAction === "full" ? amountInputFromCents(remainingCents) : undefined}
+            idPrefix="pay-quick"
+          />
+        </div>
+      )}
 
       {open && (
         <div className="mt-2 flex flex-col gap-3">
@@ -515,16 +630,49 @@ function InvoiceCard({
   );
 }
 
+function ReminderButton({ invoiceId, disabled }: { invoiceId: number; disabled: boolean }) {
+  const { t } = useLanguage();
+  const [state, formAction, pending] = useActionState(sendInvoiceReminderAction, undefined);
+  return (
+    <form action={formAction} className="flex flex-col items-end gap-1">
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+      <button
+        type="submit"
+        disabled={disabled || pending}
+        title={disabled ? t("acctSales.reminder.noEmail") : undefined}
+        aria-label={disabled ? `${t("acctSales.reminder.send")} - ${t("acctSales.reminder.noEmail")}` : undefined}
+        className="inline-flex h-8 items-center rounded-md border border-border/80 bg-background/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {pending ? t("acctSales.reminder.sending") : t("acctSales.reminder.send")}
+      </button>
+      {state?.error && (
+        <p role="alert" className="max-w-[240px] text-right text-[11px] text-destructive">
+          {state.error}
+        </p>
+      )}
+      {state?.success && (
+        <p role="status" className="max-w-[240px] text-right text-[11px] text-status-positive-fg">
+          {state.success}
+        </p>
+      )}
+    </form>
+  );
+}
+
 function PaymentForm({
   invoiceId,
   remainingCents,
   depositAccounts,
   lang,
+  initialAmount,
+  idPrefix = "pay",
 }: {
   invoiceId: number;
   remainingCents: number;
   depositAccounts: RevenueAccountOption[];
   lang: Lang;
+  initialAmount?: string;
+  idPrefix?: string;
 }) {
   const { t } = useLanguage();
   const [state, formAction, pending] = useActionState<InvoiceFormState, FormData>(recordInvoicePaymentAction, undefined);
@@ -532,11 +680,11 @@ function PaymentForm({
     <form action={formAction} className="flex flex-wrap items-end gap-2 rounded-md border border-border/60 bg-muted/10 p-2">
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`pay-date-${invoiceId}`} className="text-xs">
+        <Label htmlFor={`${idPrefix}-date-${invoiceId}`} className="text-xs">
           {t("je.date")}
         </Label>
         <Input
-          id={`pay-date-${invoiceId}`}
+          id={`${idPrefix}-date-${invoiceId}`}
           name="paymentDate"
           type="date"
           defaultValue={new Date().toISOString().slice(0, 10)}
@@ -545,16 +693,23 @@ function PaymentForm({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`pay-amount-${invoiceId}`} className="text-xs">
+        <Label htmlFor={`${idPrefix}-amount-${invoiceId}`} className="text-xs">
           {t("acctSales.field.amountUpTo", { amount: formatCents(remainingCents) })}
         </Label>
-        <Input id={`pay-amount-${invoiceId}`} name="amount" placeholder="0" required className="h-8 w-36" />
+        <Input
+          id={`${idPrefix}-amount-${invoiceId}`}
+          name="amount"
+          defaultValue={initialAmount ?? ""}
+          placeholder="0"
+          required
+          className="h-8 w-36"
+        />
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`pay-account-${invoiceId}`} className="text-xs">
+        <Label htmlFor={`${idPrefix}-account-${invoiceId}`} className="text-xs">
           {t("acctSales.field.depositTo")}
         </Label>
-        <Select id={`pay-account-${invoiceId}`} name="depositToAccountId" required className="h-8 w-48">
+        <Select id={`${idPrefix}-account-${invoiceId}`} name="depositToAccountId" required className="h-8 w-48">
           {depositAccounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.code} — {accountDisplayName(a, lang)}

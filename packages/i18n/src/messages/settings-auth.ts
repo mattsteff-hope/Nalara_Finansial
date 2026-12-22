@@ -877,6 +877,54 @@ export const settingsAuth: Dict = {
     en: "Foreign-currency amounts are converted to IDR when the invoice is issued.",
     id: "Nominal mata uang asing dikonversi ke IDR saat faktur diterbitkan.",
   },
+  "acctSales.reminder.send": { en: "Send reminder", id: "Kirim pengingat" },
+  "acctSales.reminder.sending": { en: "Sending...", id: "Mengirim..." },
+  "acctSales.reminder.sent": {
+    en: "Reminder sent to {count} customer(s).",
+    id: "Pengingat terkirim ke {count} pelanggan.",
+  },
+  "acctSales.reminder.skipped": {
+    en: "{count} invoice(s) skipped: the customer has no valid email or the invoice is no longer open.",
+    id: "{count} faktur dilewati: email pelanggan tidak valid atau faktur sudah tidak terbuka.",
+  },
+  "acctSales.reminder.noneSent": {
+    en: "No reminder was sent. Check the customer email and invoice status.",
+    id: "Tidak ada pengingat yang terkirim. Periksa email pelanggan dan status faktur.",
+  },
+  "acctSales.reminder.noEmail": {
+    en: "Add a customer email before sending a reminder.",
+    id: "Tambahkan email pelanggan sebelum mengirim pengingat.",
+  },
+  "acctSales.reminder.error.noInvoices": {
+    en: "Choose at least one invoice.",
+    id: "Pilih setidaknya satu faktur.",
+  },
+  "acctSales.reminder.message": {
+    en: "Please arrange payment for invoice {number} for {amount}. The due date is {dueDate}. The invoice PDF is attached.",
+    id: "Mohon segera melakukan pembayaran untuk faktur {number} sebesar {amount}. Tanggal jatuh tempo {dueDate}. Faktur dalam format PDF terlampir.",
+  },
+  "invoiceList.overdueReminder.title": {
+    en: "{count} invoices are overdue",
+    id: "{count} faktur lewat jatuh tempo",
+  },
+  "invoiceList.overdueReminder.hint": {
+    en: "Send a reminder with the invoice PDF attached.",
+    id: "Kirim pengingat dengan lampiran PDF faktur.",
+  },
+  "invoiceList.overdueReminder.sendAll": {
+    en: "Send reminders to all",
+    id: "Kirim pengingat ke semua",
+  },
+  "invoiceList.overdueReminder.confirm": {
+    en: "Send payment reminders for {count} overdue invoices?",
+    id: "Kirim pengingat pembayaran untuk {count} faktur yang lewat jatuh tempo?",
+  },
+  "invoiceList.markPaid": { en: "Mark as paid", id: "Tandai lunas" },
+  "invoiceList.quickPayTitle": { en: "Record a payment", id: "Catat pembayaran" },
+  "invoiceList.quickMarkPaidTitle": {
+    en: "Mark invoice {number} as paid",
+    id: "Tandai faktur {number} lunas",
+  },
   "invoiceList.searchPlaceholder": {
     en: "Search invoice, customer or item",
     id: "Cari faktur, pelanggan, atau item",
