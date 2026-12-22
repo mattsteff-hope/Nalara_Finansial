@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { cn } from "@nalara/ui/utils";
 import { useLanguage } from "@nalara/i18n";
@@ -65,6 +65,19 @@ export function AccountingSidebarNav({
   const initialOpenGroup = useMemo(() => findGroupKeyFor(entries, defaultActiveKey), [entries, defaultActiveKey]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(initialOpenGroup ? [initialOpenGroup] : []));
 
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const exists = entries.some((entry) =>
+      isGroup(entry) ? entry.children.some((child) => child.key === hash) : entry.key === hash,
+    );
+    if (!exists) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setActiveKey(hash);
+    const parent = findGroupKeyFor(entries, hash);
+    if (parent) setOpenGroups((prev) => new Set(prev).add(parent));
+  }, [entries]);
+
   const activeLeaf = useMemo(() => {
     for (const entry of entries) {
       if (isGroup(entry)) {
@@ -88,6 +101,7 @@ export function AccountingSidebarNav({
 
   function selectLeaf(key: string, parentGroupKey?: string) {
     setActiveKey(key);
+    window.history.replaceState(null, "", `#${key}`);
     if (parentGroupKey) {
       setOpenGroups((prev) => new Set(prev).add(parentGroupKey));
     }

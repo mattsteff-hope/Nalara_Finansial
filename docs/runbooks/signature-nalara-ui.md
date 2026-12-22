@@ -100,3 +100,31 @@ authoritative balance/audit boundary.
     moving the sheet to a portal.
 - Throwaway DB/server were removed after verification; no production data was
   used for the visual test.
+
+## Continuation — invoice composer and invoice list
+
+The signature pattern was extended to the next high-frequency accounting
+flow, **Faktur / Invoices**, without changing its server contract:
+
+- **Guided composer:** step 01 collects customer, issue/due dates, currency
+  (with rate date for foreign currency) and memo; step 02 collects invoice
+  lines with description, quantity, currency-aware unit price and revenue
+  account, plus the existing optional inventory item/warehouse path; step 03
+  shows subtotal, PPN (with editable rate) and total. A review side sheet opens
+  before issuing and the actual `Terbitkan faktur` button is associated with
+  the form through its `form` attribute.
+- Client validation blocks an incomplete review; the server action still owns
+  all accounting, PPN, currency and inventory validation (unchanged).
+- **Invoice list:** search across invoice number/customer/memo/lines, quick
+  status filters (All, Open, Overdue, Paid, Voided), result count, and saved
+  views in localStorage key `nalara.invoice-list.views.v1`. Existing per-card
+  expandable payment/Qris/e-Faktur/PDF/stamp-duty/attachment controls remain
+  intact.
+- **Accounting section memory:** selecting a section writes its key to the URL
+  hash (for example `#invoices`); on reload the accounting nav restores that
+  leaf and its open group, so saved views and the current workspace stay put.
+- Browser verification on the throwaway workspace created an invoice for
+  `PT Sinar Nusantara` with one line, PPN 11% and a total of Rp2.775.000,
+  confirmed it through the review sheet, saw the success notice and invoice
+  card, filtered to it, saved a view, reloaded on `#invoices`, reapplied the
+  view, and checked the Paid-empty / Overdue filters.

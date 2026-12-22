@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { Bookmark, BookmarkCheck, ReceiptText, Search, X } from "lucide-react";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
@@ -92,24 +93,254 @@ function displayStatus(invoice: InvoiceRow): string {
   return invoice.status;
 }
 
+type InvoiceStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
+type InvoiceSavedView = { id: string; name: string; query: string; status: InvoiceStatusFilter };
+const INVOICE_VIEWS_KEY = "nalara.invoice-list.views.v1";
+
 /** Newest-first invoice list — status badges, expandable line items and
  * payment history, a record-payment form for anything not Paid/Voided,
  * and a void action for anything with no payments recorded. */
 export function InvoicesTable({ invoices, depositAccounts }: { invoices: InvoiceRow[]; depositAccounts: RevenueAccountOption[] }) {
   const { t } = useLanguage();
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>("all");
+  const [savedViews, setSavedViews] = useState<InvoiceSavedView[]>([]);
+  const [showSaveForm, setShowSaveForm] = useState(false);
+  const [viewName, setViewName] = useState("");
+  const [viewsLoaded, setViewsLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(INVOICE_VIEWS_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((view): view is InvoiceSavedView => {
+          if (!view || typeof view !== "object") return false;
+          const candidate = view as Partial<InvoiceSavedView>;
+          return (
+            typeof candidate.id === "string" &&
+            typeof candidate.name === "string" &&
+            typeof candidate.query === "string" &&
+            ["all", "open", "overdue", "paid", "voided"].includes(candidate.status ?? "")
+          );
+        });
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSavedViews(valid.slice(-8));
+      }
+    } catch {
+      // Storage disabled or malformed: saved views are optional.
+    }
+    setViewsLoaded(true);
+  }, []);
+
+  function persistViews(next: InvoiceSavedView[]) {
+    setSavedViews(next);
+    try {
+      window.localStorage.setItem(INVOICE_VIEWS_KEY, JSON.stringify(next));
+    } catch {
+      // Views still work for this session without storage.
+    }
+  }
+
+  function saveCurrentView() {
+    const name = viewName.trim();
+    if (!name) return;
+    const view: InvoiceSavedView = {
+      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}`,
+      name: name.slice(0, 40),
+      query: query.trim(),
+      status: statusFilter,
+    };
+    persistViews([...savedViews, view].slice(-8));
+    setViewName("");
+    setShowSaveForm(false);
+  }
+
+  function resetFilters() {
+    setQuery("");
+    setStatusFilter("all");
+  }
+
+  const filteredInvoices = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return invoices.filter((invoice) => {
+      const status = displayStatus(invoice);
+      if (statusFilter === "open" && !["Unpaid", "PartiallyPaid", "Overdue"].includes(status)) return false;
+      if (statusFilter === "overdue" && status !== "Overdue") return false;
+      if (statusFilter === "paid" && status !== "Paid") return false;
+      if (statusFilter === "voided" && status !== "Voided") return false;
+      if (!needle) return true;
+      const haystack = [
+        invoice.invoiceNumber,
+        invoice.customerName,
+        invoice.memo ?? "",
+        invoice.status,
+        invoice.status in STATUS_KEYS ? t(STATUS_KEYS[invoice.status]!) : invoice.status,
+        ...invoice.lines.flatMap((line) => [line.description, line.accountCode, line.accountName]),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [invoices, query, statusFilter, t]);
+
   if (invoices.length === 0) {
     return (
-      <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-        {t("acctSales.invoice.empty")}
-      </p>
+      <div className="flex flex-col items-center rounded-[1.25rem] border border-dashed border-border/80 bg-muted/15 px-6 py-10 text-center">
+        <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <ReceiptText className="size-5" aria-hidden />
+        </span>
+        <p className="mt-3 max-w-sm text-sm text-muted-foreground">{t("acctSales.invoice.empty")}</p>
+      </div>
     );
   }
 
+  const hasFilters = query.trim().length > 0 || statusFilter !== "all";
+  const activeSavedView = savedViews.find((view) => view.query === query.trim() && view.status === statusFilter);
+
   return (
-    <div className="flex flex-col gap-3">
-      {invoices.map((invoice) => (
-        <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
-      ))}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[210px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("invoiceList.searchPlaceholder")}
+            aria-label={t("invoiceList.searchPlaceholder")}
+            className="h-10 w-full rounded-xl border border-border/80 bg-background/50 pl-9 pr-3 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+        <div className="inline-flex h-10 items-center rounded-xl border border-border/70 bg-muted/40 p-0.5" role="group" aria-label={t("invoiceList.filterLabel")}>
+          {(
+            [
+              ["all", "invoiceList.filter.all"],
+              ["open", "invoiceList.filter.open"],
+              ["overdue", "invoiceList.filter.overdue"],
+              ["paid", "invoiceList.filter.paid"],
+              ["voided", "invoiceList.filter.voided"],
+            ] as const
+          ).map(([value, labelKey]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={statusFilter === value}
+              onClick={() => setStatusFilter(value)}
+              className={`h-8 rounded-[0.65rem] px-2.5 text-xs font-medium transition-colors ${
+                statusFilter === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(savedViews.length > 0 || showSaveForm) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {savedViews.map((view) => {
+            const active = activeSavedView?.id === view.id;
+            return (
+              <span
+                key={view.id}
+                className={`inline-flex h-8 items-center gap-1 rounded-full border px-1 text-xs transition-colors ${
+                  active ? "border-primary/40 bg-primary/10 text-primary" : "border-border/70 bg-background/35 text-muted-foreground"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery(view.query);
+                    setStatusFilter(view.status);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full py-1 pl-2 pr-1 hover:text-foreground"
+                >
+                  {active ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
+                  {view.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => persistViews(savedViews.filter((saved) => saved.id !== view.id))}
+                  aria-label={t("invoiceList.removeView", { name: view.name })}
+                  className="inline-flex size-6 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3" aria-hidden />
+                </button>
+              </span>
+            );
+          })}
+          {showSaveForm && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveCurrentView();
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-background/35 pl-2 pr-1"
+            >
+              <input
+                value={viewName}
+                onChange={(event) => setViewName(event.target.value)}
+                maxLength={40}
+                placeholder={t("invoiceList.viewNamePlaceholder")}
+                aria-label={t("invoiceList.viewNamePlaceholder")}
+                className="h-6 w-36 bg-transparent px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              />
+              <button type="submit" className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
+                {t("invoiceList.save")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSaveForm(false);
+                  setViewName("");
+                }}
+                className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+                aria-label={t("invoiceList.cancel")}
+              >
+                <X className="size-3" aria-hidden />
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>{t("invoiceList.count", { shown: filteredInvoices.length, total: invoices.length })}</span>
+        <div className="flex items-center gap-3">
+          {!showSaveForm && (
+            <button
+              type="button"
+              onClick={() => setShowSaveForm(true)}
+              disabled={!viewsLoaded}
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline disabled:opacity-50"
+            >
+              <Bookmark className="size-3.5" aria-hidden />
+              {t("invoiceList.saveView")}
+            </button>
+          )}
+          {hasFilters && (
+            <button type="button" onClick={resetFilters} className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline">
+              {t("invoiceList.reset")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {filteredInvoices.length === 0 ? (
+        <div className="flex flex-col items-center rounded-[1.25rem] border border-dashed border-border/80 bg-muted/15 px-6 py-9 text-center">
+          <p className="text-sm text-muted-foreground">{t("invoiceList.emptyFilter")}</p>
+          <button type="button" onClick={resetFilters} className="mt-2 text-xs font-medium text-primary hover:underline">
+            {t("invoiceList.reset")}
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {filteredInvoices.map((invoice) => (
+            <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
