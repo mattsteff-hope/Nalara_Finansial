@@ -280,3 +280,48 @@ paper N, clay dot).
   and auto-selected; review + issue succeeded; after reload the 30-day term,
   PPN enabled, 11% rate and revenue account 4101 were remembered. 189 tests,
   tsc, ESLint and production build pass.
+
+## Draft safety, leave guard and post-issue next actions
+
+- **Autosaved drafts:** invoice and journal forms persist their working state to
+  browser storage after a 600ms debounce. The invoice record lives at
+  `nalara.invoice-draft.v1` and contains the line array, customer id/name,
+  dates, payment term, currency, rate date, memo, PPN settings, derived total
+  and saved time. The journal record at `nalara.journal-draft.v1` contains the
+  rows, date, memo, Simple/Accountant mode, selected template/pair and total.
+  Drafts are restored when the form mounts; malformed/unknown-shape records
+  are ignored, inactive accounts and other stale references are cleared.
+- A restored/edited form shows a slim banner: **Draft restored** or **This
+  draft saves automatically in this browser**, with **Discard draft**. Discard
+  asks for confirmation, clears the stored draft and resets the clean form.
+  A successful post also clears the draft, restores the clean baseline and
+  stops the autosave effect. Restored row keys are re-sequenced to avoid key
+  collisions with newly added rows.
+- **Leave warning:** a shared `useDraftLeaveGuard` hook installs a native
+  `beforeunload` guard and a capture-phase link-click guard while the draft
+  is dirty. Reload/close and same-origin link navigation ask before leaving;
+  cancel stays on the form. Pointer/router navigation that cannot be
+  intercepted still keeps the autosaved draft. The warning is Indonesian /
+  English via new `draft.*` keys.
+- **Dashboard recent drafts:** a client `RecentDrafts` card reads both draft
+  keys on mount, window focus and cross-tab storage events. It shows the
+  draft kind, customer/memo, total when present, and saved time, with a
+  **Continue** link to the right accounting tab. Draft links use clean full
+  navigation; the accounting hash listener now accepts the last hash segment
+  so an appended duplicate fragment can never leave the wrong tab active.
+- **After issuing an invoice:** `createInvoiceAction` now returns the created
+  invoice id and number with its success state. The success panel offers
+  **Lihat faktur**, **Catat pembayaran** and **Buat lagi**. View opens and
+  scrolls to the new invoice card in the list below (clearing list filters so
+  it is visible); payment does the same and focuses the invoice's payment
+  amount field; create-another dismisses the panel, resets and focuses the
+  customer selector. The panel scrolls into view after posting.
+- Browser verified end to end: invoice draft autosaved with customer, memo,
+  line and price; same-origin leave confirm dismissed and stayed; reload
+  accepted and restored all fields; dashboard recent-draft card resumed the
+  invoice draft; discard cleared storage; posting succeeded, draft cleared,
+  next actions appeared, **Lihat faktur** expanded the new invoice card and
+  **Catat pembayaran** focused its new `pay-amount-*` field; **Buat lagi**
+  dismissed the panel and focused the customer. Journal autosave/restored
+  Simple preset + amount + memo, then posting cleared both the draft and
+  banner. 189 tests, TypeScript, ESLint and production build pass.

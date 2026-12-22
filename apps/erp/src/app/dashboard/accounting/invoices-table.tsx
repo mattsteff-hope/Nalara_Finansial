@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, ReceiptText, Search, X } from "lucide-react";
 import { Badge } from "@nalara/ui/components/ui/badge";
 import { Button } from "@nalara/ui/components/ui/button";
@@ -99,11 +99,20 @@ function displayStatus(invoice: InvoiceRow): string {
 type InvoiceStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
 type InvoiceSavedView = { id: string; name: string; query: string; status: InvoiceStatusFilter };
 const INVOICE_VIEWS_KEY = "nalara.invoice-list.views.v1";
+export type InvoiceFocusRequest = { id: number; pay: boolean; token: number };
 
 /** Newest-first invoice list — status badges, expandable line items and
  * payment history, a record-payment form for anything not Paid/Voided,
  * and a void action for anything with no payments recorded. */
-export function InvoicesTable({ invoices, depositAccounts }: { invoices: InvoiceRow[]; depositAccounts: RevenueAccountOption[] }) {
+export function InvoicesTable({
+  invoices,
+  depositAccounts,
+  focusInvoice = null,
+}: {
+  invoices: InvoiceRow[];
+  depositAccounts: RevenueAccountOption[];
+  focusInvoice?: InvoiceFocusRequest | null;
+}) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>("all");
@@ -111,6 +120,14 @@ export function InvoicesTable({ invoices, depositAccounts }: { invoices: Invoice
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [viewName, setViewName] = useState("");
   const [viewsLoaded, setViewsLoaded] = useState(false);
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!focusInvoice) return;
+    setQuery("");
+    setStatusFilter("all");
+  }, [focusInvoice]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     try {
@@ -340,7 +357,12 @@ export function InvoicesTable({ invoices, depositAccounts }: { invoices: Invoice
       ) : (
         <div className="flex flex-col gap-3">
           {filteredInvoices.map((invoice) => (
-            <InvoiceCard key={invoice.id} invoice={invoice} depositAccounts={depositAccounts} />
+            <InvoiceCard
+              key={invoice.id}
+              invoice={invoice}
+              depositAccounts={depositAccounts}
+              focus={focusInvoice?.id === invoice.id ? focusInvoice : null}
+            />
           ))}
         </div>
       )}
@@ -348,9 +370,18 @@ export function InvoicesTable({ invoices, depositAccounts }: { invoices: Invoice
   );
 }
 
-function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; depositAccounts: RevenueAccountOption[] }) {
+function InvoiceCard({
+  invoice,
+  depositAccounts,
+  focus,
+}: {
+  invoice: InvoiceRow;
+  depositAccounts: RevenueAccountOption[];
+  focus?: InvoiceFocusRequest | null;
+}) {
   const { lang, t } = useLanguage();
   const [open, setOpen] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const paidCents = invoice.payments.reduce((sum, p) => sum + p.amountCents, 0) + invoice.creditedCents;
   const remainingCents = invoice.totalCents - paidCents;
   const status = displayStatus(invoice);
@@ -359,8 +390,33 @@ function InvoiceCard({ invoice, depositAccounts }: { invoice: InvoiceRow; deposi
   const canPay = invoice.status !== "Voided" && invoice.status !== "Paid";
   const canVoid = canApprove && invoice.status !== "Voided" && invoice.payments.length === 0;
 
+  useEffect(() => {
+    if (!focus) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpen(true);
+    const timer = window.setTimeout(() => {
+      cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focus, invoice.id]);
+
+  useEffect(() => {
+    if (!open || !focus?.pay) return;
+    const timer = window.setTimeout(() => {
+      cardRef.current
+        ?.querySelector<HTMLInputElement>(`#pay-amount-${invoice.id}`)
+        ?.focus({ preventScroll: true });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [open, focus, invoice.id]);
+
   return (
-    <div className={`rounded-lg border p-3 ${invoice.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"}`}>
+    <div
+      ref={cardRef}
+      className={`rounded-lg border p-3 ${
+        invoice.status === "Voided" ? "border-border/60 bg-muted/20 opacity-70" : "border-border"
+      } ${focus ? "ring-2 ring-primary/25" : ""}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div
           role="button"

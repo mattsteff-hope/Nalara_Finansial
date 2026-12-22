@@ -14,6 +14,7 @@ import {
   PiggyBank,
   Plus,
   ReceiptText,
+  Save,
   Sparkles,
   Trash2,
   Zap,
@@ -27,6 +28,14 @@ import { formatCents, parseAmountToCents } from "@nalara/accounting-core";
 import { SideDrawer } from "@/components/side-drawer";
 import { createJournalEntryAction, type AccountingFormState } from "./actions";
 import { JournalAccountPicker } from "./journal-account-picker";
+import {
+  clearJournalDraft,
+  journalDraftSignature,
+  readJournalDraft,
+  writeJournalDraft,
+  type JournalDraftData,
+} from "@/lib/local-drafts";
+import { useDraftLeaveGuard } from "@/lib/use-draft-leave-guard";
 
 export type AccountOption = {
   id: number;
@@ -119,6 +128,20 @@ function buildSimplePresets(accounts: AccountOption[]): SimplePreset[] {
   return presets;
 }
 
+function cleanJournalDraftData(date = todayIso()): JournalDraftData {
+  return {
+    rows: [
+      { accountId: "", direction: "debit", amount: "", memo: "" },
+      { accountId: "", direction: "credit", amount: "", memo: "" },
+    ],
+    entryDate: date,
+    memo: "",
+    mode: "simple",
+    selectedTemplateId: null,
+    totalCents: 0,
+  };
+}
+
 /**
  * Guided Journal Entry composer (Signature Nalara pilot).
  *
@@ -154,6 +177,9 @@ export function JournalEntryForm({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [showSimpleAccounts, setShowSimpleAccounts] = useState(false);
   const [simpleModeNotice, setSimpleModeNotice] = useState(false);
+  const [draftBootstrapped, setDraftBootstrapped] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [journalDraftBaseline, setJournalDraftBaseline] = useState<string | null>(null);
   const simplePresets = useMemo(() => buildSimplePresets(accounts), [accounts]);
 
   const parsedRows = useMemo(
@@ -204,8 +230,9 @@ export function JournalEntryForm({
   useEffect(() => {
     if (state?.success && state !== lastHandledState.current) {
       lastHandledState.current = state;
+      const today = todayIso();
       setRows([newRow("debit"), newRow("credit")]);
-      setEntryDate(todayIso());
+      setEntryDate(today);
       setMemo("");
       setReviewOpen(false);
       setClientError(null);
@@ -213,6 +240,9 @@ export function JournalEntryForm({
       setSelectedTemplateId(null);
       setShowSimpleAccounts(false);
       setSimpleModeNotice(false);
+      setDraftRestored(false);
+      clearJournalDraft();
+      setJournalDraftBaseline(journalDraftSignature(cleanJournalDraftData(today)));
     }
   }, [state]);
 
@@ -275,6 +305,23 @@ export function JournalEntryForm({
   function updateSimpleAmount(value: string) {
     setRows((prev) => prev.map((row) => ({ ...row, amount: value })));
     setClientError(null);
+  }
+
+  function discardJournalDraft() {
+    if (!window.confirm(t("draft.discardConfirm"))) return;
+    const today = todayIso();
+    clearJournalDraft();
+    setJournalDraftBaseline(journalDraftSignature(cleanJournalDraftData(today)));
+    setRows([newRow("debit"), newRow("credit")]);
+    setEntryDate(today);
+    setMemo("");
+    setMode("simple");
+    setSelectedTemplateId(null);
+    setShowSimpleAccounts(false);
+    setSimpleModeNotice(false);
+    setClientError(null);
+    setReviewOpen(false);
+    setDraftRestored(false);
   }
 
   function switchToSimpleMode() {
@@ -354,6 +401,64 @@ export function JournalEntryForm({
         ? t("journalSimple.creditOut")
         : t("journalSimple.creditOther");
   const simpleAmount = simpleDebitRow?.amount ?? "";
+  const journalDraftData = useMemo<JournalDraftData>(
+    () => ({
+      rows: rows.map((row) => ({
+        accountId: row.accountId,
+        direction: row.direction,
+        amount: row.amount,
+        memo: row.memo,
+      })),
+      entryDate,
+      memo,
+      mode,
+      selectedTemplateId,
+      totalCents: Math.max(totals.debit, totals.credit),
+    }),
+    [rows, entryDate, memo, mode, selectedTemplateId, totals],
+  );
+  const journalDraftStateSignature = journalDraftSignature(journalDraftData);
+  const journalDraftDirty =
+    draftBootstrapped &&
+    journalDraftBaseline !== null &&
+    journalDraftStateSignature !== journalDraftBaseline;
+
+  useDraftLeaveGuard(journalDraftDirty, t("draft.leaveConfirm"));
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (draftBootstrapped) return;
+    setJournalDraftBaseline(journalDraftSignature(cleanJournalDraftData()));
+    const draft = readJournalDraft();
+    if (draft) {
+      const restoredRows = draft.rows.map((row) => ({
+        ...row,
+        key: ++rowKeySeq,
+        accountId: row.accountId && accounts.some((account) => String(account.id) === row.accountId) ? row.accountId : "",
+      }));
+      const simpleCompatible =
+        restoredRows.length === 2 &&
+        restoredRows[0]?.direction === "debit" &&
+        restoredRows[1]?.direction === "credit";
+      setRows(restoredRows);
+      setEntryDate(draft.entryDate || todayIso());
+      setMemo(draft.memo);
+      setMode(draft.mode === "simple" && !simpleCompatible ? "accountant" : draft.mode);
+      setSelectedTemplateId(draft.selectedTemplateId);
+      setDraftRestored(true);
+    }
+    setDraftBootstrapped(true);
+  }, [draftBootstrapped, accounts]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!draftBootstrapped) return;
+    const timer = window.setTimeout(() => {
+      if (journalDraftDirty) writeJournalDraft(journalDraftData);
+      else clearJournalDraft();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [draftBootstrapped, journalDraftDirty, journalDraftData]);
 
   return (
     <>
@@ -383,6 +488,22 @@ export function JournalEntryForm({
             {t("journalFlow.guideButton")}
           </button>
         </div>
+
+        {(draftRestored || journalDraftDirty) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/35 px-4 py-2.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Save className="size-3.5 text-primary" aria-hidden />
+              {draftRestored ? t("draft.restored") : t("draft.autosaved")}
+            </span>
+            <button
+              type="button"
+              onClick={discardJournalDraft}
+              className="font-medium text-primary underline-offset-4 transition-colors hover:underline"
+            >
+              {t("draft.discard")}
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/35 p-1.5">

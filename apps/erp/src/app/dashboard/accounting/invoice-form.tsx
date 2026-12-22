@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CircleAlert, Eye, FileText, Plus, ReceiptText, Trash2, UserPlus } from "lucide-react";
+import { ArrowRight, CircleAlert, Eye, FileText, Plus, ReceiptText, Save, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@nalara/ui/components/ui/button";
 import { Input } from "@nalara/ui/components/ui/input";
 import { Label } from "@nalara/ui/components/ui/label";
@@ -16,6 +16,14 @@ import { createCustomerAction, type ContactFormState } from "./contacts-actions"
 import type { ContactRow } from "./contacts-panel";
 import type { ItemRow, WarehouseRow } from "./inventory-view";
 import { FOREIGN_CURRENCIES } from "@/lib/exchange-rates";
+import {
+  clearInvoiceDraft,
+  invoiceDraftSignature,
+  readInvoiceDraft,
+  writeInvoiceDraft,
+  type InvoiceDraftData,
+} from "@/lib/local-drafts";
+import { useDraftLeaveGuard } from "@/lib/use-draft-leave-guard";
 
 export type RevenueAccountOption = { id: number; code: string; nameEn: string; nameId: string };
 
@@ -104,6 +112,33 @@ function amountInputFromCents(cents: number) {
   return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
 }
 
+function cleanInvoiceDraftData(defaults: InvoiceDefaults, issueDate = todayIso()): InvoiceDraftData {
+  return {
+    rows: [
+      {
+        description: "",
+        quantity: "1",
+        unitPrice: "",
+        revenueAccountId: defaults.revenueAccountId,
+        sellsInventory: false,
+        itemId: "",
+        warehouseId: "",
+      },
+    ],
+    customerId: "",
+    issueDate,
+    dueDate: addDaysIso(issueDate, defaults.paymentTermDays),
+    paymentTermDays: defaults.paymentTermDays,
+    currency: defaults.currency,
+    rateDate: issueDate,
+    memo: "",
+    includePpn: defaults.includePpn,
+    ppnRatePercent: defaults.ppnRatePercent,
+    customerName: "",
+    totalCents: 0,
+  };
+}
+
 function readInvoiceDefaults(validRevenueAccountIds: Set<number>): InvoiceDefaults {
   try {
     const raw = window.localStorage.getItem(INVOICE_DEFAULTS_KEY);
@@ -152,12 +187,14 @@ export function InvoiceForm({
   items,
   warehouses,
   lineSuggestions = [],
+  onViewInvoice,
 }: {
   customers: ContactRow[];
   revenueAccounts: RevenueAccountOption[];
   items: ItemRow[];
   warehouses: WarehouseRow[];
   lineSuggestions?: InvoiceLineSuggestion[];
+  onViewInvoice?: (invoiceId: number, pay: boolean) => void;
 }) {
   const { lang, t } = useLanguage();
   const router = useRouter();
@@ -184,8 +221,13 @@ export function InvoiceForm({
   const [quickCustomer, setQuickCustomer] = useState<{ id: number; name: string } | null>(null);
   const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState("");
+  const [draftBootstrapped, setDraftBootstrapped] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [issuedInvoice, setIssuedInvoice] = useState<{ id: number; number: string } | null>(null);
   const invoiceDefaultsLoaded = useRef(false);
   const handledCustomerState = useRef<ContactFormState>(undefined);
+  const [invoiceDraftBaseline, setInvoiceDraftBaseline] = useState<string | null>(null);
+  const issuedInvoiceRef = useRef<HTMLDivElement>(null);
 
   const activeCustomers = useMemo(() => {
     const active = customers.filter((customer) => customer.isActive);
@@ -264,6 +306,7 @@ export function InvoiceForm({
     if (invoiceDefaultsLoaded.current) return;
     invoiceDefaultsLoaded.current = true;
     const saved = readInvoiceDefaults(new Set(revenueAccounts.map((account) => account.id)));
+    setInvoiceDraftBaseline(invoiceDraftSignature(cleanInvoiceDraftData(saved, issueDate)));
     setInvoiceDefaults(saved);
     setCurrency(saved.currency);
     setIncludePpn(saved.includePpn);
@@ -292,7 +335,8 @@ export function InvoiceForm({
       writeInvoiceDefaults(nextDefaults);
       setInvoiceDefaults(nextDefaults);
       const today = todayIso();
-      setRows([{ ...newRow(), revenueAccountId: nextDefaults.revenueAccountId }]);
+      const freshRow = { ...newRow(), revenueAccountId: nextDefaults.revenueAccountId };
+      setRows([freshRow]);
       setCustomerId("");
       setQuickCustomer(null);
       setIssueDate(today);
@@ -305,6 +349,14 @@ export function InvoiceForm({
       setPpnRatePercent(nextDefaults.ppnRatePercent);
       setReviewOpen(false);
       setClientError(false);
+      setDraftRestored(false);
+      clearInvoiceDraft();
+      setInvoiceDraftBaseline(invoiceDraftSignature(cleanInvoiceDraftData(nextDefaults, today)));
+      setIssuedInvoice(
+        state.createdInvoiceId
+          ? { id: state.createdInvoiceId, number: state.createdInvoiceNumber ?? "" }
+          : null,
+      );
     }
   }, [state, invoiceDefaults, includePpn, paymentTermDays, currency, ppnRatePercent, rows, issueDate, dueDate]);
 
@@ -325,6 +377,7 @@ export function InvoiceForm({
 
   function clearFeedback() {
     setClientError(false);
+    setIssuedInvoice(null);
   }
 
   function updateRow(key: number, patch: Partial<Row>) {
@@ -346,6 +399,41 @@ export function InvoiceForm({
     setPaymentTermDays(days);
     setDueDate(addDaysIso(issueDate, days));
     clearFeedback();
+  }
+
+  function discardInvoiceDraft() {
+    if (!window.confirm(t("draft.discardConfirm"))) return;
+    const today = todayIso();
+    clearInvoiceDraft();
+    setInvoiceDraftBaseline(invoiceDraftSignature(cleanInvoiceDraftData(invoiceDefaults, today)));
+    setRows([{ ...newRow(), revenueAccountId: invoiceDefaults.revenueAccountId }]);
+    setCustomerId("");
+    setQuickCustomer(null);
+    setCustomerDrawerOpen(false);
+    setNewCustomerName("");
+    setIssueDate(today);
+    setDueDate(addDaysIso(today, invoiceDefaults.paymentTermDays));
+    setPaymentTermDays(invoiceDefaults.paymentTermDays);
+    setCurrency(invoiceDefaults.currency);
+    setRateDate(today);
+    setMemo("");
+    setIncludePpn(invoiceDefaults.includePpn);
+    setPpnRatePercent(invoiceDefaults.ppnRatePercent);
+    setReviewOpen(false);
+    setClientError(false);
+    setDraftRestored(false);
+    setIssuedInvoice(null);
+  }
+
+  function startAnotherInvoice() {
+    setIssuedInvoice(null);
+    setReviewOpen(false);
+    setClientError(false);
+    window.setTimeout(() => {
+      const customer = document.getElementById("customerId");
+      customer?.scrollIntoView({ behavior: "smooth", block: "center" });
+      customer?.focus({ preventScroll: true });
+    }, 0);
   }
 
   function applyLineSuggestion(suggestion: InvoiceLineSuggestion) {
@@ -406,6 +494,111 @@ export function InvoiceForm({
   const selectedCustomer = activeCustomers.find((customer) => String(customer.id) === customerId);
   const selectedCurrency = currency || "IDR";
   const formatInvoiceMoney = (cents: number) => formatCents(cents, selectedCurrency);
+  const invoiceDraftData = useMemo<InvoiceDraftData>(
+    () => ({
+      rows: rows.map((row) => ({
+        description: row.description,
+        quantity: row.quantity,
+        unitPrice: row.unitPrice,
+        revenueAccountId: row.revenueAccountId,
+        sellsInventory: row.sellsInventory,
+        itemId: row.itemId,
+        warehouseId: row.warehouseId,
+      })),
+      customerId,
+      issueDate,
+      dueDate,
+      paymentTermDays,
+      currency,
+      rateDate,
+      memo,
+      includePpn,
+      ppnRatePercent,
+      customerName: selectedCustomer?.name ?? "",
+      totalCents,
+    }),
+    [
+      rows,
+      customerId,
+      issueDate,
+      dueDate,
+      paymentTermDays,
+      currency,
+      rateDate,
+      memo,
+      includePpn,
+      ppnRatePercent,
+      selectedCustomer?.name,
+      totalCents,
+    ],
+  );
+  const invoiceDraftStateSignature = invoiceDraftSignature(invoiceDraftData);
+  const invoiceDraftDirty =
+    draftBootstrapped &&
+    invoiceDraftBaseline !== null &&
+    invoiceDraftStateSignature !== invoiceDraftBaseline;
+
+  useDraftLeaveGuard(invoiceDraftDirty, t("draft.leaveConfirm"));
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (draftBootstrapped) return;
+    const draft = readInvoiceDraft();
+    if (draft) {
+      const restoredRows = draft.rows.map((row) => {
+        const hasRevenueAccount =
+          !row.revenueAccountId || revenueAccounts.some((account) => String(account.id) === row.revenueAccountId);
+        const hasItem = !row.itemId || items.some((item) => item.isActive && String(item.id) === row.itemId);
+        const hasWarehouse =
+          !row.warehouseId || warehouses.some((warehouse) => warehouse.isActive && String(warehouse.id) === row.warehouseId);
+        const sellsInventory = row.sellsInventory && hasItem && hasWarehouse;
+        return {
+          ...row,
+          key: ++rowKeySeq,
+          revenueAccountId: hasRevenueAccount ? row.revenueAccountId : "",
+          sellsInventory,
+          itemId: sellsInventory ? row.itemId : "",
+          warehouseId: sellsInventory ? row.warehouseId : "",
+        };
+      });
+      const restoredIssueDate = draft.issueDate || todayIso();
+      setRows(restoredRows);
+      setCustomerId(
+        customers.some((customer) => customer.isActive && String(customer.id) === draft.customerId)
+          ? draft.customerId
+          : "",
+      );
+      setIssueDate(restoredIssueDate);
+      setDueDate(draft.dueDate || addDaysIso(restoredIssueDate, draft.paymentTermDays ?? invoiceDefaults.paymentTermDays));
+      setPaymentTermDays(draft.paymentTermDays);
+      setCurrency(CURRENCY_CODES.has(draft.currency) ? draft.currency : invoiceDefaults.currency);
+      setRateDate(draft.rateDate || todayIso());
+      setMemo(draft.memo);
+      setIncludePpn(draft.includePpn);
+      setPpnRatePercent(draft.ppnRatePercent || invoiceDefaults.ppnRatePercent);
+      setDraftRestored(true);
+      setIssuedInvoice(null);
+    }
+    setDraftBootstrapped(true);
+  }, [draftBootstrapped, customers, items, warehouses, revenueAccounts, invoiceDefaults]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (!draftBootstrapped) return;
+    const timer = window.setTimeout(() => {
+      if (invoiceDraftDirty) writeInvoiceDraft(invoiceDraftData);
+      else clearInvoiceDraft();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [draftBootstrapped, invoiceDraftDirty, invoiceDraftData]);
+
+  useEffect(() => {
+    if (!issuedInvoice) return;
+    const timer = window.setTimeout(() => {
+      issuedInvoiceRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [issuedInvoice]);
 
   if (revenueAccounts.length === 0) {
     return <p className="text-sm text-destructive">{t("acctSales.invoice.noRevenueAccount")}</p>;
@@ -426,14 +619,66 @@ export function InvoiceForm({
           </div>
         </div>
 
-        {state?.success && (
-          <p
+        {(draftRestored || invoiceDraftDirty) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-background/35 px-4 py-2.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Save className="size-3.5 text-primary" aria-hidden />
+              {draftRestored ? t("draft.restored") : t("draft.autosaved")}
+            </span>
+            <button
+              type="button"
+              onClick={discardInvoiceDraft}
+              className="font-medium text-primary underline-offset-4 transition-colors hover:underline"
+            >
+              {t("draft.discard")}
+            </button>
+          </div>
+        )}
+
+        {issuedInvoice && state?.success && (
+          <div
+            ref={issuedInvoiceRef}
             role="status"
-            className="flex items-start gap-2 rounded-2xl border border-status-positive-fg/20 bg-status-positive-bg px-4 py-3 text-sm text-status-positive-fg"
+            className="rounded-2xl border border-status-positive-fg/20 bg-status-positive-bg px-4 py-3 text-status-positive-fg"
           >
-            <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {state.success}
-          </p>
+            <div className="flex items-start gap-2">
+              <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div>
+                <p className="text-sm font-medium">{state.success}</p>
+                {issuedInvoice.number && (
+                  <p className="mt-0.5 text-xs opacity-80">
+                    {t("invoiceFlow.next.issued", { number: issuedInvoice.number })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onViewInvoice?.(issuedInvoice.id, false)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-3 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-muted"
+              >
+                <FileText className="size-3.5" aria-hidden />
+                {t("invoiceFlow.next.view")}
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewInvoice?.(issuedInvoice.id, true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-3 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-muted"
+              >
+                <ReceiptText className="size-3.5" aria-hidden />
+                {t("invoiceFlow.next.payment")}
+              </button>
+              <button
+                type="button"
+                onClick={startAnotherInvoice}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-card px-3 text-xs font-medium text-foreground ring-1 ring-inset ring-border transition-colors hover:bg-muted"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {t("invoiceFlow.next.new")}
+              </button>
+            </div>
+          </div>
         )}
 
         <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_312px]">

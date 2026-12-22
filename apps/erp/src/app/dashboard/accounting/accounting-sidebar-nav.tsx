@@ -67,7 +67,7 @@ export function AccountingSidebarNav({
 
   useEffect(() => {
     function syncFromHash() {
-      const hash = window.location.hash.slice(1);
+      const hash = window.location.hash.slice(1).split("#").filter(Boolean).pop() ?? "";
       if (!hash) return;
       const exists = entries.some((entry) =>
         isGroup(entry) ? entry.children.some((child) => child.key === hash) : entry.key === hash,

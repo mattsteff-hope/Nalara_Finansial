@@ -26,7 +26,9 @@ import { salesAuthErrorKey } from "./auth-error-key";
  * is recomputed from SUM(amountCents) each time, not trigger-maintained.
  */
 
-export type InvoiceFormState = { error?: string; success?: string } | undefined;
+export type InvoiceFormState =
+  | { error?: string; success?: string; createdInvoiceId?: number; createdInvoiceNumber?: string }
+  | undefined;
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -201,6 +203,8 @@ export async function createInvoiceAction(
   }
 
   let userError: string | null = null;
+  let createdInvoiceId: number | undefined;
+  let createdInvoiceNumber: string | undefined;
   try {
     await db.transaction(async (tx) => {
       const entryId = await postJournalEntry(tx, {
@@ -238,6 +242,8 @@ export async function createInvoiceAction(
 
       const invoiceNumber = `INV-${String(invoice.id).padStart(6, "0")}`;
       await tx.update(invoices).set({ invoiceNumber }).where(eq(invoices.id, invoice.id));
+      createdInvoiceId = invoice.id;
+      createdInvoiceNumber = invoiceNumber;
 
       await tx.insert(invoiceLines).values(
         lines.map((l, index) => ({
@@ -338,7 +344,11 @@ export async function createInvoiceAction(
   }
 
   revalidateAccounting();
-  return { success: t("acctSales.invoice.success.created") };
+  return {
+    success: t("acctSales.invoice.success.created"),
+    createdInvoiceId,
+    createdInvoiceNumber,
+  };
 }
 
 export async function recordInvoicePaymentAction(

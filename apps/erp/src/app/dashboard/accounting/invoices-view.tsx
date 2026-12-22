@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useLanguage } from "@nalara/i18n";
 import { createCustomerAction, toggleCustomerActiveAction } from "./contacts-actions";
 import { ContactsPanel, type ContactRow } from "./contacts-panel";
 import { InvoiceForm, type InvoiceLineSuggestion, type RevenueAccountOption } from "./invoice-form";
-import { InvoicesTable, type InvoiceRow } from "./invoices-table";
+import { InvoicesTable, type InvoiceFocusRequest, type InvoiceRow } from "./invoices-table";
 import type { ItemRow, WarehouseRow } from "./inventory-view";
 
 function buildInvoiceLineSuggestions(invoices: InvoiceRow[]): InvoiceLineSuggestion[] {
@@ -61,6 +61,7 @@ export function InvoicesView({
 }) {
   const { t } = useLanguage();
   const lineSuggestions = useMemo(() => buildInvoiceLineSuggestions(invoices), [invoices]);
+  const [invoiceFocus, setInvoiceFocus] = useState<InvoiceFocusRequest | null>(null);
   return (
     <div className="flex flex-col gap-6">
       <ContactsPanel
@@ -78,8 +79,15 @@ export function InvoicesView({
         items={items}
         warehouses={warehouses}
         lineSuggestions={lineSuggestions}
+        onViewInvoice={(invoiceId, pay) =>
+          setInvoiceFocus((previous) => ({
+            id: invoiceId,
+            pay,
+            token: (previous?.token ?? 0) + 1,
+          }))
+        }
       />
-      <InvoicesTable invoices={invoices} depositAccounts={depositAccounts} />
+      <InvoicesTable invoices={invoices} depositAccounts={depositAccounts} focusInvoice={invoiceFocus} />
     </div>
   );
 }

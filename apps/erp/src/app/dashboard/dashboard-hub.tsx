@@ -20,6 +20,7 @@ import {
 import { useLanguage } from "@nalara/i18n";
 import { formatCents } from "@nalara/accounting-core";
 import { SideDrawer } from "@/components/side-drawer";
+import { RecentDrafts } from "@/components/recent-drafts";
 
 export type HubStat =
   | { kind: "availableFy"; year: string; amount: string }
@@ -257,6 +258,8 @@ export function DashboardHub({
             </div>
           </div>
         </section>
+
+        <RecentDrafts />
 
         {children}
 
