@@ -784,6 +784,32 @@ export const settingsAuth: Dict = {
   "journalSimple.creditOut": { en: "Paid from", id: "Dibayar dari" },
   "journalSimple.debitOther": { en: "Destination account", id: "Akun tujuan" },
   "journalSimple.creditOther": { en: "Source account", id: "Akun sumber" },
+  "invoiceFlow.newCustomer": { en: "New customer", id: "Pelanggan baru" },
+  "invoiceFlow.newCustomerEyebrow": { en: "Quick add", id: "Tambah cepat" },
+  "invoiceFlow.newCustomerTitle": { en: "New customer", id: "Pelanggan baru" },
+  "invoiceFlow.newCustomerDescription": {
+    en: "Add them now and they will be selected automatically on this invoice.",
+    id: "Tambahkan sekarang dan pelanggan akan otomatis dipilih di faktur ini.",
+  },
+  "invoiceFlow.newCustomerSave": { en: "Save customer", id: "Simpan pelanggan" },
+  "invoiceFlow.newCustomerSaving": { en: "Saving...", id: "Menyimpan..." },
+  "invoiceFlow.termLabel": { en: "Payment term", id: "Tempo pembayaran" },
+  "invoiceFlow.termDays": { en: "{days} days", id: "{days} hari" },
+  "invoiceFlow.customDueDate": { en: "Custom due date", id: "Tanggal khusus" },
+  "invoiceFlow.suggestions": {
+    en: "Products & services you've used",
+    id: "Produk & jasa yang pernah dipakai",
+  },
+  "invoiceFlow.suggestionsHint": {
+    en: "Click to add a line. Everything stays editable.",
+    id: "Klik untuk menambah baris. Semua masih bisa diubah.",
+  },
+  "invoiceFlow.suggestionAdd": {
+    en: "Add {description} at {price}",
+    id: "Tambahkan {description} seharga {price}",
+  },
+  "invoiceFlow.usedCount": { en: "{count}x used", id: "{count}x dipakai" },
+  "invoiceFlow.stockItem": { en: "Stock", id: "Stok" },
   "invoiceFlow.eyebrow": { en: "Sales invoice", id: "Faktur penjualan" },
   "invoiceFlow.stepCustomer": { en: "Customer & dates", id: "Pelanggan & tanggal" },
   "invoiceFlow.helperCustomer": {

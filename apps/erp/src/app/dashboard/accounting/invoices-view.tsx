@@ -1,11 +1,48 @@
 "use client";
 
+import { useMemo } from "react";
 import { useLanguage } from "@nalara/i18n";
 import { createCustomerAction, toggleCustomerActiveAction } from "./contacts-actions";
 import { ContactsPanel, type ContactRow } from "./contacts-panel";
-import { InvoiceForm, type RevenueAccountOption } from "./invoice-form";
+import { InvoiceForm, type InvoiceLineSuggestion, type RevenueAccountOption } from "./invoice-form";
 import { InvoicesTable, type InvoiceRow } from "./invoices-table";
 import type { ItemRow, WarehouseRow } from "./inventory-view";
+
+function buildInvoiceLineSuggestions(invoices: InvoiceRow[]): InvoiceLineSuggestion[] {
+  const grouped = new Map<string, InvoiceLineSuggestion>();
+  for (const invoice of invoices) {
+    if (invoice.status === "Voided") continue;
+    for (const line of invoice.lines) {
+      const description = line.description.trim();
+      if (!description) continue;
+      const key = [
+        description.toLowerCase(),
+        invoice.currency,
+        line.unitPriceCents,
+        line.revenueAccountId,
+        line.itemId ?? "",
+        line.warehouseId ?? "",
+      ].join("|");
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.usageCount += 1;
+      } else {
+        grouped.set(key, {
+          key,
+          description,
+          quantity: Math.max(1, line.quantity),
+          unitPriceCents: line.unitPriceCents,
+          revenueAccountId: line.revenueAccountId,
+          currency: invoice.currency,
+          itemId: line.itemId,
+          warehouseId: line.warehouseId,
+          usageCount: 1,
+        });
+      }
+    }
+  }
+  return [...grouped.values()].sort((a, b) => b.usageCount - a.usageCount).slice(0, 40);
+}
 
 export function InvoicesView({
   customers,
@@ -23,6 +60,7 @@ export function InvoicesView({
   warehouses: WarehouseRow[];
 }) {
   const { t } = useLanguage();
+  const lineSuggestions = useMemo(() => buildInvoiceLineSuggestions(invoices), [invoices]);
   return (
     <div className="flex flex-col gap-6">
       <ContactsPanel
@@ -34,7 +72,13 @@ export function InvoicesView({
         idFieldName="customerId"
         showTaxIdFields
       />
-      <InvoiceForm customers={customers} revenueAccounts={revenueAccounts} items={items} warehouses={warehouses} />
+      <InvoiceForm
+        customers={customers}
+        revenueAccounts={revenueAccounts}
+        items={items}
+        warehouses={warehouses}
+        lineSuggestions={lineSuggestions}
+      />
       <InvoicesTable invoices={invoices} depositAccounts={depositAccounts} />
     </div>
   );

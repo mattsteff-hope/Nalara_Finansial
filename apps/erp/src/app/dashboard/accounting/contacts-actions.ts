@@ -18,7 +18,7 @@ import { salesAuthErrorKey } from "./auth-error-key";
  * always points at a real row, never delete financial history).
  */
 
-export type ContactFormState = { error?: string; success?: string } | undefined;
+export type ContactFormState = { error?: string; success?: string; createdCustomerId?: number } | undefined;
 
 function actorName(session: Awaited<ReturnType<typeof requireSession>>) {
   return session.user.name ?? session.user.email ?? "Unknown";
@@ -77,8 +77,9 @@ export async function createCustomerAction(_prevState: ContactFormState, formDat
     nik: formData.get("nik") || undefined,
   });
 
+  let createdCustomerId: number | undefined;
   await db.transaction(async (tx) => {
-    await tx.insert(customers).values({
+    const inserted = await tx.insert(customers).values({
       companyId,
       name: parsed.data.name,
       email: parsed.data.email ?? null,
@@ -86,7 +87,8 @@ export async function createCustomerAction(_prevState: ContactFormState, formDat
       notes: parsed.data.notes ?? null,
       npwp: taxIdParsed.success ? taxIdParsed.data.npwp ?? null : null,
       nik: taxIdParsed.success ? taxIdParsed.data.nik ?? null : null,
-    });
+    }).returning({ id: customers.id });
+    createdCustomerId = inserted[0]?.id;
     await logAudit(tx, {
       companyId,
       userName: actorName(session),
@@ -96,7 +98,7 @@ export async function createCustomerAction(_prevState: ContactFormState, formDat
   });
 
   revalidateAccounting();
-  return { success: t("acctSales.contact.success.customerAdded") };
+  return { success: t("acctSales.contact.success.customerAdded"), createdCustomerId };
 }
 
 export async function toggleCustomerActiveAction(

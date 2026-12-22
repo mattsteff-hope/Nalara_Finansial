@@ -242,3 +242,41 @@ paper N, clay dot).
   pair (2x used, latest memo prefilled), posted Rp1.000.000, and verified
   the manual-mode guard after adding an extra line. 189 tests, tsc, ESLint
   and production build pass.
+
+## Faster invoice completion — defaults, suggestions and inline customers
+
+- **Useful defaults:** a fresh invoice now starts with a due date 14 days
+  after the issue date. The due-date field has quick **7 / 14 / 30 hari**
+  chips; choosing one sets the due date, changing the issue date shifts a
+  term-based due date automatically, and editing the due date directly marks
+  it as a custom date. The payment term is carried to the next invoice.
+- **Remembered defaults:** a successful issue writes the browser-local
+  `nalara.invoice-form.defaults.v1` record containing payment term days,
+  currency, whether PPN is included, PPN rate and the first used revenue
+  account. The next form load and the post-issue reset use those values;
+  unavailable revenue accounts and invalid stored values are ignored. New
+  blank rows also inherit the saved revenue account if `Tambah baris` is used.
+- **Product/service suggestions:** invoice history is read into up to 40
+  distinct suggestions (deduplicated by description, currency, unit price,
+  revenue account, item and warehouse; voided invoices are excluded). The
+  form shows up to 8 for the current currency with description, price and
+  usage count; a stock line also gets a **Stok** badge. Clicking one fills
+  the first blank line or appends a new line with description, last
+  quantity, unit price, revenue account and — when valid — the inventory
+  checkbox, item and warehouse. Everything remains editable before review.
+- **Inline `Pelanggan baru`:** the customer label row opens a small side
+  drawer (name, email, phone, notes, optional NPWP/NIK) using the existing
+  `createCustomerAction`. The action now returns `createdCustomerId`; the
+  invoice form adds an optimistic option, auto-selects the new customer and
+  calls `router.refresh()` to sync the server list. The old no-customer early
+  return was removed, so the quick-add path works even for a first customer.
+- **Suggestion data:** invoice line rows expose `revenueAccountId`, `itemId`
+  and `warehouseId` so suggestions can faithfully recreate the account and
+  optional inventory path without changing any posting contract.
+- Browser verified: default due 05 Jan 2027 -> changing issue date shifts it
+  by one day -> **30 hari** sets 21 Jan 2027; stock suggestion sets the item,
+  warehouse and stock checkbox; two suggestions produce Rp3.700.000 subtotal
+  + Rp407.000 PPN = Rp4.107.000; inline customer `Toko Uji Coba` was created
+  and auto-selected; review + issue succeeded; after reload the 30-day term,
+  PPN enabled, 11% rate and revenue account 4101 were remembered. 189 tests,
+  tsc, ESLint and production build pass.

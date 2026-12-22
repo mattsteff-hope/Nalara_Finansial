@@ -463,6 +463,9 @@ export default async function AccountingPage({
         quantity: l.quantity,
         unitPriceCents: l.unitPriceCents,
         amountCents: l.amountCents,
+        revenueAccountId: l.revenueAccountId,
+        itemId: l.itemId,
+        warehouseId: l.warehouseId,
         accountCode: account?.code ?? "?",
         accountName: item
           ? t("acctCore.line.accountWithItem", {

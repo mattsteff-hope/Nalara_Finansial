@@ -25,6 +25,9 @@ export type InvoiceLineRow = {
   amountCents: number;
   accountCode: string;
   accountName: string;
+  revenueAccountId: number;
+  itemId: number | null;
+  warehouseId: number | null;
 };
 
 export type InvoicePaymentRow = {
