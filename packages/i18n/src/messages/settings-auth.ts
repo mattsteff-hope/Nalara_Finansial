@@ -515,6 +515,10 @@ export const settingsAuth: Dict = {
   "desk.quickBudget": { en: "Set a budget", id: "Atur anggaran" },
   "quickCreate.button": { en: "Create", id: "Buat" },
   "quickCreate.title": { en: "Quick create", id: "Buat cepat" },
+  "shell.nav.toggle": {
+    en: "Toggle workspace navigation",
+    id: "Tampilkan atau sembunyikan navigasi ruang kerja",
+  },
   "desk.today": { en: "Today", id: "Hari ini" },
   "desk.todaySummary": {
     en: "{open} invoices open · {overdue} overdue",

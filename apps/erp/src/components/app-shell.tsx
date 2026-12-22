@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   BookOpen,
@@ -48,6 +56,10 @@ type ShellNavSection = {
 
 type SearchEntry = ShellNavItem & { sectionLabelKey: string };
 
+const SIDEBAR_PIN_KEY = "nalara.workspace-sidebar.pinned.v1";
+const SIDEBAR_RAIL_WIDTH = 68;
+const SIDEBAR_OPEN_WIDTH = 252;
+
 /**
  * The Enterprise ERP shell from Brand Book Vol. 02 §10 "Desktop UI".
  *
@@ -90,6 +102,9 @@ export function AppShell({
   const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
+  const [sidebarFocused, setSidebarFocused] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -98,6 +113,9 @@ export function AppShell({
 
   const userMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const sidebarCloseTimer = useRef<number | null>(null);
+  const sidebarPinHydrated = useRef(false);
+  const sidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
   const sections = useMemo<ShellNavSection[]>(() => {
     const workspace: ShellNavItem[] = [
@@ -166,6 +184,34 @@ export function AppShell({
   const shortcut = modKey === "⌘" ? "⌘K" : "Ctrl K";
 
   useEffect(() => {
+    let stored = false;
+    try {
+      stored = window.localStorage.getItem(SIDEBAR_PIN_KEY) === "1";
+    } catch {
+      // Storage is optional; the sidebar still collapses without it.
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSidebarPinned(stored);
+    sidebarPinHydrated.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!sidebarPinHydrated.current) return;
+    try {
+      window.localStorage.setItem(SIDEBAR_PIN_KEY, sidebarPinned ? "1" : "0");
+    } catch {
+      // Storage is optional.
+    }
+  }, [sidebarPinned]);
+
+  useEffect(
+    () => () => {
+      if (sidebarCloseTimer.current !== null) window.clearTimeout(sidebarCloseTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
     const id = window.setTimeout(() => {
       if (modKey === "Ctrl" && /Mac|iPhone|iPad/.test(window.navigator.platform)) {
         setModKey("⌘");
@@ -188,6 +234,8 @@ export function AppShell({
         setQuickOpen(false);
         setUserMenuOpen(false);
         setMobileOpen(false);
+        setSidebarHovered(false);
+        setSidebarFocused(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -236,6 +284,46 @@ export function AppShell({
     }
   }
 
+  function clearSidebarCloseTimer() {
+    if (sidebarCloseTimer.current !== null) {
+      window.clearTimeout(sidebarCloseTimer.current);
+      sidebarCloseTimer.current = null;
+    }
+  }
+
+  function peekSidebar() {
+    clearSidebarCloseTimer();
+    setSidebarHovered(true);
+  }
+
+  function scheduleSidebarClose() {
+    clearSidebarCloseTimer();
+    sidebarCloseTimer.current = window.setTimeout(() => {
+      sidebarCloseTimer.current = null;
+      setSidebarHovered(false);
+    }, 140);
+  }
+
+  function handleSidebarFocus(event: ReactFocusEvent<HTMLElement>) {
+    if ((event.target as HTMLElement).matches(":focus-visible")) {
+      clearSidebarCloseTimer();
+      setSidebarFocused(true);
+    }
+  }
+
+  function handleSidebarBlur(event: ReactFocusEvent<HTMLElement>) {
+    const next = event.relatedTarget as Node | null;
+    if (!next || !event.currentTarget.contains(next)) setSidebarFocused(false);
+  }
+
+  function toggleWorkspaceSidebar() {
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      setSidebarPinned((value) => !value);
+    } else {
+      setMobileOpen(true);
+    }
+  }
+
   function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -255,7 +343,18 @@ export function AppShell({
   return (
     <div className="desk-canvas min-h-screen bg-background">
       {/* Desktop sidebar */}
-      <aside className="desk-sidebar fixed inset-y-0 left-0 z-40 hidden w-[252px] flex-col border-r border-border/70 lg:flex">
+      <aside
+        id="workspace-sidebar"
+        className={cn(
+          "desk-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-border/70 transition-[width,box-shadow] duration-200 ease-out lg:flex",
+          sidebarExpanded && !sidebarPinned && "shadow-[12px_0_48px_-28px_rgba(28,25,21,0.5)]",
+        )}
+        style={{ width: sidebarExpanded ? SIDEBAR_OPEN_WIDTH : SIDEBAR_RAIL_WIDTH }}
+        onMouseEnter={peekSidebar}
+        onMouseLeave={scheduleSidebarClose}
+        onFocus={handleSidebarFocus}
+        onBlur={handleSidebarBlur}
+      >
         <SidebarContent
           sections={sections}
           pathname={pathname}
@@ -264,7 +363,8 @@ export function AppShell({
           hasDistinctCompany={hasDistinctCompany}
           logoDataUrl={logoDataUrl}
           activeUserCount={activeUserCount}
-          onNavigate={() => undefined}
+          onNavigate={scheduleSidebarClose}
+          collapsed={!sidebarExpanded}
         />
       </aside>
 
@@ -293,13 +393,20 @@ export function AppShell({
         </div>
       )}
 
-      <div className="flex min-h-screen flex-col lg:pl-[252px]">
+      <div
+        className={cn(
+          "flex min-h-screen flex-col transition-[padding-left] duration-200 ease-out",
+          sidebarPinned ? "lg:pl-[252px]" : "lg:pl-[68px]",
+        )}
+      >
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur-xl sm:gap-3 sm:px-6">
           <button
             type="button"
-            aria-label={t("shell.nav.open")}
-            onClick={() => setMobileOpen(true)}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+            aria-label={t("shell.nav.toggle")}
+            aria-controls="workspace-sidebar"
+            title={t("shell.nav.toggle")}
+            onClick={toggleWorkspaceSidebar}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <Menu className="size-4" aria-hidden />
           </button>
@@ -493,6 +600,7 @@ function SidebarContent({
   activeUserCount,
   onNavigate,
   onClose,
+  collapsed = false,
 }: {
   sections: ShellNavSection[];
   pathname: string | null;
@@ -503,14 +611,15 @@ function SidebarContent({
   activeUserCount: number;
   onNavigate: () => void;
   onClose?: () => void;
+  collapsed?: boolean;
 }) {
   const { t, tCount } = useLanguage();
 
   return (
     <>
-      <div className="flex h-14 items-center justify-between border-b border-border px-5">
-        <Link href="/dashboard" onClick={onNavigate} aria-label={t("shell.nav.homeAria")}>
-          <CompassLogo size={30} />
+      <div className={cn("flex h-14 items-center border-b border-border", collapsed ? "justify-center px-0" : "justify-between px-5")}>
+        <Link href="/dashboard" onClick={onNavigate} aria-label={t("shell.nav.homeAria")} className="flex items-center">
+          <CompassLogo size={30} showWordmark={!collapsed} />
         </Link>
         {onClose && (
           <button
@@ -524,10 +633,11 @@ function SidebarContent({
         )}
       </div>
 
-      <nav aria-label={t("shell.nav.mainAria")} className="flex-1 overflow-y-auto px-3 py-4">
-        {sections.map((section) => (
-          <div key={section.labelKey} className="mb-5 last:mb-0">
-            <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground">
+      <nav aria-label={t("shell.nav.mainAria")} className={cn("flex-1 overflow-y-auto py-4", collapsed ? "px-2.5" : "px-3")}>
+        {sections.map((section, sectionIndex) => (
+          <div key={section.labelKey} className={cn("mb-5 last:mb-0", collapsed && "mb-3 last:mb-0")}>
+            {collapsed && sectionIndex > 0 && <div aria-hidden className="mx-auto mb-2 h-px w-6 bg-border" />}
+            <p className={cn("mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-muted-foreground", collapsed && "sr-only")}>
               {t(section.labelKey)}
             </p>
             <div className="flex flex-col gap-0.5">
@@ -546,16 +656,18 @@ function SidebarContent({
                     target={item.external ? "_blank" : undefined}
                     rel={item.external ? "noopener noreferrer" : undefined}
                     aria-current={active ? "page" : undefined}
+                    title={collapsed ? t(item.labelKey) : undefined}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors duration-[120ms]",
+                      "flex items-center rounded-md text-[13px] transition-colors duration-[120ms]",
+                      collapsed ? "justify-center px-0 py-2.5" : "gap-2.5 px-2.5 py-2",
                       active
                         ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/10"
                         : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >
-                    <Icon className="size-4 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
-                    {item.external && <ExternalLink className="size-3 shrink-0" aria-hidden />}
+                    <Icon className={cn("shrink-0", collapsed ? "size-[18px]" : "size-4")} aria-hidden />
+                    <span className={cn("min-w-0 flex-1 truncate", collapsed && "sr-only")}>{t(item.labelKey)}</span>
+                    {item.external && !collapsed && <ExternalLink className="size-3 shrink-0" aria-hidden />}
                   </Link>
                 );
               })}
@@ -564,10 +676,13 @@ function SidebarContent({
         ))}
       </nav>
 
-      <div className="border-t border-border p-3">
-        <div className="rounded-lg border border-border bg-card p-3">
-          <div className="flex items-start gap-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
+      <div className={cn("border-t border-border", collapsed ? "p-2" : "p-3")}>
+        <div className={cn("rounded-lg border border-border bg-card p-3", collapsed && "border-0 bg-transparent p-0")}>
+          <div className={cn("flex items-start gap-2.5", collapsed && "justify-center")}>
+            <span
+              title={collapsed ? workspaceName : undefined}
+              className={cn("flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted", collapsed && "size-10")}
+            >
               {logoDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -579,7 +694,7 @@ function SidebarContent({
                 <Building2 className="size-4 text-muted-foreground" aria-hidden />
               )}
             </span>
-            <div className="min-w-0">
+            <div className={cn("min-w-0", collapsed && "hidden")}>
               <p className="truncate text-[12.5px] font-medium text-foreground">{workspaceName}</p>
               {hasDistinctCompany && (
                 <p className="truncate text-[10.5px] leading-4 text-muted-foreground">{companyName}</p>
@@ -590,7 +705,7 @@ function SidebarContent({
             </div>
           </div>
         </div>
-        <p className="mt-3 px-1 text-[10px] text-muted-foreground">Nalara Brand Book · Edition 01</p>
+        <p className={cn("mt-3 px-1 text-[10px] text-muted-foreground", collapsed && "hidden")}>Nalara Brand Book · Edition 01</p>
       </div>
     </>
   );

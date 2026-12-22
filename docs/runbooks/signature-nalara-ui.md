@@ -177,3 +177,28 @@ paper N, clay dot).
   cleanly and dispatch `hashchange`; the accounting nav listens to that event
   and switches the active tab and open group. Verified Faktur -> Jurnal ->
   Tagihan -> Faktur without a reload, plus from the dashboard shortcut.
+
+## Auto-collapsing workspace sidebar (NetSuite-style rail)
+
+- On desktop (`lg+`), the workspace sidebar now opens as a **68px icon rail**
+  instead of permanently taking 252px. Section labels collapse to accessible
+  screen-reader text and thin dividers; links keep their icons, tooltips and
+  active state. The footer workspace card becomes a compact workspace mark.
+- Hovering or reaching the rail with keyboard focus expands it to **252px as
+  an overlay** with a soft edge shadow, so the workspace does not jump while
+  peeking. The content column remains at 68px while peeking.
+- Moving the pointer away closes the peek after a short 140ms grace period.
+  A mouse click on a destination schedules the same close, so the sidebar is
+  out of the way after navigating. Focused keyboard navigation keeps it open
+  while focus remains inside and collapses it once focus leaves.
+- The top-bar navigation button (now visible at every width) toggles a
+  **pinned** state on desktop: pinned opens the sidebar at 252px and shifts
+  content to match, persisting in localStorage under
+  `nalara.workspace-sidebar.pinned.v1`. Clicking again returns to the rail.
+  On mobile the same button still opens the existing 280px modal drawer.
+- Escape closes a transient hover/focus peek but leaves a pinned sidebar
+  open. The accounting hash sync and quick-create menu are unchanged.
+- Browser verified at 1440px: default 68 -> hover 252 -> leave 68; click
+  Akuntansi navigates and returns to 68; pin 252 with 252 padding persists
+  across reload and unpins back to 68; Tab focus expands and closes on leaving.
+  At 390px the drawer opens and both states have zero horizontal overflow.
