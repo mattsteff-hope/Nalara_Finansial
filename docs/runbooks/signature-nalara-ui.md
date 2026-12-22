@@ -363,3 +363,45 @@ paper N, clay dot).
   attachment logged for `hello@bumi.example`. The same flows produced zero
   horizontal overflow at 390px. 189 tests, TypeScript, ESLint and production
   build pass.
+
+## Ctrl/Cmd+K command palette — actions and records
+
+- The topbar search and keyboard shortcut now open one **command palette**
+  combining quick actions, pages, invoice search and customer search. The
+  placeholder and dialog label are updated through new
+  `shell.quickFind.placeholderAll` / `titleAll` keys.
+- **Quick actions** appear first with the **Buat cepat** section label:
+  `Catat jurnal`, `Buat faktur` and `Tagihan baru`. They deep-link to the
+  matching accounting composer (`#entries`, `#invoices`, `#bills`). Palette
+  entries with query/hash use clean full navigation to avoid Next's
+  same-route hash duplication.
+- **Live record search:** typing 2+ characters triggers a 240ms-debounced
+  server action, `searchPaletteRecords`, that requires a session and scopes
+  both queries to the signed-in user's company. Invoice results match
+  invoice number or customer name (newest first, up to 5); customer results
+  match active customers by name, email or phone (up to 5). Results show an
+  amount (IDR ledger value) and due date for invoices, and email for
+  customers. A searching status and a dedicated no-records empty message are
+  shown.
+- **Keyboard model:** actions, pages and server records form one list. Arrow
+  up/down cycles through all of them (highlighting the last item safely if
+  the list shrinks); Enter opens the active entry; query changes reset the
+  active row; mouse hover still selects a row. Stale server responses are
+  ignored via a request sequence counter.
+- **Deep links:** invoice results navigate to
+  `/dashboard/accounting?invoice=ID#invoices`; `InvoicesView` reads the
+  search param, opens and scrolls to that invoice card. Customer results
+  navigate to `/dashboard/accounting?customer=NAME#invoices`; `InvoicesTable`
+  starts with the customer name in its search box, filtering the list to
+  their invoices.
+- Browser verified: Ctrl+K on the dashboard showed `Catat jurnal`, `Buat
+  faktur`, `Tagihan baru`, then pages; ArrowDown + Enter opened the invoice
+  composer. Typing `Bumi` showed `INV-000002 · CV Bumi Lestari` and customer
+  `CV Bumi Lestari` (email hint); Enter on the invoice opened
+  `?invoice=2#invoices` with its card and payment form visible. From the
+  dashboard, ArrowDown + Enter on the customer result opened
+  `?customer=CV Bumi Lestari#invoices` with the search box populated and one
+  of two invoices shown. `INV-000001` search opened invoice 1; a no-match
+  query showed the dedicated empty message. The palette fit at 390px with no
+  horizontal overflow. 189 tests, TypeScript, ESLint and production build
+  pass.

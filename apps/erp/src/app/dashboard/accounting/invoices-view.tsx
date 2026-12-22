@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useLanguage } from "@nalara/i18n";
 import { createCustomerAction, toggleCustomerActiveAction } from "./contacts-actions";
 import { ContactsPanel, type ContactRow } from "./contacts-panel";
@@ -60,8 +61,29 @@ export function InvoicesView({
   warehouses: WarehouseRow[];
 }) {
   const { t } = useLanguage();
+  const searchParams = useSearchParams();
+  const invoiceParam = searchParams.get("invoice");
+  const customerParam = searchParams.get("customer") ?? "";
+  const deepLinkKey = searchParams.toString();
+  const appliedDeepLink = useRef("");
   const lineSuggestions = useMemo(() => buildInvoiceLineSuggestions(invoices), [invoices]);
   const [invoiceFocus, setInvoiceFocus] = useState<InvoiceFocusRequest | null>(null);
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!deepLinkKey || appliedDeepLink.current === deepLinkKey) return;
+    appliedDeepLink.current = deepLinkKey;
+    const invoiceId = Number(invoiceParam);
+    if (Number.isInteger(invoiceId) && invoiceId > 0 && invoices.some((invoice) => invoice.id === invoiceId)) {
+      setInvoiceFocus((previous) => ({
+        id: invoiceId,
+        pay: false,
+        token: (previous?.token ?? 0) + 1,
+      }));
+    }
+  }, [deepLinkKey, invoiceParam, invoices]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   return (
     <div className="flex flex-col gap-6">
       <ContactsPanel
@@ -87,7 +109,12 @@ export function InvoicesView({
           }))
         }
       />
-      <InvoicesTable invoices={invoices} depositAccounts={depositAccounts} focusInvoice={invoiceFocus} />
+      <InvoicesTable
+        invoices={invoices}
+        depositAccounts={depositAccounts}
+        focusInvoice={invoiceFocus}
+        initialQuery={customerParam}
+      />
     </div>
   );
 }

@@ -119,13 +119,15 @@ export function InvoicesTable({
   invoices,
   depositAccounts,
   focusInvoice = null,
+  initialQuery = "",
 }: {
   invoices: InvoiceRow[];
   depositAccounts: RevenueAccountOption[];
   focusInvoice?: InvoiceFocusRequest | null;
+  initialQuery?: string;
 }) {
   const { t } = useLanguage();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>("all");
   const [savedViews, setSavedViews] = useState<InvoiceSavedView[]>([]);
   const [showSaveForm, setShowSaveForm] = useState(false);

@@ -18,12 +18,14 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  FileText,
   FolderOpen,
   LayoutDashboard,
   LogOut,
   Menu,
   PiggyBank,
   Layers,
+  ReceiptText,
   Search,
   Settings,
   ShieldCheck,
@@ -31,12 +33,14 @@ import {
   X,
 } from "lucide-react";
 import { useLanguage } from "@nalara/i18n";
+import { formatCents } from "@nalara/accounting-core";
 import { cn } from "@nalara/ui/utils";
 import { CompassLogo } from "@/components/compass-mark";
 import { LanguageSwitch } from "@/components/language-switch";
 import { QuickCreateMenu } from "@/components/quick-create-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { posAppUrl } from "@/lib/app-urls";
+import { searchPaletteRecords, type QuickSearchResults } from "@/app/dashboard/quick-search-actions";
 
 type ShellNavItem = {
   href: string;
@@ -55,6 +59,24 @@ type ShellNavSection = {
 };
 
 type SearchEntry = ShellNavItem & { sectionLabelKey: string };
+
+type PaletteEntry = {
+  key: string;
+  href: string;
+  label: string;
+  sectionLabel: string;
+  icon: LucideIcon;
+  external?: boolean;
+  hint?: string;
+};
+
+const QUICK_ACTION_ENTRIES = [
+  { href: "/dashboard/accounting#entries", labelKey: "desk.quickJournal", icon: BookOpen },
+  { href: "/dashboard/accounting#invoices", labelKey: "desk.quickInvoice", icon: ReceiptText },
+  { href: "/dashboard/accounting#bills", labelKey: "acctPurchases.bill.new", icon: FileText },
+] as const;
+
+const EMPTY_QUICK_SEARCH: QuickSearchResults = { invoices: [], customers: [] };
 
 const SIDEBAR_PIN_KEY = "nalara.workspace-sidebar.pinned.v1";
 const SIDEBAR_RAIL_WIDTH = 68;
@@ -108,6 +130,8 @@ export function AppShell({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [recordResults, setRecordResults] = useState<QuickSearchResults>(EMPTY_QUICK_SEARCH);
+  const [recordSearching, setRecordSearching] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [modKey, setModKey] = useState("Ctrl");
 
@@ -115,6 +139,7 @@ export function AppShell({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sidebarCloseTimer = useRef<number | null>(null);
   const sidebarPinHydrated = useRef(false);
+  const quickSearchSeq = useRef(0);
   const sidebarExpanded = sidebarPinned || sidebarHovered || sidebarFocused;
 
   const sections = useMemo<ShellNavSection[]>(() => {
@@ -172,11 +197,64 @@ export function AppShell({
           item.activePrefixes?.some((prefix) => pathname?.startsWith(prefix))),
     )?.labelKey ?? "shell.nav.workspace";
 
-  const filteredEntries = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return searchEntries;
-    return searchEntries.filter((item) => t(item.labelKey).toLowerCase().includes(needle));
-  }, [query, searchEntries, t]);
+  const normalizedQuery = query.trim().toLowerCase();
+  const hasRecordQuery = normalizedQuery.length >= 2;
+
+  const actionEntries = useMemo<PaletteEntry[]>(
+    () =>
+      QUICK_ACTION_ENTRIES.filter(
+        (action) => !normalizedQuery || t(action.labelKey).toLowerCase().includes(normalizedQuery),
+      ).map((action) => ({
+        key: `action:${action.href}`,
+        href: action.href,
+        label: t(action.labelKey),
+        sectionLabel: t("quickCreate.title"),
+        icon: action.icon,
+      })),
+    [normalizedQuery, t],
+  );
+
+  const pageEntries = useMemo<PaletteEntry[]>(() => {
+    const matches = normalizedQuery
+      ? searchEntries.filter((item) => t(item.labelKey).toLowerCase().includes(normalizedQuery))
+      : searchEntries;
+    return matches.map((entry) => ({
+      key: `page:${entry.href}`,
+      href: entry.href,
+      label: t(entry.labelKey),
+      sectionLabel: t(entry.sectionLabelKey),
+      icon: entry.icon,
+      external: entry.external,
+    }));
+  }, [normalizedQuery, searchEntries, t]);
+
+  const recordEntries = useMemo<PaletteEntry[]>(() => {
+    if (!hasRecordQuery) return [];
+    return [
+      ...recordResults.invoices.map((invoice) => ({
+        key: `invoice:${invoice.id}`,
+        href: `/dashboard/accounting?invoice=${invoice.id}#invoices`,
+        label: `${invoice.invoiceNumber} \u00b7 ${invoice.customerName}`,
+        sectionLabel: t("shell.quickFind.invoiceSection"),
+        hint: `${formatCents(invoice.totalCents)} \u00b7 ${invoice.dueDate}`,
+        icon: ReceiptText,
+      })),
+      ...recordResults.customers.map((customer) => ({
+        key: `customer:${customer.id}`,
+        href: `/dashboard/accounting?customer=${encodeURIComponent(customer.name)}#invoices`,
+        label: customer.name,
+        sectionLabel: t("shell.quickFind.customerSection"),
+        hint: customer.email ?? undefined,
+        icon: Building2,
+      })),
+    ];
+  }, [hasRecordQuery, recordResults, t]);
+
+  const paletteEntries = useMemo<PaletteEntry[]>(
+    () => [...actionEntries, ...pageEntries, ...recordEntries],
+    [actionEntries, pageEntries, recordEntries],
+  );
+  const activePaletteIndex = paletteEntries.length ? Math.min(activeIndex, paletteEntries.length - 1) : 0;
 
   const workspaceName = warehouseName || companyName || t("shell.nav.currentWorkspace");
   const hasDistinctCompany = Boolean(warehouseName && companyName && warehouseName !== companyName);
@@ -266,21 +344,53 @@ export function AppShell({
     return () => window.clearTimeout(id);
   }, [quickOpen]);
 
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const request = ++quickSearchSeq.current;
+    if (!quickOpen) return;
+    const text = query.trim();
+    if (text.length < 2) {
+      setRecordResults(EMPTY_QUICK_SEARCH);
+      setRecordSearching(false);
+      return;
+    }
+    setRecordResults(EMPTY_QUICK_SEARCH);
+    setRecordSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await searchPaletteRecords(text);
+        if (quickSearchSeq.current !== request) return;
+        setRecordResults(results);
+        setActiveIndex(0);
+      } catch {
+        if (quickSearchSeq.current === request) setRecordResults(EMPTY_QUICK_SEARCH);
+      } finally {
+        if (quickSearchSeq.current === request) setRecordSearching(false);
+      }
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [query, quickOpen]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   function openQuickFind() {
     setMobileOpen(false);
     setUserMenuOpen(false);
     setQuery("");
+    setRecordResults(EMPTY_QUICK_SEARCH);
+    setRecordSearching(false);
     setActiveIndex(0);
     setQuickOpen(true);
   }
 
-  function goTo(item: ShellNavItem) {
+  function openPaletteEntry(entry: PaletteEntry) {
     setQuickOpen(false);
     setMobileOpen(false);
-    if (item.external) {
-      window.open(item.href, "_blank", "noopener,noreferrer");
+    if (entry.external) {
+      window.open(entry.href, "_blank", "noopener,noreferrer");
+    } else if (entry.href.includes("#") || entry.href.includes("?")) {
+      window.location.assign(entry.href);
     } else {
-      router.push(item.href);
+      router.push(entry.href);
     }
   }
 
@@ -327,16 +437,20 @@ export function AppShell({
   function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((index) => (filteredEntries.length ? (index + 1) % filteredEntries.length : 0));
+      setActiveIndex((index) =>
+        paletteEntries.length ? (Math.min(index, paletteEntries.length - 1) + 1) % paletteEntries.length : 0,
+      );
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActiveIndex((index) =>
-        filteredEntries.length ? (index - 1 + filteredEntries.length) % filteredEntries.length : 0,
+        paletteEntries.length
+          ? (Math.min(index, paletteEntries.length - 1) - 1 + paletteEntries.length) % paletteEntries.length
+          : 0,
       );
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const entry = filteredEntries[activeIndex];
-      if (entry) goTo(entry);
+      const entry = paletteEntries[activePaletteIndex];
+      if (entry) openPaletteEntry(entry);
     }
   }
 
@@ -520,7 +634,7 @@ export function AppShell({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={t("shell.quickFind.title")}
+            aria-label={t("shell.quickFind.titleAll")}
             className="desk-drawer-panel w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl"
           >
             <div className="flex items-center gap-2 border-b border-border px-4">
@@ -533,8 +647,8 @@ export function AppShell({
                   setActiveIndex(0);
                 }}
                 onKeyDown={handleSearchKeyDown}
-                placeholder={t("shell.quickFind.placeholder")}
-                aria-label={t("shell.quickFind.placeholder")}
+                placeholder={t("shell.quickFind.placeholderAll")}
+                aria-label={t("shell.quickFind.placeholderAll")}
                 className="h-12 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
               <button
@@ -548,35 +662,46 @@ export function AppShell({
             </div>
 
             <div className="max-h-[54vh] overflow-y-auto p-2">
-              {filteredEntries.length === 0 ? (
-                <p className="px-3 py-8 text-center text-sm text-muted-foreground">{t("shell.quickFind.empty")}</p>
+              {paletteEntries.length === 0 && !recordSearching ? (
+                <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+                  {t(hasRecordQuery ? "shell.quickFind.emptyRecords" : "shell.quickFind.empty")}
+                </p>
               ) : (
-                filteredEntries.map((entry, index) => {
+                paletteEntries.map((entry, index) => {
                   const Icon = entry.icon;
-                  const IconExternal = entry.external;
                   return (
                     <button
-                      key={`${entry.sectionLabelKey}-${entry.href}-${entry.labelKey}`}
+                      key={entry.key}
                       type="button"
                       onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => goTo(entry)}
+                      onClick={() => openPaletteEntry(entry)}
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] transition-colors",
-                        index === activeIndex
+                        index === activePaletteIndex
                           ? "bg-primary/10 text-foreground"
                           : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                       )}
                     >
                       <Icon className="size-4 shrink-0" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{t(entry.labelKey)}</span>
-                      {IconExternal ? (
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{entry.label}</span>
+                        {entry.hint && (
+                          <span className="mt-0.5 block truncate text-[10.5px] text-muted-foreground">{entry.hint}</span>
+                        )}
+                      </span>
+                      {entry.external ? (
                         <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                       ) : (
-                        <span className="shrink-0 text-[10px] text-muted-foreground">{t(entry.sectionLabelKey)}</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">{entry.sectionLabel}</span>
                       )}
                     </button>
                   );
                 })
+              )}
+              {recordSearching && (
+                <p className="px-3 py-2 text-center text-[11px] text-muted-foreground" role="status">
+                  {t("shell.quickFind.searching")}
+                </p>
               )}
             </div>
 

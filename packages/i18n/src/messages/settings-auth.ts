@@ -515,6 +515,21 @@ export const settingsAuth: Dict = {
   "desk.quickBudget": { en: "Set a budget", id: "Atur anggaran" },
   "quickCreate.button": { en: "Create", id: "Buat" },
   "quickCreate.title": { en: "Quick create", id: "Buat cepat" },
+  "shell.quickFind.titleAll": { en: "Command palette", id: "Palet perintah" },
+  "shell.quickFind.placeholderAll": {
+    en: "Search actions, invoices, customers...",
+    id: "Cari aksi, faktur, pelanggan...",
+  },
+  "shell.quickFind.invoiceSection": { en: "Invoices", id: "Faktur" },
+  "shell.quickFind.customerSection": { en: "Customers", id: "Pelanggan" },
+  "shell.quickFind.searching": {
+    en: "Searching invoices and customers...",
+    id: "Mencari faktur dan pelanggan...",
+  },
+  "shell.quickFind.emptyRecords": {
+    en: "No invoices or customers match that search.",
+    id: "Tidak ada faktur atau pelanggan yang cocok.",
+  },
   "shell.nav.toggle": {
     en: "Toggle workspace navigation",
     id: "Tampilkan atau sembunyikan navigasi ruang kerja",
