@@ -22,6 +22,7 @@ import {
   FolderOpen,
   LayoutDashboard,
   Lightbulb,
+  LifeBuoy,
   LogOut,
   Menu,
   PiggyBank,
@@ -179,6 +180,9 @@ export function AppShell({
       { href: "/dashboard/projects", labelKey: "shell.nav.projects", icon: FolderOpen },
       { href: "/dashboard/company-wide", labelKey: "shell.nav.companyWide", icon: Layers },
     ];
+    if (!isPlatformAdmin) {
+      workspace.push({ href: "/dashboard/support", labelKey: "shell.nav.support", icon: LifeBuoy });
+    }
 
     const apps: ShellNavItem[] = [
       { href: posAppUrl("/"), labelKey: "shell.nav.pos", icon: Store, external: true },

@@ -330,3 +330,168 @@ export async function sendTrialEndingSoonEmail(params: {
     throw new Error(`Failed to send trial-ending email: ${error.message}`);
   }
 }
+
+function formatSupportTimeInJakarta(date: Date, lang: EmailLang): string {
+  if (Number.isNaN(date.getTime())) throw new Error("Support email requires a valid due date.");
+  return `${new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(date)} WIB`;
+}
+
+function supportTicketEmail(params: {
+  to: string;
+  subject: string;
+  heading: string;
+  bodyHtml: string;
+  text: string;
+  footerText: string;
+  lang: EmailLang;
+}) {
+  const resend = getResendClient();
+  return resend.emails.send({
+    from: FROM,
+    to: params.to,
+    subject: params.subject,
+    html: emailShell({
+      preheader: params.subject,
+      heading: params.heading,
+      bodyHtml: params.bodyHtml,
+      footerText: params.footerText,
+      lang: params.lang,
+    }),
+    text: params.text,
+  });
+}
+
+export async function sendSupportTicketReceiptEmail(params: {
+  to: string;
+  requesterName: string;
+  ticketId: number;
+  subject: string;
+  priority: "P1" | "P2" | "P3";
+  dueAt: Date;
+  lang?: EmailLang;
+}) {
+  const lang = params.lang ?? "id";
+  const due = formatSupportTimeInJakarta(params.dueAt, lang);
+  const subject =
+    lang === "id"
+      ? `Tiket dukungan #${params.ticketId} sudah kami terima`
+      : `Support ticket #${params.ticketId} has been received`;
+  const heading = lang === "id" ? "Tiket Anda sudah diterima" : "Your ticket has been received";
+  const bodyHtml =
+    lang === "id"
+      ? `<p style="margin:0 0 14px 0;">Halo ${escapeHtml(params.requesterName)},</p>
+         <p style="margin:0;">Kami sudah menerima tiket <strong>#${params.ticketId}</strong> dengan subjek <strong>${escapeHtml(params.subject)}</strong>.</p>
+         <p style="margin:14px 0 0 0;">Prioritas otomatis: <strong>${params.priority}</strong>. Target respons pertama: <strong>${escapeHtml(due)}</strong>.</p>
+         <p style="margin:14px 0 0 0;">Tim onboarding Nalara akan membalas di halaman tiket dan melalui email ini. Target dihitung pada hari kerja Senin-Jumat, 09.00-17.00 WIB.</p>`
+      : `<p style="margin:0 0 14px 0;">Hello ${escapeHtml(params.requesterName)},</p>
+         <p style="margin:0;">We received ticket <strong>#${params.ticketId}</strong> with the subject <strong>${escapeHtml(params.subject)}</strong>.</p>
+         <p style="margin:14px 0 0 0;">Automatic priority: <strong>${params.priority}</strong>. First-response target: <strong>${escapeHtml(due)}</strong>.</p>
+         <p style="margin:14px 0 0 0;">The Nalara onboarding team will reply in the ticket page and by email. Targets are calculated Monday-Friday, 09:00-17:00 WIB.</p>`;
+  const text =
+    lang === "id"
+      ? `Halo ${params.requesterName},\n\nKami sudah menerima tiket #${params.ticketId}: ${params.subject}.\nPrioritas otomatis: ${params.priority}. Target respons pertama: ${due}.\n\nTim onboarding Nalara akan membalas melalui halaman tiket dan email.`
+      : `Hello ${params.requesterName},\n\nWe received ticket #${params.ticketId}: ${params.subject}.\nAutomatic priority: ${params.priority}. First-response target: ${due}.\n\nThe Nalara onboarding team will reply in the ticket page and by email.`;
+  const result = await supportTicketEmail({
+    to: params.to,
+    subject,
+    heading,
+    bodyHtml,
+    text,
+    footerText: lang === "id" ? "Konfirmasi penerimaan tiket dukungan." : "Support ticket receipt confirmation.",
+    lang,
+  });
+  if (result.error) throw new Error(`Failed to send support receipt email: ${result.error.message}`);
+}
+
+export async function sendSupportTicketReplyEmail(params: {
+  to: string;
+  requesterName: string;
+  ticketId: number;
+  subject: string;
+  body: string;
+  lang?: EmailLang;
+}) {
+  const lang = params.lang ?? "id";
+  const subject =
+    lang === "id"
+      ? `Balasan untuk tiket dukungan #${params.ticketId}`
+      : `Reply to support ticket #${params.ticketId}`;
+  const heading = lang === "id" ? "Tim onboarding membalas tiket Anda" : "The onboarding team replied to your ticket";
+  const bodyHtml =
+    lang === "id"
+      ? `<p style="margin:0 0 14px 0;">Halo ${escapeHtml(params.requesterName)},</p>
+         <p style="margin:0 0 14px 0;">Tiket <strong>#${params.ticketId}</strong> — ${escapeHtml(params.subject)}</p>
+         <p style="margin:0;white-space:pre-line;">${escapeHtml(params.body)}</p>`
+      : `<p style="margin:0 0 14px 0;">Hello ${escapeHtml(params.requesterName)},</p>
+         <p style="margin:0 0 14px 0;">Ticket <strong>#${params.ticketId}</strong> — ${escapeHtml(params.subject)}</p>
+         <p style="margin:0;white-space:pre-line;">${escapeHtml(params.body)}</p>`;
+  const text =
+    lang === "id"
+      ? `Halo ${params.requesterName},\n\nTiket #${params.ticketId} — ${params.subject}\n\n${params.body}`
+      : `Hello ${params.requesterName},\n\nTicket #${params.ticketId} — ${params.subject}\n\n${params.body}`;
+  const result = await supportTicketEmail({
+    to: params.to,
+    subject,
+    heading,
+    bodyHtml,
+    text,
+    footerText:
+      lang === "id"
+        ? "Balasan ini juga tersedia di halaman tiket Anda di Nalara."
+        : "This reply is also available on your ticket page in Nalara.",
+    lang,
+  });
+  if (result.error) throw new Error(`Failed to send support reply email: ${result.error.message}`);
+}
+
+export async function sendSupportTeamNewTicketEmail(params: {
+  to: string;
+  ticketId: number;
+  priority: "P1" | "P2" | "P3";
+  subject: string;
+  companyName: string | null;
+  requesterName: string;
+  requesterEmail: string;
+  dueAt: Date;
+  lang?: EmailLang;
+}) {
+  const lang = params.lang ?? "id";
+  const due = formatSupportTimeInJakarta(params.dueAt, lang);
+  const company = params.companyName ?? (lang === "id" ? "Tanpa perusahaan" : "No company");
+  const subject =
+    lang === "id"
+      ? `[${params.priority}] Tiket dukungan baru #${params.ticketId}`
+      : `[${params.priority}] New support ticket #${params.ticketId}`;
+  const heading = lang === "id" ? `Tiket ${params.priority} menunggu onboarding` : `${params.priority} ticket waiting for onboarding`;
+  const bodyHtml =
+    lang === "id"
+      ? `<p style="margin:0;">Tiket <strong>#${params.ticketId}</strong> dari <strong>${escapeHtml(company)}</strong> masuk ke antrean onboarding.</p>
+         <p style="margin:14px 0 0 0;"><strong>${escapeHtml(params.subject)}</strong></p>
+         <p style="margin:14px 0 0 0;">Pemohon: ${escapeHtml(params.requesterName)} (${escapeHtml(params.requesterEmail)})</p>
+         <p style="margin:6px 0 0 0;">Prioritas otomatis: <strong>${params.priority}</strong>. Batas respons pertama: <strong>${escapeHtml(due)}</strong>.</p>`
+      : `<p style="margin:0;">Ticket <strong>#${params.ticketId}</strong> from <strong>${escapeHtml(company)}</strong> entered the onboarding queue.</p>
+         <p style="margin:14px 0 0 0;"><strong>${escapeHtml(params.subject)}</strong></p>
+         <p style="margin:14px 0 0 0;">Requester: ${escapeHtml(params.requesterName)} (${escapeHtml(params.requesterEmail)})</p>
+         <p style="margin:6px 0 0 0;">Automatic priority: <strong>${params.priority}</strong>. First-response deadline: <strong>${escapeHtml(due)}</strong>.</p>`;
+  const text =
+    lang === "id"
+      ? `Tiket ${params.priority} baru #${params.ticketId} dari ${company}.\n${params.subject}\nPemohon: ${params.requesterName} (${params.requesterEmail})\nBatas respons pertama: ${due}`
+      : `New ${params.priority} ticket #${params.ticketId} from ${company}.\n${params.subject}\nRequester: ${params.requesterName} (${params.requesterEmail})\nFirst-response deadline: ${due}`;
+  const result = await supportTicketEmail({
+    to: params.to,
+    subject,
+    heading,
+    bodyHtml,
+    text,
+    footerText:
+      lang === "id"
+        ? "Notifikasi internal Nalara untuk antrean onboarding."
+        : "Nalara internal notification for the onboarding queue.",
+    lang,
+  });
+  if (result.error) throw new Error(`Failed to send support team alert email: ${result.error.message}`);
+}

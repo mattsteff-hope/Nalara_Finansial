@@ -2393,3 +2393,44 @@ export const posDayCloses = pgTable("pos_day_closes", {
   reportIdx: index("idx_pos_day_closes_report").on(table.companyId, table.warehouseId, table.businessDate),
   oneClosePerDay: uniqueIndex("uq_pos_day_closes_warehouse_date").on(table.warehouseId, table.businessDate),
 }));
+
+// ---------- Support tickets (FAQ-first help desk) ----------
+// Customer-facing triage is deliberately deterministic: the structured
+// "impact" answer maps to P1/P2/P3 and responseDueAt is computed from
+// Jakarta business hours by apps/erp/src/lib/support/sla.ts. Tickets retain
+// their company/user links for context, while requesterName/Email are copied
+// so the support record survives a teammate or company removal.
+export const supportTickets = pgTable("support_tickets", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").references(() => companies.id, { onDelete: "set null" }),
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  requesterName: text("requester_name").notNull(),
+  requesterEmail: text("requester_email").notNull(),
+  subject: text("subject").notNull(),
+  description: text("description").notNull(),
+  impact: text("impact").notNull(),
+  priority: text("priority").notNull(),
+  status: text("status").notNull().default("open"),
+  pageUrl: text("page_url"),
+  responseDueAt: timestamp("response_due_at", { withTimezone: true }).notNull(),
+  firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  companyIdx: index("idx_support_tickets_company").on(table.companyId),
+  priorityIdx: index("idx_support_tickets_priority").on(table.priority),
+  statusIdx: index("idx_support_tickets_status").on(table.status),
+  createdIdx: index("idx_support_tickets_created").on(table.createdAt),
+}));
+
+export const supportTicketReplies = pgTable("support_ticket_replies", {
+  id: serial("id").primaryKey(),
+  ticketId: integer("ticket_id").notNull().references(() => supportTickets.id, { onDelete: "cascade" }),
+  authorUserId: text("author_user_id").references(() => users.id, { onDelete: "set null" }),
+  authorName: text("author_name").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  ticketIdx: index("idx_support_ticket_replies_ticket").on(table.ticketId, table.createdAt),
+}));

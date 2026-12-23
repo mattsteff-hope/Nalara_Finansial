@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@nalara/db";
 import {
@@ -41,7 +42,7 @@ export default async function PlatformAdminPage() {
   if (companyIds.length === 0) {
     return (
       <main className="flex flex-1 flex-col gap-6">
-        <Header />
+        <Header supportLabel={t("support.admin.openInbox")} />
         <p className="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground">
           {t("projectAdmin.platformAdmin.noCompanies")}
         </p>
@@ -165,7 +166,7 @@ export default async function PlatformAdminPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <Header />
+      <Header supportLabel={t("support.admin.openInbox")} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <Card>
@@ -252,8 +253,16 @@ export default async function PlatformAdminPage() {
   );
 }
 
-function Header() {
+function Header({ supportLabel }: { supportLabel: string }) {
   return (
-    <DashboardPageHeader titleKey="page.platformAdmin.title" descriptionKey="page.platformAdmin.description" />
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <DashboardPageHeader titleKey="page.platformAdmin.title" descriptionKey="page.platformAdmin.description" />
+      <Link
+        href="/dashboard/platform-admin/support"
+        className="inline-flex h-9 shrink-0 items-center rounded-full border border-border/80 bg-background/45 px-3 text-xs font-medium text-primary transition-colors hover:bg-muted"
+      >
+        {supportLabel}
+      </Link>
+    </div>
   );
 }

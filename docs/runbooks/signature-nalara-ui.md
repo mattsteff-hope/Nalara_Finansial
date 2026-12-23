@@ -499,3 +499,81 @@ paper N, clay dot).
   the hint and left the seen flag set. At 390px the mobile drawer showed
   **TERBARU** and links, no pin control, and zero horizontal overflow.
   189 tests, TypeScript, ESLint and production build pass.
+
+## FAQ-first support tickets and onboarding inbox
+
+- **Customer Help Center:** `/dashboard/support` (linked as **Bantuan & dukungan**
+  in the workspace nav for company users) starts with eight searchable FAQ
+  entries covering invoice entry, payment, simple journal, drafts, billing /
+  trial, validation, access and ticket handling. FAQ search filters the
+  question and answer text in the active language and shows a no-results
+  state. A ticket form is revealed only from the CTA below the FAQ.
+- **Structured ticket form:** name and reply email are prefilled from the
+  signed-in user (editable). Subject, description and an impact radio group
+  are required. Impact is the only severity input:
+  `critical -> P1`, `blocked -> P2`, `question -> P3`; customers do not choose
+  a priority directly. The form stores the current page URL and validates
+  length/email/company/session server-side. A submitted ticket is durable
+  before receipt or team-alert emails are attempted (both best-effort).
+- **SLA math:** `apps/erp/src/lib/support/sla.ts` maps impact to priority and
+  adds business hours in Asia/Jakarta, Mon-Fri 09:00-17:00 WIB. P1 = 4 business
+  hours, P2 = 8 (one business day), P3 = 16 (two business days). The clock
+  starts at the next opening if submitted after hours, skips weekends, and
+  splits correctly across 17:00 close. **Indonesian public holidays are not
+  encoded yet**; add an operating calendar before making SLA contractual.
+  The six tests cover mapping, same-day, after-hours, weekend rollover and
+  overdue classification.
+- **Customer tracking:** successful submission shows ticket number, automatic
+  priority and the formatted first-response target, and the latest own tickets
+  are listed below. `/dashboard/support/[ticketId]` requires the same company
+  and user; it shows the original message, status, SLA dates and the thread of
+  replies. The customer reply view was verified after an admin reply.
+- **Schema - migration 0037:** adds `support_tickets` and
+  `support_ticket_replies` with company/user references, copied requester
+  name/email, impact, priority, status, page URL, responseDueAt,
+  firstResponseAt, resolvedAt, timestamps and indexes. No existing table was
+  changed. Apply `packages/db/drizzle/0037_support_tickets.sql` before deploying
+  code that queries these tables.
+- **Internal sub-admin inbox:** `/dashboard/platform-admin/support`, reachable
+  from the **Kotak masuk dukungan** link in the existing Nalara Platform Admin
+  dashboard (the repo has no separate literal "sub-admin" role). Both pages
+  call `requirePlatformAdmin`. The inbox compiles P1/P2/P3 awaiting-response
+  counts, past-deadline count, first-response SLA compliance percentage,
+  median first response, plus the full ticket table sorted open/in-progress
+  before resolved and unanswered P1 first by due time. A warning appears when
+  `SUPPORT_NOTIFICATION_EMAIL` is not configured; tickets still arrive in the
+  inbox.
+- **Ticket detail:** `/dashboard/platform-admin/support/[ticketId]` shows
+  requester/company, priority/impact, status, customer message, page URL,
+  deadlines and reply history. The reply form stores a team reply in
+  `support_ticket_replies`, sets firstResponseAt on the first reply (only
+  then) and moves open/resolved tickets to in_progress. Status can then be set
+  to open/in_progress/resolved with resolvedAt updated. Replies are visible on
+  the customer ticket page. Receipt and reply emails use existing Resend
+  config; reply email is best-effort and the UI explicitly warns if it fails.
+  New-ticket alerts are sent to `SUPPORT_NOTIFICATION_EMAIL` when that env var
+  is set (added documentation in `.env.example`).
+- Browser verified with local seeded data and migration 0037 applied:
+  FAQ search `jurnal` returned 3 entries and a no-match query showed the empty
+  state; the form prefilled Nadia/demo@nalara.local. Three submissions created
+  P1/P2/P3 tickets with deadlines 24 Dec 09.18, 24 Dec 13.18 and 25 Dec 13.18
+  WIB from a 23 Dec 13.18 submission. With ticket 1's due time moved to the
+  past for the test, the inbox showed P1/P2/P3 awaiting 1 each and overdue 1.
+  After replying to ticket 1 (overdue) and ticket 2 (P2), the inbox showed
+  compliance 50%, median 1 minute, and ticket 1 was marked resolved. The
+  customer page showed the reply and Selesai status. Local email credentials
+  were not configured, so receipt/reply failed gracefully with the warning;
+  production delivery still needs `RESEND_API_KEY` and a monitored
+  `SUPPORT_NOTIFICATION_EMAIL`. 195 tests, TypeScript, ESLint and production
+  build pass.
+- **Production rollout - 23 December 2026:** migration 0037 requires new tables,
+  so before pushing code I took and verified
+  `C:\Nalara Finansial\backups\nalara-full-20261223T062529Z.dump`
+  (1,355,748 bytes, SHA-256
+  `d4e4a1c3ad264f03b66f0afaf570fcf88b3ba4ab872bc81966f4a8c65fc2aa56`;
+  `pg_restore --list` exit 0, 1,653 lines). Read-only preflight was coherent at
+  ledger 0036 with 0037 pending. Drizzle applied 0037; production now reports
+  38 applied migrations, RLS 92/92 public tables, zero anon/authenticated
+  grants, 4/4 ledger guard triggers with zero unbalanced entries, and
+  35/35 audit checks passing. The migration includes explicit RLS enable and
+  revokes for both new tables/sequences, matching migration 0029's standard.
